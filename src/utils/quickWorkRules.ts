@@ -129,7 +129,6 @@ export const SDG_NAMES = [
     "Partnerships for the Goals",
 ] as const;
 
-export const QUICK_WORK_MAX_PARTICIPANTS = 500;
 export const QUICK_WORK_MAX_DAILY_MINUTES = 9 * 60;
 export const QUICK_WORK_MAX_EVIDENCE = 10;
 export const QUICK_WORK_MAX_EVIDENCE_BYTES = 100 * 1024 * 1024;
@@ -379,7 +378,6 @@ export function teamErrors(f: QuickWorkForm): string[] {
     if (people.some((p) => p.email === f.facultyEmail.trim().toLowerCase())) {
         e.push("The coordinating faculty email cannot be a participant’s email.");
     }
-    if (people.length > QUICK_WORK_MAX_PARTICIPANTS) e.push(`Maximum ${QUICK_WORK_MAX_PARTICIPANTS} participants per log.`);
     if (f.mode === "team" && people.length < 2) e.push("Add a teammate or select “Just me”.");
     for (const p of people) if (!p.isLead && !p.studentId.trim()) e.push(`Enter a student ID for ${p.name}.`);
     const ids = people.map((p) => p.studentId.trim().toLowerCase()).filter(Boolean);
