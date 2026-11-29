@@ -1256,3 +1256,136 @@
 .cii-final .l6-checklist {
     margin-top: 10px;
 }
+
+/* ---- Phase 1a: level guide, level picker, step progress, next badge ---- */
+.cii-final .step-detail {
+    display: block;
+    margin-top: 2px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0;
+}
+.cii-final .crit-table tr.crit-main td {
+    border-bottom: 0;
+}
+.cii-final .crit-guide-row td {
+    padding-top: 0;
+}
+.cii-final .crit-level {
+    min-width: 175px;
+    font-size: 11.5px;
+    padding: 4px 6px;
+}
+.cii-final .next-badge-dim {
+    margin-left: 6px;
+    color: var(--muted);
+    font-size: 10.5px;
+}
+.cii-final .crit-guide {
+    margin-top: 6px;
+    font-size: 11.5px;
+}
+.cii-final .crit-guide summary {
+    cursor: pointer;
+    color: var(--teal, #14675b);
+    font-weight: 700;
+    font-size: 11px;
+}
+.cii-final .crit-guide table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 6px;
+}
+.cii-final .crit-guide th,
+.cii-final .crit-guide td {
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: 0;
+    background: transparent;
+    color: inherit;
+}
+.cii-final .crit-guide th {
+    white-space: nowrap;
+    font-weight: 800;
+    width: 1%;
+}
+.cii-final .crit-guide tr.current th,
+.cii-final .crit-guide tr.current td {
+    background: #edf5e8;
+}
+.cii-final .crit-guide-pts {
+    white-space: nowrap;
+    text-align: right !important;
+    font-weight: 800;
+    width: 1%;
+}
+.cii-final .crit-guide-note {
+    margin: 6px 0 0;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #f7f9f4;
+    color: var(--muted);
+    font-size: 11px;
+}
+.cii-final .ev-row .crit-guide {
+    margin-top: 8px;
+}
+.cii-final .next-badge {
+    margin-bottom: 14px;
+    padding: 12px 16px;
+}
+.cii-final .next-badge summary {
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: baseline;
+}
+.cii-final .next-badge h4 {
+    margin: 12px 0 6px;
+    font-size: 12.5px;
+}
+.cii-final .next-badge-moves,
+.cii-final .next-badge-checks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 12.5px;
+}
+.cii-final .next-badge-moves li {
+    display: flex;
+    gap: 10px;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--line);
+}
+.cii-final .next-badge-moves b {
+    min-width: 46px;
+    color: var(--deep);
+}
+.cii-final .next-badge-checks li {
+    padding: 3px 0;
+    color: var(--muted);
+}
+.cii-final .next-badge-checks li.ok {
+    color: var(--deep);
+    font-weight: 700;
+}
+@media (max-width: 850px) {
+    .cii-final .step-detail {
+        display: none;
+    }
+    .cii-final .crit-level {
+        max-width: 100%;
+    }
+    /* The criterion table scrolls sideways on a phone; keep the guide inside the visible width. */
+    .cii-final .crit-guide-row .crit-guide {
+        position: sticky;
+        left: 0;
+        width: calc(100vw - 72px);
+    }
+}

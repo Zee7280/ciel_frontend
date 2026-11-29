@@ -31,6 +31,7 @@ import {
     finalChecklist,
     formatPts,
     gatePills,
+    nextBadgeOutlook,
     type AnchorIndex,
 } from "@/utils/ciiAnalyserView";
 import ReportEvidenceGallery from "@/components/ciel/community-service/ReportEvidenceGallery";
@@ -42,6 +43,8 @@ import { CiiAnswerableRegistryPanel } from "@/components/ciel/community-service/
 import { buildStudentAnalysisRecord, studentAnalysisFileName } from "@/utils/ciiStudentAnalysis";
 import { CiiCriterionMarks } from "@/components/ciel/community-service/CiiCriterionMarks";
 import { CiiL6QualificationPanel } from "@/components/ciel/community-service/CiiL6QualificationPanel";
+import { CiiLevelGuide } from "@/components/ciel/community-service/CiiLevelGuide";
+import { CiiNextBadgePanel } from "@/components/ciel/community-service/CiiNextBadgePanel";
 import { CiiSupplementalEvidencePanel, type SupplementalEvidenceItem } from "@/components/ciel/community-service/CiiSupplementalEvidencePanel";
 import {
     EMPTY_L6_FORM,
@@ -51,6 +54,7 @@ import {
     describeLogEntry,
     diffCriterionEdits,
     l6ApprovePayload,
+    markInputText,
     markRowsFor,
     moderationRevision,
     pendingCriteria,
@@ -769,6 +773,37 @@ export default function CommunityCiiAnalyser({
     const badgeSrc = currentBadge?.numericLevel ? BADGE_SRC[currentBadge.numericLevel] : undefined;
     const analysisByDim = new Map((ciiV45?.sectionAnalyses ?? []).map((row) => [row.dimension, row]));
     const dim7RatedCount = DIM7.criteria.filter((c) => anchorPoints(c.weight, dim7Anchors[c.key]) != null).length;
+    // Stepbar progress lines: counts only, all from the values already on screen.
+    const aiCriteriaAll = aiSections.flatMap((s) => s.criterionScores ?? []);
+    const aiScoredCount = aiCriteriaAll.filter((c) => c.score != null).length;
+    const stepDetail = {
+        ai: ciiV45
+            ? `${aiScoredCount}/${aiCriteriaAll.length} criteria · ${aiPts != null ? aiPts.toFixed(1) : "—"}/85`
+            : analysing
+              ? "Running…"
+              : "Not run yet",
+        evidence: !ciiV45
+            ? "After the AI run"
+            : evPts != null && (locked || dim7Complete)
+              ? `${evPts.toFixed(1)}/15`
+              : `${dim7RatedCount}/7 rated`,
+        approve: locked
+            ? `Approved · CII ${currentScore != null ? currentScore.toFixed(1) : "—"}`
+            : ciiV45 && dim7Complete && previewComposite != null
+              ? `Ready · CII ${previewComposite.toFixed(1)}`
+              : "Waiting for evidence marks",
+        report: locked ? "Ready" : "After approval",
+    };
+    // Only while the score can still change, and once the evidence /15 is in: before that the CII is the
+    // AI share alone and would understate the gap.
+    const nextBadge =
+        r3 && !locked && evPts != null && dim7Complete
+            ? nextBadgeOutlook({
+                  composite: previewComposite,
+                  sections: ciiV45?.sectionScores ?? [],
+                  evidenceScore: evPts,
+              })
+            : null;
     const gateRow = gatePills(ciiV45);
     const capNote = badgeCapNote(currentBadge);
     const checklist = finalChecklist({ result: ciiV45, dim7Complete, packetOk: packet.ok, locked });
@@ -937,19 +972,31 @@ export default function CommunityCiiAnalyser({
                 <div className="wrap steps">
                     <div className={`step ${step1}`}>
                         <b>1</b>
-                        <span>Run AI Analyser</span>
+                        <span>
+                            Run AI Analyser
+                            <small className="step-detail">{stepDetail.ai}</small>
+                        </span>
                     </div>
                     <div className={`step ${step2}`}>
                         <b>2</b>
-                        <span>Admin Evidence /15</span>
+                        <span>
+                            Admin Evidence /15
+                            <small className="step-detail">{stepDetail.evidence}</small>
+                        </span>
                     </div>
                     <div className={`step ${step3}`}>
                         <b>3</b>
-                        <span>Approve Score</span>
+                        <span>
+                            Approve Score
+                            <small className="step-detail">{stepDetail.approve}</small>
+                        </span>
                     </div>
                     <div className={`step ${step4}`}>
                         <b>4</b>
-                        <span>1-Page Final Report</span>
+                        <span>
+                            1-Page Final Report
+                            <small className="step-detail">{stepDetail.report}</small>
+                        </span>
                     </div>
                 </div>
             </div>
@@ -1068,6 +1115,7 @@ export default function CommunityCiiAnalyser({
                                 </div>
                             </div>
                         ) : null}
+                        {r3 ? <CiiNextBadgePanel outlook={nextBadge} /> : null}
                         <div className="banner green">
                             <strong>Student Source Packet:</strong> Flashcard {flashOk ? "read" : "missing"} · Detailed report{" "}
                             {packet.content_sections}/9 · Evidence files {evidenceFiles.length}. AI scored report quality /85. Admin
@@ -1162,7 +1210,7 @@ export default function CommunityCiiAnalyser({
                                             dirty={dirtyFor(section.dimension)}
                                             onDirty={(criterion, value) => setDirtyMarks((prev) => ({ ...prev, [`${section.dimension}.${criterion}`]: value }))}
                                             onRestore={(criterion, aiScore) =>
-                                                setDirtyMarks((prev) => ({ ...prev, [`${section.dimension}.${criterion}`]: aiScore == null ? "" : String(aiScore) }))
+                                                setDirtyMarks((prev) => ({ ...prev, [`${section.dimension}.${criterion}`]: markInputText(aiScore) }))
                                             }
                                             reason={markReasons[section.dimension] ?? ""}
                                             onReason={(value) => setMarkReasons((prev) => ({ ...prev, [section.dimension]: value }))}
@@ -1262,6 +1310,12 @@ export default function CommunityCiiAnalyser({
                                         <div>
                                             <strong>{EVIDENCE_LABEL[c.key] || criterionLabel("7", c.key)}</strong>
                                             <div className="ev-help">{EVIDENCE_HELP[c.key] || `${c.weight} pts`}</div>
+                                            <CiiLevelGuide
+                                                dimension="7"
+                                                criterion={c.key}
+                                                weight={c.weight}
+                                                currentPoints={anchorPoints(c.weight, dim7Anchors[c.key])}
+                                            />
                                         </div>
                                         <select
                                             value={dim7Anchors[c.key] ?? ""}

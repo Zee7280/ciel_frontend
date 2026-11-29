@@ -8,13 +8,17 @@
 import {
     CII_V45_ANCHOR_FACTORS,
     CII_V45_ANCHOR_NAMES,
+    CII_V45_BANDS,
     CII_V45_DIMENSIONS,
+    CII_V45_L6_POLICY,
     criterionLabel,
     isR3Analysis,
     type CiiV45Badge,
     type CiiV45Dimension,
     type CiiV45Result,
 } from "./communityCiiAnalyser";
+import { LEVEL_PERCENT } from "./ciiLevelGuide";
+import { markInputText } from "./ciiModerationView";
 
 export type AnchorIndex = 0 | 1 | 2 | 3 | 4;
 
@@ -310,4 +314,128 @@ export function feedbackPlainText(header: FeedbackHeader, sections: FeedbackSect
     });
     if (header.adminComment?.trim()) lines.push(`Admin comment: ${header.adminComment.trim()}`);
     return lines.join("\n").trimEnd() + "\n";
+}
+
+export type NextBadgeMove = {
+    dimension: string;
+    criterion: string;
+    label: string;
+    fromLevel: string;
+    toLevel: string;
+    /** Raw points this one-level step would add. */
+    gain: number;
+};
+
+export type NextBadgeCheck = { label: string; ok: boolean; detail: string };
+
+export type NextBadgeOutlook = {
+    current: { level: number; name: string };
+    next: { level: number; name: string; min: number } | null;
+    /** Raw points still needed to reach the next band threshold (null at the top band). */
+    gap: number | null;
+    /** The largest one-level improvements available, biggest first. */
+    moves: NextBadgeMove[];
+    movesTotal: number;
+    /** Points still needed after every listed move (0 when the moves would be enough). */
+    remaining: number | null;
+    /** R3 L6 numeric minima, shown when L6 is the next band or the current one. */
+    l6Checks: NextBadgeCheck[];
+};
+
+type OutlookCriterion = { criterion: string; maximumPoints?: number; score: number | null };
+type OutlookSection = { dimension: string; score: number | null; criterionScores: ReadonlyArray<OutlookCriterion> };
+
+const round1 = (n: number) => Math.round((n + 1e-9) * 10) / 10;
+const round2 = (n: number) => Math.round((n + 1e-9) * 100) / 100;
+
+/**
+ * "What would the next badge need?" for the R3 analyser. Display only: the composite and every
+ * criterion mark come from the server result; this only measures the distance to the next band and
+ * what moving one criterion up one level (weight × the next anchor factor) would add.
+ */
+export function nextBadgeOutlook(args: {
+    composite: number | null;
+    sections: ReadonlyArray<OutlookSection>;
+    evidenceScore: number | null;
+    maxMoves?: number;
+}): NextBadgeOutlook | null {
+    const { composite, sections, evidenceScore } = args;
+    if (composite == null || !Number.isFinite(composite)) return null;
+    const band = [...CII_V45_BANDS].reverse().find((b) => composite >= b.min) ?? CII_V45_BANDS[0];
+    const nextBand = CII_V45_BANDS.find((b) => b.level === band.level + 1) ?? null;
+    const gap = nextBand ? round1(Math.max(0, nextBand.min - composite)) : null;
+
+    const order = CII_V45_DIMENSIONS.map((d) => d.id as string);
+    const candidates: (NextBadgeMove & { rank: number })[] = [];
+    sections.forEach((section) => {
+        (section.criterionScores ?? []).forEach((c, i) => {
+            const weight = c.maximumPoints ?? 0;
+            if (!(weight > 0) || c.score == null) return;
+            let level = -1;
+            for (let a = 0; a <= 4; a++) if ((anchorPoints(weight, a) ?? Infinity) <= c.score + 1e-9) level = a;
+            if (level < 0 || level >= 4) return;
+            const gain = round2((anchorPoints(weight, level + 1) ?? 0) - c.score);
+            if (!(gain > 0)) return;
+            candidates.push({
+                dimension: section.dimension,
+                criterion: c.criterion,
+                label: criterionLabel(section.dimension as CiiV45Dimension, c.criterion),
+                fromLevel: CII_V45_ANCHOR_NAMES[level],
+                toLevel: CII_V45_ANCHOR_NAMES[level + 1],
+                gain,
+                rank: order.indexOf(section.dimension) * 100 + i,
+            });
+        });
+    });
+    const moves = candidates
+        .sort((a, b) => b.gain - a.gain || a.rank - b.rank)
+        .slice(0, args.maxMoves ?? 4)
+        .map((m): NextBadgeMove => ({ dimension: m.dimension, criterion: m.criterion, label: m.label, fromLevel: m.fromLevel, toLevel: m.toLevel, gain: m.gain }));
+    const movesTotal = round2(moves.reduce((sum, m) => sum + m.gain, 0));
+
+    const showL6 = band.level === 6 || nextBand?.level === 6;
+    const sectionScore = (id: string) => sections.find((s) => s.dimension === id)?.score ?? null;
+    const minimum = (label: string, value: number | null, min: number, max: number): NextBadgeCheck => ({
+        label: `${label} at least ${min}/${max}`,
+        ok: value != null && value >= min,
+        detail: value == null ? "Pending" : `${formatPts(value)}/${max}`,
+    });
+    const P = CII_V45_L6_POLICY;
+    const l6Checks: NextBadgeCheck[] = showL6
+        ? [
+              minimum("CII", composite, P.minimumCii, 100),
+              minimum("Measured Change", sectionScore("4B"), P.minimumMeasuredChange, 15),
+              minimum("Sustainability", sectionScore("9"), P.minimumSustainability, 10),
+              minimum("Admin evidence", evidenceScore, P.minimumManualEvidence, 15),
+          ]
+        : [];
+
+    return {
+        current: { level: band.level, name: band.name },
+        next: nextBand ? { level: nextBand.level, name: nextBand.name, min: nextBand.min } : null,
+        gap,
+        moves,
+        movesTotal,
+        remaining: gap == null ? null : round1(Math.max(0, gap - movesTotal)),
+        l6Checks,
+    };
+}
+
+export type LevelOption = { value: string; label: string };
+
+/**
+ * Choices for one Reviewed level: the five levels at their exact points (weight × anchor factor), plus
+ * the current value when it is not one of them (an earlier typed mark), so it stays visible and is
+ * never changed by just opening the list. A blank value is offered only while no mark exists.
+ */
+export function levelOptions(weight: number, current: string): LevelOption[] {
+    const levels = CII_V45_ANCHOR_NAMES.map((name, i) => {
+        const pts = anchorPoints(weight, i);
+        return { value: markInputText(pts), label: `${name} (${LEVEL_PERCENT[i]}%) · ${formatPts(pts)} / ${weight}` };
+    });
+    const text = String(current ?? "").trim();
+    const known = levels.some((l) => Number(l.value) === Number(text));
+    const extra: LevelOption[] =
+        text === "" ? [{ value: "", label: "Choose a level" }] : known ? [] : [{ value: text, label: `Earlier mark ${text} / ${weight}` }];
+    return [...extra, ...levels];
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import { criterionLabel, type CiiV45SectionResult } from "@/utils/communityCiiAnalyser";
-import { anchorName, anchorPoints, formatPts } from "@/utils/ciiAnalyserView";
+import { Fragment } from "react";
+import { anchorName, anchorPoints, formatPts, levelOptions } from "@/utils/ciiAnalyserView";
+import { CiiLevelGuide } from "@/components/ciel/community-service/CiiLevelGuide";
 import { diffCriterionEdits, markInputText, markRowsFor, MIN_MODERATION_REASON } from "@/utils/ciiModerationView";
 
 /**
@@ -9,8 +11,9 @@ import { diffCriterionEdits, markInputText, markRowsFor, MIN_MODERATION_REASON }
  *  - "legacy": the original read-only table, unchanged (R1/R2 analyses, faculty view).
  *  - "r3-readonly": R3 table for a locked score or a viewer who cannot edit: shows the reviewed mark,
  *    and for an Admin-reviewed criterion its tag and the original AI mark.
- *  - "r3-edit": R3 table for the Admin on an unlocked analysis: AI baseline, an editable Reviewed
- *    mark per criterion, and a reason + Save for the section. The server recomputes every total.
+ *  - "r3-edit": R3 table for the Admin on an unlocked analysis: AI baseline, a Reviewed level per
+ *    criterion, and a reason + Save for the section. The server recomputes every total.
+ * R3 rows also carry a collapsible "what each level means" guide.
  */
 export type CriterionMarksMode = "legacy" | "r3-readonly" | "r3-edit";
 
@@ -100,52 +103,67 @@ export function CiiCriterionMarks({
                         const weight = criterion.maximumPoints || 0;
                         const edited = criterion.adminEdited === true;
                         const err = diff.errors[criterion.criterion];
+                        const value = criterion.criterion in dirty ? dirty[criterion.criterion] : markInputText(criterion.score);
+                        const parsedValue = value.trim() === "" ? null : Number(value);
+                        const aiAnchor = typeof criterion.anchor === "number" ? criterion.anchor : null;
                         return (
-                            <tr key={criterion.criterion} className={edited ? "crit-edited" : undefined}>
-                                <td>
-                                    <strong>{criterionLabel(section.dimension, criterion.criterion)}</strong>
-                                    {edited ? <span className="tag crit-tag">Admin-reviewed</span> : null}
-                                </td>
-                                <td>
-                                    {criterion.anchor === "P" ? "Pending" : `${criterion.anchor} · ${anchorName(criterion.anchor)}`}
-                                    <div className="optional">AI mark {row.aiScore == null ? "pending" : formatPts(row.aiScore)} / {weight}</div>
-                                </td>
-                                <td className="crit-pts">
-                                    {editable ? (
-                                        <>
-                                            <input
-                                                type="number"
-                                                className="crit-input"
-                                                inputMode="decimal"
-                                                min={0}
-                                                max={weight}
-                                                step={0.01}
-                                                value={criterion.criterion in dirty ? dirty[criterion.criterion] : markInputText(criterion.score)}
-                                                placeholder={criterion.score == null ? "pending" : ""}
-                                                aria-label={`Reviewed mark for ${criterionLabel(section.dimension, criterion.criterion)}`}
-                                                onChange={(e) => onDirty(criterion.criterion, e.target.value)}
-                                                disabled={saving}
-                                            />{" "}
-                                            / {weight}
-                                            {edited ? (
-                                                <button type="button" className="crit-restore" disabled={saving} onClick={() => onRestore(criterion.criterion, row.aiScore)}>
-                                                    Restore AI mark
-                                                </button>
-                                            ) : null}
-                                            {err ? <div className="crit-error">{err}</div> : null}
-                                        </>
-                                    ) : (
-                                        <>
-                                            {criterion.score == null ? "Pending" : formatPts(criterion.score)} / {weight}
-                                            {edited ? <div className="optional">AI mark {formatPts(row.aiScore)}</div> : null}
-                                        </>
-                                    )}
-                                </td>
-                                <td>
-                                    {criterion.reasoningSummary?.trim() ? criterion.reasoningSummary : <em>No reasoning supplied by the AI</em>}
-                                    {edited && criterion.adminEdit ? <div className="optional">Admin: {criterion.adminEdit.reason}</div> : null}
-                                </td>
-                            </tr>
+                            <Fragment key={criterion.criterion}>
+                                <tr className={edited ? "crit-edited crit-main" : "crit-main"}>
+                                    <td>
+                                        <strong>{criterionLabel(section.dimension, criterion.criterion)}</strong>
+                                        {edited ? <span className="tag crit-tag">Admin-reviewed</span> : null}
+                                    </td>
+                                    <td>
+                                        {criterion.anchor === "P" ? "Pending" : `${criterion.anchor} · ${anchorName(criterion.anchor)}`}
+                                        <div className="optional">AI mark {row.aiScore == null ? "pending" : formatPts(row.aiScore)} / {weight}</div>
+                                    </td>
+                                    <td className="crit-pts">
+                                        {editable ? (
+                                            <>
+                                                <select
+                                                    className="crit-input crit-level"
+                                                    value={value}
+                                                    aria-label={`Reviewed level for ${criterionLabel(section.dimension, criterion.criterion)}`}
+                                                    onChange={(e) => onDirty(criterion.criterion, e.target.value)}
+                                                    disabled={saving}
+                                                >
+                                                    {levelOptions(weight, value).map((opt) => (
+                                                        <option key={opt.value} value={opt.value} disabled={opt.value === ""}>
+                                                            {opt.label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                {edited ? (
+                                                    <button type="button" className="crit-restore" disabled={saving} onClick={() => onRestore(criterion.criterion, row.aiScore)}>
+                                                        Restore AI mark
+                                                    </button>
+                                                ) : null}
+                                                {err ? <div className="crit-error">{err}</div> : null}
+                                            </>
+                                        ) : (
+                                            <>
+                                                {criterion.score == null ? "Pending" : formatPts(criterion.score)} / {weight}
+                                                {edited ? <div className="optional">AI mark {formatPts(row.aiScore)}</div> : null}
+                                            </>
+                                        )}
+                                    </td>
+                                    <td>
+                                        {criterion.reasoningSummary?.trim() ? criterion.reasoningSummary : <em>No reasoning supplied by the AI</em>}
+                                        {edited && criterion.adminEdit ? <div className="optional">Admin: {criterion.adminEdit.reason}</div> : null}
+                                    </td>
+                                </tr>
+                                <tr className="crit-guide-row">
+                                    <td colSpan={4}>
+                                        <CiiLevelGuide
+                                            dimension={section.dimension}
+                                            criterion={criterion.criterion}
+                                            weight={weight}
+                                            aiAnchor={aiAnchor}
+                                            currentPoints={editable && Number.isFinite(parsedValue) ? parsedValue : criterion.score}
+                                        />
+                                    </td>
+                                </tr>
+                            </Fragment>
                         );
                     })}
                 </tbody>
