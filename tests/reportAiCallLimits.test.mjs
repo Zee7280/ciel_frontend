@@ -23,9 +23,10 @@ test("only Section 1 keeps its summary card; steps 2–9 show none", () => {
     assert.match(s3, /updateSection\('section3', \{ summary_text: autoSummary, summary_source: section3SummarySource \}, \{ keepErrors: true \}\)/);
 });
 
-test("one compiled summary is shown on the final step, before submit", () => {
-    assert.match(page, /\{!postSubmitAwaitingReview && !ciiVerifiedSummaryLock \? \(\s*<ReportCompiledSummary/);
-    assert.match(page, /onEdit=\{!isReadOnly && !stepperLockedToSummaryOnly \? goJourney : undefined\}/);
+test("the student's final step shows the flashcard only: no compiled summary card above it", () => {
+    assert.doesNotMatch(page, /<ReportCompiledSummary/);
+    assert.doesNotMatch(page, /import \{[^}]*\bReportCompiledSummary\b[^}]*\} from '\.\/ReportFormChrome'/);
+    // The component itself is unchanged (not rendered on the student page).
     assert.match(chrome, /Report summary — compiled from all sections/);
     // Flash-card mode is full-bleed: the card keeps to the package column like the other cards below it.
     assert.match(chrome, /<section data-ciel-compiled-summary className="cer-ipkg-below /);

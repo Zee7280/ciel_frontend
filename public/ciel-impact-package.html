@@ -724,7 +724,7 @@ async function savePackage(){
 // Event bindings stay outside regenerated panels.
 $$('[data-tab]').forEach(b=>{
  b.onclick=()=>setTab(b.dataset.tab);
- b.onkeydown=e=>{const keys=['ArrowRight','ArrowLeft','Home','End'];if(!keys.includes(e.key))return;e.preventDefault();const tabs=['flash','report','evidence'],i=tabs.indexOf(activeTab),next=e.key==='Home'?0:e.key==='End'?2:(i+(e.key==='ArrowRight'?1:2))%3;setTab(tabs[next],{focus:true});};
+ b.onkeydown=e=>{const keys=['ArrowRight','ArrowLeft','Home','End'];if(!keys.includes(e.key))return;e.preventDefault();const tabs=['flash','report','evidence'].filter(t=>!$('#tab-'+t).hidden),n=tabs.length;if(!n)return;const i=Math.max(0,tabs.indexOf(activeTab)),next=e.key==='Home'?0:e.key==='End'?n-1:(i+(e.key==='ArrowRight'?1:n-1))%n;setTab(tabs[next],{focus:true});};
 });
 document.addEventListener('click',e=>{
  const close=e.target.closest('[data-close]');if(close){const d=$('#'+close.dataset.close);d.close();return;}

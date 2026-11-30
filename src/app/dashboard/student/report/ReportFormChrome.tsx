@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import clsx from "clsx";
 import type { ReportData } from "./context/ReportContext";
 import { isRegisteredReportSdg, mergeReportSdgSnapshotRows, reportSdgContributionText } from "./utils/reportSdgMerge";
@@ -10,6 +11,8 @@ import { JOURNEY_STOPS } from "./utils/impactJourney";
 import { displayReportHours, effectiveHoursFromLog, isLogCountedBeforeFacultyReview, sumNonRejectedLoggedHours } from "./utils/engagementMetrics";
 import { distinctBeneficiaryTotal } from "./utils/activityReach";
 import ImpactPackage from "./impact-package/ImpactPackage";
+import StudentImpactPackageV9 from "./impact-package/v9/StudentImpactPackageV9";
+import { buildImpactPackageModel } from "./impact-package/buildImpactPackageModel";
 
 import { isReportReturnedForRevision } from "@/utils/reportRevisionState";
 import { hasPublicSharePermission, isPublicMediaVisibility, mediaVisibilityTitle } from "./utils/mediaVisibility";
@@ -928,6 +931,8 @@ export function ReportFlashCard({
     onSend,
     sending,
     paymentHref,
+    canAddEvidence,
+    onAddEvidence,
 }: {
     data: ReportData;
     projectData?: unknown;
@@ -937,17 +942,28 @@ export function ReportFlashCard({
     onSend?: () => void;
     sending?: boolean;
     paymentHref?: string;
+    /** The report body is still editable here, so "Add evidence" may open Section 7. */
+    canAddEvidence?: boolean;
+    onAddEvidence?: () => void;
 }) {
     void sectionsComplete;
-    void missingLabels;
     void paymentHref;
+    // The student submits with the footer "Submit report" button (same gate and confirmation);
+    // the package step has no second submit path.
+    void canSend;
+    void onSend;
+    void sending;
+    const adminApproved = useMemo(() => buildImpactPackageModel(data, projectData).adminApproved, [data, projectData]);
+    // Approved: the published package with its CII analysis, certificate and exports stays as it was.
+    if (adminApproved) return <ImpactPackage data={data} projectData={projectData} audience="student" />;
+    // Until then the student sees the v9 three-part package: flashcard, detailed report, evidence.
     return (
-        <ImpactPackage
+        <StudentImpactPackageV9
             data={data}
             projectData={projectData}
-            audience="student"
-            // "Generate my Package" → "Submit package" uses the footer's own gate and confirmation.
-            submit={{ canSend: canSend === true, onSend, sending: sending === true }}
+            missingLabels={missingLabels}
+            canAddEvidence={canAddEvidence}
+            onAddEvidence={onAddEvidence}
         />
     );
 }

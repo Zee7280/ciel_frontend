@@ -7,7 +7,8 @@ const s1 = readFileSync(new URL("../src/app/dashboard/student/report/components/
 // Reported: a member with 2 sessions missing evidence saw "4 sessions have no supporting evidence"
 // (the whole team's count) above a list of only their own sessions.
 test("the missing-evidence banner counts the sessions listed below; other members' sessions are named separately", () => {
-    assert.match(s1, /const shownMissingEvidence = attendanceSessionsWithoutEvidence\(participantLogs\)\.length;/);
+    assert.match(s1, /const shownMissingList = attendanceSessionsWithoutEvidence\(participantLogs\);/);
+    assert.match(s1, /const shownMissingEvidence = shownMissingList\.length;/);
     assert.match(s1, /const otherMissingEvidence = Math\.max\(0, sessionsMissingEvidence\.length - shownMissingEvidence\);/);
     assert.match(s1, /\{shownMissingEvidence \? \(/);
     assert.match(s1, /s below have" \} no supporting evidence\.|s below have"\} no supporting evidence\./);

@@ -79,12 +79,31 @@ function selfParticipantRealIds(
     return [...new Set(ids)];
 }
 
+/** The seat owner's user id the server sends with each project log (`participant.studentId`). */
+function attendanceSeatOwnerUserId(entry: unknown): string | null {
+    const owner = (entry as { participant?: { studentId?: unknown } } | null)?.participant?.studentId;
+    return owner != null && String(owner).trim() ? String(owner).trim() : null;
+}
+
+/** The real seat id for the engagement API: the server's own seat id when present, else the prefixed id's tail. */
+function attendanceEntrySeatId(entry: unknown, fallbackParticipantId?: string | null): string | null {
+    const seat = (entry as { participant?: { id?: unknown } } | null)?.participant?.id;
+    if (seat != null && String(seat).trim()) return String(seat).trim();
+    const prefixed = String((entry as { participantId?: unknown } | null)?.participantId || fallbackParticipantId || "");
+    if (!prefixed) return null;
+    const segments = prefixed.split(":");
+    return (segments.length > 1 ? segments[segments.length - 1] : prefixed) || null;
+}
+
 function canDeleteAttendanceEntry(
     entry: { participantId?: string | null; loggedByRole?: string | null; loggedByUserId?: string | null },
     selfIds: string[],
     currentUserEmail: string | null,
     currentUserId: string | null = null,
 ): boolean {
+    // Same rule as the server: the seat owner may delete / add evidence to their own entries.
+    const seatOwner = attendanceSeatOwnerUserId(entry);
+    if (currentUserId && seatOwner && seatOwner === currentUserId) return true;
     // A Team Lead may remove a proxy entry they themselves logged for a teammate.
     if (
         currentUserId &&
@@ -1043,12 +1062,8 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
 
         if (!confirm("Are you sure you want to remove this session?")) return;
 
-        const entryParticipantId = (entry as any)?.participantId || participantId;
-        if (!entryParticipantId) return;
-
-        // Strip prefix for API call
-        const segments = entryParticipantId.split(':');
-        const realId = segments.length > 1 ? segments[segments.length - 1] : entryParticipantId;
+        // Strip prefix for API call (the server's own seat id wins when the log carries it)
+        const realId = attendanceEntrySeatId(entry, participantId);
         if (!realId) return;
 
         setIsDeleting(entryId);
@@ -1077,10 +1092,7 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
     const handleAttachEvidence = async (entryId: string, evidenceUrl: string) => {
         const entry = attendanceLogs.find((l: any) => l.id === entryId);
         if (!entry) return;
-        const entryParticipantId = (entry as any)?.participantId || participantId;
-        if (!entryParticipantId) return;
-        const segments = String(entryParticipantId).split(':');
-        const realId = segments.length > 1 ? segments[segments.length - 1] : entryParticipantId;
+        const realId = attendanceEntrySeatId(entry, participantId);
         if (!realId) return;
         const res = await authenticatedFetch(`/api/v1/engagement/${realId}/attendance/${entryId}/evidence`, {
             method: 'PATCH',
@@ -1763,7 +1775,19 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                         // The banner counts the sessions listed below (this member), not the whole team's;
                         // sessions still missing evidence in other members' logs are named separately because
                         // the report cannot be submitted until every counted session has evidence.
-                        const shownMissingEvidence = attendanceSessionsWithoutEvidence(participantLogs).length;
+                        const shownMissingList = attendanceSessionsWithoutEvidence(participantLogs);
+                        const shownMissingEvidence = shownMissingList.length;
+                        // Only the seat owner (or the Team Lead who logged a proxy entry) can attach evidence.
+                        const shownMissingFixable = isAttendanceFormLocked
+                            ? 0
+                            : shownMissingList.filter((entry) =>
+                                  canDeleteAttendanceEntry(
+                                      entry as { participantId?: string },
+                                      selfParticipantIds,
+                                      currentUserEmail,
+                                      currentUserId,
+                                  ),
+                              ).length;
                         const otherMissingEvidence = Math.max(0, sessionsMissingEvidence.length - shownMissingEvidence);
 
                         return (
@@ -1923,7 +1947,23 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                             {shownMissingEvidence} session{shownMissingEvidence === 1 ? " below has" : "s below have"} no supporting evidence.
                                                         </span>{" "}
                                                         The report cannot be submitted until every counted session carries a photo or document.
-                                                        Use <span className="font-semibold">Add evidence</span> on each card below, or remove the session.
+                                                        {shownMissingFixable === shownMissingEvidence ? (
+                                                            <>
+                                                                Use <span className="font-semibold">Add evidence</span> on each card below, or remove the session.
+                                                            </>
+                                                        ) : shownMissingFixable > 0 ? (
+                                                            <>
+                                                                Use <span className="font-semibold">Add evidence</span> on the cards that show it. Evidence
+                                                                for the other sessions can only be added by the student who logged them
+                                                                {selectedParticipantId ? ` (${selectedStudentName})` : ""}, from their own account.
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                Only the student who logged these sessions
+                                                                {selectedParticipantId ? ` (${selectedStudentName})` : ""} can add evidence to them, from
+                                                                their own account, or remove them.
+                                                            </>
+                                                        )}
                                                         {otherMissingEvidence ? (
                                                             <span className="font-semibold">
                                                                 {" "}

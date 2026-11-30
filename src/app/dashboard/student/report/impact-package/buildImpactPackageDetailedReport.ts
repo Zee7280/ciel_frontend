@@ -176,7 +176,7 @@ function identityAnswer(
     return { answer: shown || NOT_SUPPLIED, origin: originOf(shown) };
 }
 
-function declarationItems(data: ReportData): string[] {
+export function declarationItems(data: ReportData): string[] {
     const fee = reportRequiresReportingFee(data);
     return [
         "I confirm every section of this report is accurate to the best of my knowledge.",

@@ -30,7 +30,6 @@ import {
     type ImpactPackageEvidenceKind,
 } from "./buildImpactPackageModel";
 import OpenPackageViewerButton from "./OpenPackageViewerButton";
-import GenerateMyPackage, { type GenerateMyPackageSubmitMode } from "./GenerateMyPackage";
 import { CII_L6_PENDING_LABEL, isCiiL6Pending, pickCiiV45DisplayBadgeName, pickCiiV45DisplayScore } from "@/utils/reportCiiSnapshot";
 import { CiiFinalOnePageSheet } from "@/components/ciel/community-service/CiiFinalOnePageSheet";
 import { readImpactPackagePacketIntegrity } from "./impactPackagePacket";
@@ -188,16 +187,6 @@ function ImpactAnalysisPanel({
     );
 }
 
-/**
- * Student-only submit controls, passed by the report page's flashcard step. `onSend` opens the same
- * "Submit Report?" confirmation as the footer button; it is undefined once the report is read-only
- * (submitted / awaiting review / approved) or for attendance-only team members.
- */
-export type ImpactPackageSubmitControls = {
-    canSend: boolean;
-    onSend?: () => void;
-    sending?: boolean;
-};
 
 function evidenceZipFilename(header: string | null): string | null {
     if (!header) return null;
@@ -218,7 +207,6 @@ export default function ImpactPackage({
     initialTab,
     extraFiles,
     analyserHref,
-    submit,
     reportId,
 }: {
     data: ReportData;
@@ -227,19 +215,10 @@ export default function ImpactPackage({
     initialTab?: ImpactPackageTab;
     extraFiles?: Array<{ url?: string; name?: string; source?: string }>;
     analyserHref?: string;
-    submit?: ImpactPackageSubmitControls;
     /** Report id for the Super Admin evidence ZIP (falls back to `data.id` / `data.report_id`). */
     reportId?: string;
 }) {
     const model = useMemo(() => buildImpactPackageModel(data, projectData, extraFiles), [data, projectData, extraFiles]);
-    const studentSubmitMode: GenerateMyPackageSubmitMode | null =
-        audience !== "student" || !submit
-            ? null
-            : model.adminApproved || typeof submit.onSend !== "function"
-              ? "none"
-              : submit.canSend
-                ? "ready"
-                : "blocked";
     const showAnalysis = shouldShowImpactPackageAnalysis(audience, data);
     const showDetailedReport = shouldShowImpactPackageDetailedReport(audience, model.adminApproved);
     const showCertificate = shouldShowImpactPackageCertificate(audience, model.adminApproved);
@@ -247,8 +226,10 @@ export default function ImpactPackage({
         () =>
             (showAnalysis ? IMPACT_PACKAGE_TABS_WITH_ANALYSIS : IMPACT_PACKAGE_TABS)
                 .filter((id) => id !== "report" || showDetailedReport)
+                // The student's own package shows no evidence gallery tab.
+                .filter((id) => id !== "evidence" || audience !== "student")
                 .concat(showCertificate ? ["certificate" as const] : []),
-        [showAnalysis, showDetailedReport, showCertificate],
+        [showAnalysis, showDetailedReport, showCertificate, audience],
     );
     const [tab, setTab] = useState<ImpactPackageTab>(() => {
         const requested = initialTab
@@ -270,6 +251,8 @@ export default function ImpactPackage({
     const publicLocked = audience === "public" && visibility !== "public";
     const filesVisible = partnerLocked || publicLocked ? false : canView;
     const canDownload = impactPackageCanDownload(audience, visibility, model.publicConsent);
+    // Without an evidence tab (student) the ribbon thumbnails and "Download all evidence" have nowhere to go.
+    const evidenceTabOn = tabs.includes("evidence");
     const [zipBusy, setZipBusy] = useState(false);
     const downloadReportId = String(reportId || data.id || data.report_id || "").trim();
     /** Super Admin: every evidence original in one ZIP. Other viewers keep opening the first original. */
@@ -419,6 +402,9 @@ export default function ImpactPackage({
     const whoLabel = visibility === "public" ? "Public" : "Internal";
     const publicDisplay = visibility === "public" ? "Allowed" : "Hidden";
     const studentExportsLocked = audience === "student" && !model.adminApproved;
+    // Student: no package viewer, and the PNG / PDF exports appear only once they work (after approval).
+    const showPackageViewerButton = audience !== "student";
+    const showExportButtons = !studentExportsLocked;
 
     return (
         <div className="ipkg" id="ciel-impact-package">
@@ -476,37 +462,23 @@ export default function ImpactPackage({
                     )}
                 </div>
                 <div className="right">
-                    {studentSubmitMode ? (
-                        <GenerateMyPackage
-                            data={data}
-                            projectData={projectData}
-                            model={model}
-                            submitMode={studentSubmitMode}
-                            submitting={submit?.sending}
-                            onSubmit={submit?.onSend}
-                        />
+                    {showPackageViewerButton ? (
+                        <OpenPackageViewerButton data={data} projectData={projectData} audience={audience} model={model} />
                     ) : null}
-                    <OpenPackageViewerButton data={data} projectData={projectData} audience={audience} model={model} />
-                    <button
-                        type="button"
-                        disabled={studentExportsLocked}
-                        title={studentExportsLocked ? "Available after CIEL PK Super Admin approval" : undefined}
-                        onClick={() => void downloadExhibitionFlashcard(model.title)}
-                    >
-                        <span className="button-content">
-                            <Icon name="image" /> Save flashcard PNG
-                        </span>
-                    </button>
-                    <button
-                        type="button"
-                        disabled={studentExportsLocked}
-                        title={studentExportsLocked ? "Available after CIEL PK Super Admin approval" : undefined}
-                        onClick={printPackage}
-                    >
-                        <span className="button-content">
-                            <Icon name="print" /> Print / Save PDF
-                        </span>
-                    </button>
+                    {showExportButtons ? (
+                        <>
+                            <button type="button" onClick={() => void downloadExhibitionFlashcard(model.title)}>
+                                <span className="button-content">
+                                    <Icon name="image" /> Save flashcard PNG
+                                </span>
+                            </button>
+                            <button type="button" onClick={printPackage}>
+                                <span className="button-content">
+                                    <Icon name="print" /> Print / Save PDF
+                                </span>
+                            </button>
+                        </>
+                    ) : null}
                     {analyserHref ? (
                         <a href={analyserHref} className="primary" style={{ textDecoration: "none" }}>
                             <span className="button-content">
@@ -653,7 +625,8 @@ export default function ImpactPackage({
                                                 key={file?.id || `empty-${index}`}
                                                 type="button"
                                                 className={`mini-file ${locked ? "locked" : ""}`}
-                                                onClick={() => go("evidence")}
+                                                onClick={evidenceTabOn ? () => go("evidence") : undefined}
+                                                disabled={!evidenceTabOn}
                                                 title={locked ? lockLine : file?.name || "No evidence"}
                                             >
                                                 {image ? <img src={file.url} alt="" /> : <Icon name={kindIcon(file?.kind || "file", locked)} />}
@@ -663,14 +636,16 @@ export default function ImpactPackage({
                                         );
                                     })}
                                 </div>
-                                <div className="ribbon-action">
-                                    <button type="button" disabled={!canDownload} onClick={() => go("evidence")}>
-                                        <span className="button-content">
-                                            <Icon name="download" /> Download all evidence
-                                        </span>
-                                    </button>
-                                    <span className="small">{canDownload ? "All available originals · whole package" : `Downloads blocked · ${model.visibilityLabel}`}</span>
-                                </div>
+                                {evidenceTabOn ? (
+                                    <div className="ribbon-action">
+                                        <button type="button" disabled={!canDownload} onClick={() => go("evidence")}>
+                                            <span className="button-content">
+                                                <Icon name="download" /> Download all evidence
+                                            </span>
+                                        </button>
+                                        <span className="small">{canDownload ? "All available originals · whole package" : `Downloads blocked · ${model.visibilityLabel}`}</span>
+                                    </div>
+                                ) : null}
                             </div>
                             <footer className="flash-foot">
                                 <div>

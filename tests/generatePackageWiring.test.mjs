@@ -1,8 +1,9 @@
-// Guards the student "Generate my Package" → "Submit package" wiring against the regression where it
-// lived in a component the report page no longer renders (Section11Summary's default export).
+// The student "Generate my Package" button (and its "Submit package" shortcut) was removed from the
+// student side. The student still submits with the footer "Submit report" button, through the same
+// gate and "Submit Report?" confirmation, and can still open the package with "Open package viewer".
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -12,36 +13,26 @@ const read = (p) => readFileSync(path.join(root, p), "utf8");
 const reportPage = read("src/app/dashboard/student/report/page.tsx");
 const chrome = read("src/app/dashboard/student/report/ReportFormChrome.tsx");
 const impactPackage = read("src/app/dashboard/student/report/impact-package/ImpactPackage.tsx");
-const generate = read("src/app/dashboard/student/report/impact-package/GenerateMyPackage.tsx");
 const section11 = read("src/app/dashboard/student/report/components/Section11Summary.tsx");
 
-test("the report page's flashcard step renders ReportFlashCard with the submit gate and handler", () => {
-    assert.match(reportPage, /<ReportFlashCard[\s\S]*?canSend=\{[\s\S]*?onSend=\{[\s\S]*?handleSubmit[\s\S]*?\/>/);
-});
-
-test("ReportFlashCard hands the submit controls to ImpactPackage instead of discarding them", () => {
+test("Generate my Package is gone from the student side", () => {
+    assert.equal(existsSync(path.join(root, "src/app/dashboard/student/report/impact-package/GenerateMyPackage.tsx")), false);
+    for (const src of [impactPackage, chrome, reportPage, section11]) {
+        assert.doesNotMatch(src, /GenerateMyPackage|Generate my Package|data-testid="generate-my-package"|data-testid="submit-package"/);
+    }
     const body = chrome.slice(chrome.indexOf("export function ReportFlashCard("));
-    assert.match(body, /<ImpactPackage[\s\S]*?audience="student"[\s\S]*?submit=\{\{\s*canSend: canSend === true, onSend, sending: sending === true\s*\}\}/);
-    assert.doesNotMatch(body, /void onSend;/);
-    assert.doesNotMatch(body, /void canSend;/);
+    assert.match(body, /return <ImpactPackage data=\{data\} projectData=\{projectData\} audience="student" \/>;/);
+    assert.doesNotMatch(impactPackage, /\bsubmit\?: /);
 });
 
-test("ImpactPackage renders GenerateMyPackage only for the student audience when submit controls exist", () => {
-    assert.match(impactPackage, /audience !== "student" \|\| !submit\s*\?\s*null/);
-    assert.match(impactPackage, /model\.adminApproved \|\| typeof submit\.onSend !== "function"\s*\?\s*"none"/);
-    assert.match(impactPackage, /submit\.canSend\s*\?\s*"ready"\s*:\s*"blocked"/);
-    assert.match(impactPackage, /\{studentSubmitMode \? \(\s*<GenerateMyPackage/);
+test("the footer Submit report button still submits on the package step, through the same gate", () => {
+    assert.match(reportPage, /needsRevision \? "Resubmit report" : "Submit report"/);
+    assert.match(reportPage, /onClick=\{handleNext\}/);
+    assert.match(reportPage, /const handleSubmit = async/);
+    assert.match(reportPage, /setIsConfirmOpen\(true\);/);
+    assert.match(reportPage, /Yes, Submit Report/);
 });
 
-test("Submit package only fires in ready mode, after the viewer loaded, and reuses the page's confirmation", () => {
-    assert.match(generate, /const canSubmit = submitMode === "ready" && typeof onSubmit === "function";/);
-    assert.match(generate, /disabled=\{!canSubmit \|\| !ready \|\| submitting\}/);
-    assert.match(generate, /if \(!canSubmit\) return;[\s\S]*?onSubmit\?\.\(\);/);
-    // The student's pre-submit check shows every tab.
-    assert.match(generate, /previewAll: true/);
-});
-
-test("Section11Summary (not rendered by the report page) does not carry a second copy of the flow", () => {
-    assert.doesNotMatch(section11, /GenerateMyPackage/);
-    assert.doesNotMatch(reportPage, /<Section11Summary\b/);
+test("the student can still open the package viewer", () => {
+    assert.match(impactPackage, /<OpenPackageViewerButton data=\{data\} projectData=\{projectData\} audience=\{audience\} model=\{model\} \/>/);
 });

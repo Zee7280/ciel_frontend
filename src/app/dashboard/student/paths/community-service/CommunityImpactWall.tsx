@@ -439,7 +439,6 @@ function CommunityFlashModal({ flash, onClose }: { flash: FlashState; onClose: (
                             </div>
                             <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[#dde5ea] pt-3">
                                 <WallAction href={studentImpactPackageHref(flash.projectId, "print") || flash.pdf || null} label="PDF Report" />
-                                <WallAction href={studentImpactPackageHref(flash.projectId, "evidence") || flash.evidence || null} label="Evidence" />
                                 <WallAction href={studentImpactPackageHref(flash.projectId, "certificate") || flash.certificate || null} label="Certificate" />
                                 <WallAction href={studentImpactPackageHref(flash.projectId, "package") || null} label="View package" />
                             </div>

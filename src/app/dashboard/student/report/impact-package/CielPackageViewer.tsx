@@ -24,15 +24,16 @@ export type CielPackageViewerApi = {
 /**
  * Which tabs a role may open — same rules as the in-app package
  * (`shouldShowImpactPackageDetailedReport`): the student sees the compiled detailed report only
- * after CIEL PK approval, every reviewer role sees it for review. `previewAll` is the student's
- * own pre-submit "Generate my Package" check, where seeing every tab is the point.
+ * after CIEL PK approval, every reviewer role sees it for review. `previewAll` shows every tab
+ * regardless of role (no student caller since "Generate my Package" was removed).
  */
 export function viewerTabsForRole(
     role: PackageAudience,
     opts: { adminApproved: boolean; previewAll?: boolean },
 ): ViewerTab[] {
     if (opts.previewAll) return ["flash", "report", "evidence"];
-    if (role === "student" && !opts.adminApproved) return ["flash", "evidence"];
+    // The student's own package: flashcard only (detailed report after CIEL PK approval), no evidence tab.
+    if (role === "student") return opts.adminApproved ? ["flash", "report"] : ["flash"];
     return ["flash", "report", "evidence"];
 }
 

@@ -63,7 +63,7 @@ import {
 import PreReportGuide from './components/PreReportGuide';
 import ResultPackageFeedbackGate from '@/components/feedback/ResultPackageFeedbackGate';
 import { ReportSectionGuideFloat } from '@/components/report/ReportSectionGuideFloat';
-import { ReportLiveBanner, ReportCompiledSummary, ReportFlashCard, ReportMissionHero, ReportImpactJourney, ReportSectionModel, ReportWritingGuide, ReportGlobalCoverage, ReportRevisionNotice } from './ReportFormChrome';
+import { ReportLiveBanner, ReportFlashCard, ReportMissionHero, ReportImpactJourney, ReportSectionModel, ReportWritingGuide, ReportGlobalCoverage, ReportRevisionNotice } from './ReportFormChrome';
 import { downloadExhibitionFlashcard, shareExhibitionFlashcard } from "./utils/flashcardExport";
 import "./community-engagement-report.css";
 
@@ -955,7 +955,9 @@ function ReportFormContent() {
             reportStatusLower !== "revision",
         [canSubmitReport, isReadOnly, needsRevision, reportStatusLower],
     );
-    const stepperLockedToSummaryOnly = summaryOnlyWorkspace || ciiVerifiedSummaryLock;
+    // Only an approved / verified report is held on the flash card. A report that is ready to submit
+    // opens on the flash card (below) but the student can still go back and edit any section.
+    const stepperLockedToSummaryOnly = ciiVerifiedSummaryLock;
     const deferredData = React.useDeferredValue(data);
     const incompleteStepNums = React.useMemo(
         () => new Set(incompleteSectionsSummary.map((block) => block.section)),
@@ -1001,9 +1003,16 @@ function ReportFormContent() {
         goJourneyRef.current(step);
     }, []);
 
+    // Ready-to-submit reports land on the flash card once; after that the student may leave it.
+    const landedOnFlashForSubmitRef = React.useRef(false);
     React.useEffect(() => {
         if (isLoading || showGuide) return;
-        if (!summaryOnlyWorkspace && !ciiVerifiedSummaryLock) return;
+        if (ciiVerifiedSummaryLock) {
+            if (activeStep !== FLASH_CARD_STEP) setStep(FLASH_CARD_STEP);
+            return;
+        }
+        if (!summaryOnlyWorkspace || landedOnFlashForSubmitRef.current) return;
+        landedOnFlashForSubmitRef.current = true;
         if (activeStep !== FLASH_CARD_STEP) setStep(FLASH_CARD_STEP);
     }, [isLoading, showGuide, summaryOnlyWorkspace, ciiVerifiedSummaryLock, activeStep, setStep]);
 
@@ -1088,7 +1097,7 @@ function ReportFormContent() {
                         {!isTeamMemberAttendanceOnly && !stepperLockedToSummaryOnly ? (
                             onFlash ? (
                                 <button type="button" className="cer-ghost" onClick={() => goJourney(1)} data-testid="lead-back-to-sections">
-                                    ← Back to Section 1
+                                    ← Back to report sections
                                 </button>
                             ) : (
                                 <button
@@ -1208,14 +1217,7 @@ function ReportFormContent() {
                     {activeStep === 9 && <Section10Sustainability projectData={projectDetails} />}
                     {isFlashCardStep(activeStep) && (
                         <>
-                            {!postSubmitAwaitingReview && !ciiVerifiedSummaryLock ? (
-                                <ReportCompiledSummary
-                                    data={data}
-                                    projectData={projectDetails}
-                                    incompleteSections={incompleteStepNums}
-                                    onEdit={!isReadOnly && !stepperLockedToSummaryOnly ? goJourney : undefined}
-                                />
-                            ) : null}
+                            {/* Student final step: the flashcard only (no compiled summary card above it). */}
                             {(() => {
                                 const flashCard = (
                                     <ReportFlashCard
@@ -1227,6 +1229,8 @@ function ReportFormContent() {
                                         onSend={!isReadOnly && !isTeamMemberAttendanceOnly ? handleSubmit : undefined}
                                         sending={isSaving}
                                         paymentHref={paymentHref || undefined}
+                                        canAddEvidence={!isReadOnly && !isTeamMemberAttendanceOnly && !stepperLockedToSummaryOnly}
+                                        onAddEvidence={() => goJourney(7)}
                                     />
                                 );
                                 // Verified result: the team lead gives feedback once before the result package opens.
@@ -1310,7 +1314,7 @@ function ReportFormContent() {
                 !(isFlashCardStep(activeStep) && postSubmitAwaitingReview && isReadOnly) && (
                 <div className="cer-foot">
                     <div>
-                        {((!isReadOnly && !summaryOnlyWorkspace) || isTeamMemberAttendanceOnly) && (
+                        {(!isReadOnly || isTeamMemberAttendanceOnly) && (
                             <button
                                 type="button"
                                 className="cer-prev"
@@ -1323,7 +1327,6 @@ function ReportFormContent() {
                     </div>
 
                     {!isReadOnly &&
-                        !summaryOnlyWorkspace &&
                         activeStep < FLASH_CARD_STEP &&
                         !isTeamMemberAttendanceOnly && (
                         <button
@@ -1472,7 +1475,7 @@ function ReportFormContent() {
 
             <ReportSectionGuideFloat
                 sectionStep={activeStep}
-                enabled={!summaryOnlyWorkspace && !ciiVerifiedSummaryLock}
+                enabled={!(summaryOnlyWorkspace && onFlash) && !ciiVerifiedSummaryLock}
                 openSignal={helpSignal}
                 autoOpenKey={projectId || null}
             />
