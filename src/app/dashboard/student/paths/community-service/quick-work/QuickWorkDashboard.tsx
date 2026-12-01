@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { apiMessages, QUICK_WORK_HREF, quickWorkApi, type QuickWorkMine } from "@/utils/quickWorkApi";
+import QciOpenEventMine from "@/components/ciel/community-service/quick-work/open-event/QciOpenEventMine";
 import { activityLabel, formatHours, QUICK_WORK_CONFIRMABLE_STATUSES, shortDate, viewerRow, type QuickWorkLog } from "@/utils/quickWorkRules";
 import {
     EvidenceGallery,
@@ -176,10 +177,19 @@ export default function QuickWorkDashboard() {
                 >
                     Export service record
                 </button>
+                <Link
+                    href={`${QUICK_WORK_HREF}?event=new`}
+                    className="rounded-lg border border-[#3b3f8f] bg-white px-4 py-2.5 text-xs font-semibold text-[#3b3f8f] hover:bg-[#ecedf8]"
+                    data-testid="qci-new-open-event"
+                >
+                    + Set up an open event
+                </Link>
                 <button type="button" onClick={routes.openIntro} className="rounded-lg bg-[#0e7d74] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0b6760]">
                     + Create Quick Community Impact
                 </button>
             </div>
+
+            <QciOpenEventMine />
 
             {loadError ? (
                 <div role="alert" className="mb-4 rounded-[9px] border border-[#edccc5] bg-[#fff0ed] px-4 py-3 text-xs text-[#9b3832]">

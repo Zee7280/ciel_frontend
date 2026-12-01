@@ -1,0 +1,638 @@
+"use client";
+
+/**
+ * QCI open event, team lead (CIEL_PK_QCI_Open_Event_v4): I Create → II Endorse (waiting) → III Register.
+ * `?event=new` creates a draft (profile fields filled by the server) and continues at `?event=<id>`.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import QRCode from "react-qr-code";
+import {
+    QCI_ACTIVITY_TYPES,
+    QCI_AUDIENCES,
+    QCI_BLANK_FORM,
+    QCI_DEPARTMENTS,
+    QCI_IN_BEFORE,
+    QCI_IN_CLOSE,
+    QCI_MAX,
+    QCI_OTHER,
+    QCI_OUT_AFTER,
+    QCI_OUT_OPEN,
+    QCI_RADII,
+    QCI_SDG_NAMES,
+    QCI_STAGE_LABEL,
+    QCI_TEMPLATES,
+    activityLabel,
+    pktToday,
+    qciCreateErrors,
+    qciFormFromDraft,
+    qciFormToBody,
+    qciJoinUrl,
+    sdgStyle,
+    t12,
+    winLine,
+    winShort,
+    type QciEventForm,
+} from "@/utils/qciOpenEvent";
+import { QciApiError, qciApi, type QciLeadView } from "@/utils/qciOpenEventApi";
+import { QUICK_WORK_HREF } from "@/utils/quickWorkApi";
+import { CrowdBlock, Errors, EventCard, Field, Hero, Icon, QciShell, Roster, Summary, kvars, useToast } from "./QciOpenEventUi";
+
+const AUTOSAVE_MS = 1500;
+const stamp = () => new Date().toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function SdgPicker({ goals, onChange }: { goals: number[]; onChange: (next: number[]) => void }) {
+    const full = goals.length >= QCI_MAX.sdgs;
+    return (
+        <>
+            {goals.length ? (
+                <ul className="sdg-chips" aria-label="Selected SDGs">
+                    {goals.map((n, i) => (
+                        <li key={n} style={sdgStyle(n)} title={`SDG ${n} ${QCI_SDG_NAMES[n - 1]}`}>
+                            <span>
+                                {i === 0 ? "Main: " : ""}SDG {n}
+                            </span>
+                            {i > 0 ? (
+                                <button type="button" aria-label={`Make SDG ${n} the main goal`} onClick={() => onChange([n, ...goals.filter((g) => g !== n)])}>
+                                    ★
+                                </button>
+                            ) : null}
+                            <button type="button" aria-label={`Remove SDG ${n}`} onClick={() => onChange(goals.filter((g) => g !== n))}>
+                                ×
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
+            <select
+                className="in"
+                id="evSdg"
+                disabled={full}
+                value=""
+                onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (n && !goals.includes(n) && goals.length < QCI_MAX.sdgs) onChange([...goals, n]);
+                }}
+            >
+                <option value="">{full ? `You have chosen ${QCI_MAX.sdgs} SDGs` : goals.length ? "Add another SDG" : "Select if relevant"}</option>
+                {QCI_SDG_NAMES.map((t, i) =>
+                    goals.includes(i + 1) ? null : (
+                        <option key={t} value={i + 1}>
+                            SDG {i + 1}: {t}
+                        </option>
+                    ),
+                )}
+            </select>
+            <p className="hint">The first goal is the main one. Up to {QCI_MAX.sdgs}.</p>
+        </>
+    );
+}
+
+export default function QciOpenEventLead({ eventId }: { eventId: string }) {
+    const router = useRouter();
+    const [toast, setToast] = useToast();
+    const [id, setId] = useState<string | null>(eventId === "new" ? null : eventId);
+    const [form, setForm] = useState<QciEventForm | null>(null);
+    const [lead, setLead] = useState({ name: "", email: "" });
+    const [facultyNote, setFacultyNote] = useState("");
+    const [view, setView] = useState<QciLeadView | null>(null);
+    const [errors, setErrors] = useState<string[]>([]);
+    const [loadError, setLoadError] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [savedAt, setSavedAt] = useState("");
+    const [dirty, setDirty] = useState(false);
+    const creating = useRef(false);
+    const timer = useRef<number | null>(null);
+
+    const loadDraft = useCallback(async (eid: string) => {
+        const d = await qciApi.draft(eid);
+        setForm(qciFormFromDraft(d));
+        setLead({ name: String(d.leadName || ""), email: String(d.leadEmail || "") });
+        setFacultyNote(d.facultyNote || "");
+        setSavedAt(stamp());
+        setDirty(false);
+    }, []);
+
+    const load = useCallback(async () => {
+        setLoadError("");
+        try {
+            if (!id) {
+                if (creating.current) return;
+                creating.current = true;
+                const created = await qciApi.create({});
+                setId(created.event.id);
+                // The same component stays mounted after router.replace: set the view so autosave runs.
+                setView(created);
+                router.replace(`${QUICK_WORK_HREF}?event=${encodeURIComponent(created.event.id)}`);
+                await loadDraft(created.event.id);
+                return;
+            }
+            const v = await qciApi.get(id);
+            if (v.role !== "lead") {
+                router.replace(`${QUICK_WORK_HREF}?join=${encodeURIComponent(v.event.joinCode || "")}`);
+                return;
+            }
+            setView(v);
+            if (v.event.stage === "draft") await loadDraft(id);
+        } catch (e) {
+            setLoadError(e instanceof QciApiError ? e.message : "Could not load this event.");
+        }
+    }, [id, loadDraft, router]);
+
+    useEffect(() => {
+        void load();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const save = useCallback(
+        async (next: QciEventForm | null = form, quiet = false) => {
+            if (!id || !next) return false;
+            try {
+                await qciApi.save(id, qciFormToBody(next));
+                setSavedAt(stamp());
+                setDirty(false);
+                if (!quiet) setToast("Draft saved.");
+                return true;
+            } catch (e) {
+                if (!quiet) setErrors(e instanceof QciApiError ? e.messages : ["Could not save the draft."]);
+                return false;
+            }
+        },
+        [form, id, setToast],
+    );
+
+    const set = <K extends keyof QciEventForm>(key: K, value: QciEventForm[K]) => {
+        setForm((f) => (f ? { ...f, [key]: value } : f));
+        setDirty(true);
+    };
+
+    // Autosave the draft a moment after the last change.
+    useEffect(() => {
+        if (!dirty || !form || view?.event.stage !== "draft") return;
+        if (timer.current) window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => void save(form, true), AUTOSAVE_MS);
+        return () => {
+            if (timer.current) window.clearTimeout(timer.current);
+        };
+    }, [dirty, form, save, view?.event.stage]);
+
+    const send = async () => {
+        if (!form || !id) return;
+        const errs = qciCreateErrors(form, pktToday(), lead.email);
+        setErrors(errs);
+        if (errs.length) {
+            requestAnimationFrame(() => document.getElementById("errBox")?.scrollIntoView({ block: "center" }));
+            return;
+        }
+        setBusy(true);
+        try {
+            if (!(await save(form, true))) throw new QciApiError(["Could not save the draft."]);
+            const v = await qciApi.send(id);
+            setView(v);
+            setErrors([]);
+            setToast(`Sent to ${form.facultyName}.`);
+            window.scrollTo({ top: 0 });
+        } catch (e) {
+            setErrors(e instanceof QciApiError ? e.messages : ["Could not send the event."]);
+            requestAnimationFrame(() => document.getElementById("errBox")?.scrollIntoView({ block: "center" }));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const withdraw = async () => {
+        if (!id) return;
+        setBusy(true);
+        try {
+            const v = await qciApi.withdraw(id);
+            setView(v);
+            await loadDraft(id);
+            setToast("Withdrawn. You can edit the event again.");
+        } catch (e) {
+            setToast(e instanceof QciApiError ? e.message : "Could not withdraw the event.");
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const useLocation = () => {
+        if (!navigator.geolocation) {
+            setToast("Location is not available on this device.");
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (pos) => set("locationPin", `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`),
+            () => setToast("Could not read your location. Type the latitude and longitude instead."),
+            { enableHighAccuracy: true, timeout: 10000 },
+        );
+    };
+
+    const joinUrl = useMemo(
+        () => (view?.event.joinCode && typeof window !== "undefined" ? qciJoinUrl(window.location.origin, view.event.joinCode) : ""),
+        [view?.event.joinCode],
+    );
+
+    const stage = view?.event.stage ?? "draft";
+    const titleText = (stage === "draft" ? form?.title : view?.event.title) || "Open event";
+
+    if (loadError) {
+        return (
+            <QciShell stage="draft" title="Open event" sub={loadError}>
+                <div className="sheet">
+                    <p className="note warn">{loadError}</p>
+                    <div className="actbar">
+                        <button type="button" className="btn" onClick={() => void load()}>
+                            Try again
+                        </button>
+                    </div>
+                </div>
+            </QciShell>
+        );
+    }
+    if (!view && !form) {
+        return (
+            <QciShell stage="draft" title="Open event" sub="Loading…">
+                <div className="sheet">
+                    <p className="hint">Loading…</p>
+                </div>
+            </QciShell>
+        );
+    }
+
+    /* ---------- I · Create (draft) ---------- */
+    if (stage === "draft" && form) {
+        const v = form;
+        const summary = (
+            <Summary
+                s={{
+                    stage,
+                    title: v.title,
+                    activity: activityLabel(v),
+                    eventDate: v.eventDate,
+                    startTime: v.startTime,
+                    endTime: v.endTime,
+                    location: v.location,
+                    checkIn: winShort(v, "in"),
+                    checkOut: winShort(v, "out"),
+                    sdgs: v.sdgs,
+                    facultyName: v.facultyName,
+                    capacity: v.capacity,
+                }}
+            />
+        );
+        return (
+            <QciShell
+                stage="draft"
+                title={titleText}
+                sub={`${QCI_STAGE_LABEL.draft} · Team lead`}
+                summary={summary}
+                toast={toast}
+                footer={
+                    <>
+                        <span className="status" role="status" aria-live="polite" id="saveStatus">
+                            {dirty ? "Unsaved changes" : savedAt ? `Saved ${savedAt}` : "Not saved yet"}
+                        </span>
+                        <button type="button" className="btn sm" id="saveBtn" onClick={() => void save()}>
+                            Save draft
+                        </button>
+                    </>
+                }
+            >
+                <Hero stage="draft" role="lead" title="Set up an open event" intro="Describe it once. Students register, check in and add proof themselves." step="Step 1 of 7" />
+                <div className="sheet">
+                    <Errors errors={errors} />
+                    {facultyNote ? (
+                        <p className="note warn">
+                            <b>Sent back by {v.facultyName || "faculty"}:</b> {facultyNote}
+                        </p>
+                    ) : null}
+                    <h3>What kind of activity?</h3>
+                    <div className="tiles" role="group" aria-label="Activity type">
+                        {QCI_TEMPLATES.map((t) => (
+                            <button
+                                key={t.type}
+                                type="button"
+                                className="tile"
+                                aria-pressed={v.activityType === t.type}
+                                style={kvars(t.k)}
+                                onClick={() => {
+                                    const other = t.type === QCI_OTHER;
+                                    const rest = v.sdgs.slice(1).filter((n) => n !== t.sdg);
+                                    setForm((f) =>
+                                        f
+                                            ? other
+                                                ? { ...f, activityType: t.type }
+                                                : { ...f, activityType: t.type, title: f.title || t.type, sdgs: t.sdg ? [t.sdg, ...rest] : rest }
+                                            : f,
+                                    );
+                                    setDirty(true);
+                                }}
+                            >
+                                <span className="ic">
+                                    <Icon name={t.icon} />
+                                </span>
+                                {t.label}
+                            </button>
+                        ))}
+                    </div>
+                    <h3>Event details</h3>
+                    <div className="fields">
+                        <Field id="evTitle" label="Event title" req full>
+                            <input className="in" id="evTitle" maxLength={120} placeholder="e.g. Campus tree plantation drive" value={v.title} onChange={(e) => set("title", e.target.value)} />
+                        </Field>
+                        <Field id="evType" label="Activity type" req>
+                            <select className="in" id="evType" value={v.activityType} onChange={(e) => set("activityType", e.target.value)}>
+                                <option value="">Choose activity type</option>
+                                {QCI_ACTIVITY_TYPES.map((t) => (
+                                    <option key={t}>{t}</option>
+                                ))}
+                            </select>
+                        </Field>
+                        {v.activityType === QCI_OTHER ? (
+                            <Field id="evTypeOther" label="Describe the activity type" req>
+                                <input className="in" id="evTypeOther" maxLength={60} placeholder="e.g. Blood donation camp" value={v.activityTypeOther} onChange={(e) => set("activityTypeOther", e.target.value)} />
+                            </Field>
+                        ) : null}
+                        <Field id="evDate" label="Event date" req>
+                            <input className="in" type="date" id="evDate" min={pktToday()} value={v.eventDate} onChange={(e) => set("eventDate", e.target.value)} />
+                        </Field>
+                        <Field id="evStart" label="Starts at" req>
+                            <input className="in" type="time" id="evStart" value={v.startTime} onChange={(e) => set("startTime", e.target.value)} />
+                        </Field>
+                        <Field id="evEnd" label="Ends at" req>
+                            <input className="in" type="time" id="evEnd" value={v.endTime} onChange={(e) => set("endTime", e.target.value)} />
+                        </Field>
+                        <label className="check full" style={{ margin: 0 }}>
+                            <input type="checkbox" id="evOnline" checked={v.online} onChange={(e) => set("online", e.target.checked)} />
+                            <span>This is an online event. Check-in uses a live session code instead of QR and GPS.</span>
+                        </label>
+                        <Field id="evLocation" label={v.online ? "Online platform" : "Location / venue"} req full>
+                            <input className="in" id="evLocation" maxLength={180} placeholder={v.online ? "e.g. Zoom, Google Meet" : "Venue and city"} value={v.location} onChange={(e) => set("location", e.target.value)} />
+                        </Field>
+                        {v.online ? null : (
+                            <Field id="evPin" label="Pin on map" req full hint="Required for an open event. A check-in counts only inside this radius; outside it, the scan is recorded and flagged.">
+                                <div className="mapbox">
+                                    <div className="map">{v.locationPin ? `Pinned at ${v.locationPin}` : "Search the venue in the app, or use your current location here."}</div>
+                                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                        <input className="in" id="evPin" style={{ flex: 1, minWidth: 160 }} placeholder="Latitude, longitude" value={v.locationPin} onChange={(e) => set("locationPin", e.target.value)} />
+                                        <select className="in" id="evRadius" style={{ width: "auto" }} aria-label="Check-in radius" value={v.radiusMeters} onChange={(e) => set("radiusMeters", e.target.value)}>
+                                            {QCI_RADII.map((r) => (
+                                                <option key={r} value={String(r)}>
+                                                    within {r} m
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <button type="button" className="btn sm" onClick={useLocation}>
+                                            Use my location
+                                        </button>
+                                    </div>
+                                </div>
+                            </Field>
+                        )}
+                        <Field id="evHost" label="Host / organisation" opt>
+                            <input className="in" id="evHost" maxLength={120} placeholder="If hosted by an organisation" value={v.host} onChange={(e) => set("host", e.target.value)} />
+                        </Field>
+                        <Field id="evSdg" label="SDGs" opt>
+                            <SdgPicker
+                                goals={v.sdgs}
+                                onChange={(next) => {
+                                    set("sdgs", next);
+                                }}
+                            />
+                        </Field>
+                        {v.host.trim() ? (
+                            <Field id="evHostEmail" label="Host organisation’s email" opt full hint="With an email, the host is asked to confirm the event took place before CIEL PK’s final approval.">
+                                <input className="in" type="email" id="evHostEmail" maxLength={120} placeholder="Email (optional)" value={v.hostEmail} onChange={(e) => set("hostEmail", e.target.value)} />
+                            </Field>
+                        ) : null}
+                    </div>
+                    <hr />
+                    <h3>Registration and attendance</h3>
+                    <div className="fields">
+                        <Field id="evCap" label="Capacity" req hint={`Up to ${QCI_MAX.participants} students per event. Registration closes when it is full.`}>
+                            <input className="in" type="number" id="evCap" min={2} max={QCI_MAX.participants} step={1} value={v.capacity} onChange={(e) => set("capacity", e.target.value)} />
+                        </Field>
+                        <Field id="evAudience" label="Who can register">
+                            <select className="in" id="evAudience" value={v.audience} onChange={(e) => set("audience", e.target.value === "any" ? "any" : "university")}>
+                                {QCI_AUDIENCES.map(([k, l]) => (
+                                    <option key={k} value={k}>
+                                        {l}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field id="evBreak" label="Break during the event (minutes)" hint="Set once here and deducted from every student. No one enters breaks individually.">
+                            <input className="in" type="number" id="evBreak" min={0} step={1} value={v.breakMinutes} onChange={(e) => set("breakMinutes", e.target.value)} />
+                        </Field>
+                        <Field id="evInBefore" label="Check-in opens">
+                            <select className="in" id="evInBefore" value={v.checkInOpensBefore} onChange={(e) => set("checkInOpensBefore", e.target.value)}>
+                                {QCI_IN_BEFORE.map((x) => (
+                                    <option key={x} value={String(x)}>
+                                        {x} minutes before the start
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field id="evInClose" label="Check-in closes" hint="After this, only a marshal can mark a student present, and it is flagged.">
+                            <select className="in" id="evInClose" value={v.checkInCloses} onChange={(e) => set("checkInCloses", e.target.value)}>
+                                {QCI_IN_CLOSE.map(([k, l]) => (
+                                    <option key={k} value={k}>
+                                        {l}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field id="evOutOpen" label="Check-out opens">
+                            <select className="in" id="evOutOpen" value={v.checkOutOpens} onChange={(e) => set("checkOutOpens", e.target.value)}>
+                                {QCI_OUT_OPEN.map(([k, l]) => (
+                                    <option key={k} value={k}>
+                                        {l}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field id="evOutAfter" label="Check-out closes" hint="Hours stop at the end time. This is only extra time to scan out.">
+                            <select className="in" id="evOutAfter" value={v.checkOutClosesAfter} onChange={(e) => set("checkOutClosesAfter", e.target.value)}>
+                                {QCI_OUT_AFTER.map((x) => (
+                                    <option key={x} value={String(x)}>
+                                        {x} minutes after the end
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <p className="note info full" id="winLine" style={{ margin: 0 }}>
+                            {winLine(v)}
+                        </p>
+                    </div>
+                    <hr />
+                    <h3>You, the activity lead</h3>
+                    <div className="fields">
+                        <Field id="evLeadName" label="Full name">
+                            <input className="in" id="evLeadName" value={lead.name} disabled />
+                        </Field>
+                        <Field id="evLeadEmail" label="University email">
+                            <input className="in" id="evLeadEmail" value={lead.email} disabled />
+                        </Field>
+                        <Field id="evLeadSid" label="Student ID" req>
+                            <input className="in" id="evLeadSid" maxLength={60} placeholder="Your registration number" value={v.leadStudentId} onChange={(e) => set("leadStudentId", e.target.value)} />
+                        </Field>
+                        <Field id="evUni" label="University" req>
+                            <input className="in" id="evUni" maxLength={120} placeholder="Your university" value={v.university} onChange={(e) => set("university", e.target.value)} />
+                        </Field>
+                        <Field id="evDept" label="Department / programme" req>
+                            <input className="in" id="evDept" list="evDeptList" maxLength={120} placeholder="Select your department" value={v.department} onChange={(e) => set("department", e.target.value)} />
+                            <datalist id="evDeptList">
+                                {QCI_DEPARTMENTS.map((d) => (
+                                    <option key={d} value={d} />
+                                ))}
+                            </datalist>
+                        </Field>
+                    </div>
+                    <p className="hint">Your name and email come from your CIEL profile.</p>
+                    <hr />
+                    <div className="row-between">
+                        <h3>Coordinating faculty</h3>
+                        <span className="badge">Endorses first, approves last</span>
+                    </div>
+                    <div className="fields">
+                        <Field id="evFaculty" label="Faculty member’s name" req>
+                            <input className="in" id="evFaculty" maxLength={100} placeholder="Full name" value={v.facultyName} onChange={(e) => set("facultyName", e.target.value)} />
+                        </Field>
+                        <Field id="evFacultyEmail" label="Faculty email (their CIEL PK account)" req>
+                            <input className="in" type="email" id="evFacultyEmail" maxLength={120} placeholder="faculty@university.edu.pk" value={v.facultyEmail} onChange={(e) => set("facultyEmail", e.target.value)} />
+                        </Field>
+                    </div>
+                    <p className="hint" style={{ marginTop: 10 }}>
+                        Faculty endorses the event before registration opens, then reviews the attendance record after the event.
+                    </p>
+                    <p className="note info" style={{ margin: "16px 0 0" }}>
+                        <b>Reminders are on by default.</b> Students are reminded the evening before, when check-in opens, before it closes, and before check-out
+                        closes, in the app and by email. You can edit the wording once registration opens.
+                    </p>
+                    <div className="actbar">
+                        <button type="button" className="btn primary" disabled={busy} onClick={() => void send()} data-testid="qci-send">
+                            {busy ? "Sending…" : "Send to faculty for endorsement"}
+                        </button>
+                    </div>
+                </div>
+            </QciShell>
+        );
+    }
+
+    if (!view) return null;
+    const e = view.event;
+    const summary = (
+        <Summary
+            s={{
+                stage: e.stage,
+                title: e.title,
+                activity: activityLabel(e),
+                eventDate: e.eventDate,
+                startTime: e.startTime,
+                endTime: e.endTime,
+                location: e.online ? "Online event" : e.location,
+                checkIn: winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "in"),
+                checkOut: winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "out"),
+                sdgs: e.sdgs,
+                facultyName: e.facultyName,
+                joinCode: e.joinCode,
+                capacity: e.capacity,
+                registered: view.registered,
+            }}
+        />
+    );
+
+    /* ---------- II · Sent to faculty ---------- */
+    if (e.stage === "endorse") {
+        return (
+            <QciShell stage="endorse" title={e.title} sub={`${QCI_STAGE_LABEL.endorse} · Team lead`} summary={summary} toast={toast}>
+                <Hero stage="endorse" role="lead" title="Sent to faculty" intro={`${e.facultyName} has been asked to endorse this event. Registration opens as soon as they do.`} step="Step 2 of 7" />
+                <div className="sheet">
+                    <EventCard e={e} leadName={lead.name || e.leadName} />
+                    <div className="actbar">
+                        <button type="button" className="btn" disabled={busy} onClick={() => void withdraw()}>
+                            Withdraw and edit
+                        </button>
+                    </div>
+                </div>
+            </QciShell>
+        );
+    }
+
+    /* ---------- III · Registration open ---------- */
+    if (e.stage === "open") {
+        const inOpen = winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "in").split(" to ")[0];
+        return (
+            <QciShell stage="open" title={e.title} sub={`${QCI_STAGE_LABEL.open} · Team lead`} summary={summary} toast={toast}>
+                <Hero stage="open" role="lead" title="Registration is open" intro="Share the link. Students register from their own CIEL account; you do not type anyone in." step="Step 3 of 7" />
+                <div className="sheet">
+                    <div className="qrwrap">
+                        <div className="qr" aria-hidden="true">
+                            {joinUrl ? <QRCode value={joinUrl} size={156} style={{ width: "100%", height: "auto" }} /> : null}
+                        </div>
+                        <div className="qrside">
+                            <span className="lbl">Join code</span>
+                            <div className="code" data-testid="qci-join-code">
+                                {e.joinCode}
+                            </div>
+                            <p className="hint" style={{ overflowWrap: "anywhere" }}>
+                                {joinUrl}
+                            </p>
+                            <div style={{ marginTop: 10 }}>
+                                <button
+                                    type="button"
+                                    className="btn sm"
+                                    onClick={() => {
+                                        void navigator.clipboard?.writeText(joinUrl).then(
+                                            () => setToast("Join link copied."),
+                                            () => setToast(joinUrl),
+                                        );
+                                    }}
+                                >
+                                    Copy link
+                                </button>
+                            </div>
+                            <p className="hint">{e.audience === "university" ? `Students of ${e.university} only` : "Any CIEL student with the link"}.</p>
+                        </div>
+                    </div>
+                    <CrowdBlock registered={view.registered} capacity={e.capacity} rows={view.roster} />
+                    <div className="actbar flat">
+                        <button type="button" className="btn primary" disabled title="Opens on the event day">
+                            Start check-in
+                        </button>
+                        <span className="hint" style={{ margin: 0 }}>
+                            Check-in unlocks when it opens, {inOpen} on the event day.
+                        </span>
+                    </div>
+                    <hr />
+                    <Roster rows={view.roster} />
+                </div>
+            </QciShell>
+        );
+    }
+
+    /* ---------- later stages (next phases) ---------- */
+    return (
+        <QciShell stage={e.stage} title={e.title} sub={`${QCI_STAGE_LABEL[e.stage]} · Team lead`} summary={summary} toast={toast}>
+            <Hero stage={e.stage} role="lead" title={QCI_STAGE_LABEL[e.stage]} />
+            <div className="sheet">
+                <EventCard e={e} leadName={lead.name || e.leadName} />
+                <p className="hint" style={{ marginTop: 14 }}>
+                    {t12(e.startTime)} to {t12(e.endTime)}.
+                </p>
+            </div>
+        </QciShell>
+    );
+}
+
+/** Event (numbers) → the string fields the window helpers read. */
+export function stringsOf(e: { startTime: string; endTime: string; checkInOpensBefore: number; checkInCloses: string; checkOutOpens: string; checkOutClosesAfter: number }) {
+    return {
+        startTime: e.startTime,
+        endTime: e.endTime,
+        checkInOpensBefore: String(e.checkInOpensBefore),
+        checkInCloses: e.checkInCloses,
+        checkOutOpens: e.checkOutOpens,
+        checkOutClosesAfter: String(e.checkOutClosesAfter),
+    };
+}

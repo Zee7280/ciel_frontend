@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { QciOpenEventFaculty, QciOpenEventFacultyList } from "@/components/ciel/community-service/quick-work/open-event/QciOpenEventFaculty";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { QUICK_WORK_FACULTY_PENDING_EVENT, apiMessages, quickWorkApi, type FacultyQuickWorkQueue } from "@/utils/quickWorkApi";
@@ -16,8 +18,22 @@ import { facultyQuestion, revisionReminder } from "@/utils/quickWorkReminders";
 
 type Action = "approve" | "changes" | "reject";
 
-/** Faculty review of Quick Community Work logs that name this faculty member. */
+/** `?event=<id>` opens a QCI open event to endorse; otherwise the Quick Community Work review queue. */
 export default function FacultyQuickWorkPage() {
+    return (
+        <Suspense fallback={null}>
+            <FacultyQuickWorkRoute />
+        </Suspense>
+    );
+}
+
+function FacultyQuickWorkRoute() {
+    const event = useSearchParams().get("event");
+    return event ? <QciOpenEventFaculty eventId={event} /> : <FacultyQuickWorkQueuePage />;
+}
+
+/** Faculty review of Quick Community Work logs that name this faculty member. */
+function FacultyQuickWorkQueuePage() {
     const [queue, setQueue] = useState<FacultyQuickWorkQueue | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     // Shown in the empty state (rendered only after the client fetch): logs reach this list only
@@ -69,6 +85,8 @@ export default function FacultyQuickWorkPage() {
                     structured 16-hour requirement.
                 </p>
             </section>
+
+            <QciOpenEventFacultyList />
 
             {loadError ? (
                 <div role="alert" className="mb-4 rounded-[9px] border border-[#edccc5] bg-[#fff0ed] px-4 py-3 text-xs text-[#9b3832]">
