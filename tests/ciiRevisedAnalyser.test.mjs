@@ -103,3 +103,22 @@ test("badge progression: six levels with the certificate badge art, priority tab
     // No R4 rounding or R4 section minima are introduced.
     assert.doesNotMatch(panels, /nearest five|12\/15/);
 });
+
+test("revised design shell: header, tabs always shown, project line, summary and package flow above every tab", () => {
+    for (const text of ["Structured community service", "Community Impact Index", "Project assessment &amp; badge progression", "Review framework",
+        "Open impact package", "Review decision", "· nearest five", "AI report quality", "Super Admin evidence", "manual checks",
+        "Submitted impact package", "1 · Student submission", "2 · AI report marks", "3 · Admin evidence marks", "4 · Combined score and badge",
+        "Awaiting both subtotals", "View submitted package", "Waiting for AI marks", "Awaiting complete review"]) {
+        assert.ok(analyser.includes(text), text);
+    }
+    // The tab bar sits directly under the header, outside any "analysis exists" condition, so the
+    // 40-question bank and the Source packet open before the AI assessment has run.
+    const at = (x) => analyser.indexOf(x);
+    assert.ok(at('className="cii-rv-mast"') < at('data-testid="cii-tabs"') && at('data-testid="cii-tabs"') < at('className="cii-rv-projecthead"'));
+    assert.ok(at('className="cii-rv-projecthead"') < at('data-testid="decision-strip"') && at('data-testid="decision-strip"') < at('className="cii-rv-flow"'));
+    assert.doesNotMatch(analyser, /\{ciiV45 \? \(\s*<section className="analyser-work">/);
+    assert.match(analyser, /data-testid="cii-no-analysis"/);
+    // Bank filter uses the design's short dimension names.
+    assert.equal(bank.CII_BANK_DIMENSION_NAMES["4A"], "Activities & reach");
+    assert.equal(bank.CII_BANK_DIMENSION_NAMES["7"], "Manual evidence");
+});

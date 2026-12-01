@@ -97,14 +97,6 @@ function asArray(value: unknown): unknown[] {
     return Array.isArray(value) ? value : [];
 }
 
-function reportDisplayTitle(report: Record<string, unknown> | null): string {
-    if (!report) return "";
-    const opportunity = asRecord(report.opportunity);
-    return String(
-        report.project_title || report.projectTitle || report.title || opportunity.title || "",
-    ).trim();
-}
-
 const DIM7 = CII_V45_DIMENSIONS.find((d) => d.id === "7")!;
 
 const LOGO_SRC = CII_FINAL_LOGO_SRC;
@@ -780,14 +772,6 @@ export default function CommunityCiiAnalyser({
     const projectTitle = String(opportunity.title || report.project_id || "Community Service Project");
     const evidenceFiles = collectEvidenceFiles(report);
     const flashOk = Boolean(report.id);
-    const detailOk = packet.ok;
-    const inventoryOk = true;
-    const originalsOk = isCielPk || Boolean(report.id);
-    const connectionLabel = analysing ? "RUNNING" : locked ? "LOCKED" : ciiV45 ? "ANALYSED" : packetHold ? "HOLD" : "READY";
-    const step1 = ciiV45 ? "done" : analysing ? "active" : "active";
-    const step2 = locked || (ciiV45 && !evidenceAssessmentPending(ciiV45)) ? "done" : ciiV45 ? "active" : "";
-    const step3 = locked ? "done" : ciiV45 ? "active" : "";
-    const step4 = locked ? "done" : "";
     const currentScore = pickCiiV45DisplayScore(ciiV45, ciiV45Lock);
     const rawAiPts = (ciiV45?.sectionScores ?? [])
         .filter((s) => s.dimension !== "7")
@@ -831,27 +815,48 @@ export default function CommunityCiiAnalyser({
     const badgeSrc = currentBadge?.numericLevel ? BADGE_SRC[currentBadge.numericLevel] : undefined;
     const analysisByDim = new Map((ciiV45?.sectionAnalyses ?? []).map((row) => [row.dimension, row]));
     const dim7RatedCount = DIM7.criteria.filter((c) => anchorPoints(c.weight, dim7Anchors[c.key]) != null).length;
-    // Stepbar progress lines: counts only, all from the values already on screen.
+    // Revised design summary and "Submitted impact package" stages: counts only, from the values already on screen.
     const aiCriteriaAll = aiSections.flatMap((s) => s.criterionScores ?? []);
     const aiScoredCount = aiCriteriaAll.filter((c) => c.score != null).length;
+    const aiCriteriaTotal = aiCriteriaAll.length || CII_V45_DIMENSIONS.filter((d) => d.id !== "7").reduce((n, d) => n + d.criteria.length, 0);
+    const aiComplete = Boolean(ciiV45) && aiScoredCount === aiCriteriaTotal;
+    const evidenceComplete = locked ? evPts != null : dim7Complete && evPts != null;
+    const scoreComplete = aiComplete && evidenceComplete && previewComposite != null;
+    const nearestFive = (n: number) => Math.round(n / 5) * 5;
     const stepDetail = {
-        ai: ciiV45
-            ? `${aiScoredCount}/${aiCriteriaAll.length} criteria · ${aiPts != null ? aiPts.toFixed(1) : "—"}/85`
-            : analysing
-              ? "Running…"
-              : "Not run yet",
-        evidence: !ciiV45
-            ? "After the AI run"
-            : evPts != null && (locked || dim7Complete)
-              ? `${evPts.toFixed(1)}/15`
-              : `${dim7RatedCount}/7 rated`,
-        approve: locked
-            ? `Approved · CII ${currentScore != null ? currentScore.toFixed(1) : "—"}`
-            : ciiV45 && dim7Complete && previewComposite != null
-              ? `Ready · CII ${previewComposite.toFixed(1)}`
-              : "Waiting for evidence marks",
-        report: locked ? "Ready" : "After approval",
+        submission: `${flashOk ? "Flashcard" : "Flashcard missing"} · ${packet.content_sections}/9 sections · ${evidenceFiles.length} originals`,
+        ai: analysing
+            ? `Scoring… ${analysingElapsedSec}s`
+            : aiComplete && aiPts != null
+              ? `${formatPts(aiPts)} / 85`
+              : `${aiScoredCount} / ${aiCriteriaTotal} criteria received`,
+        evidence: evidenceComplete ? `${formatPts(evPts)} / 15` : `${dim7RatedCount} / 7 manually marked`,
+        combined: scoreComplete ? `${formatPts(aiPts)} + ${formatPts(evPts)} = ${formatPts(previewComposite)} / 100` : "Awaiting both subtotals",
     };
+    const flowStatus = locked
+        ? "Decision recorded"
+        : packetHold
+          ? "Package needs attention"
+          : !ciiV45
+            ? "Waiting for AI marks"
+            : !aiComplete
+              ? "AI assessment incomplete"
+              : !evidenceComplete
+                ? "Waiting for CIEL PK Admin evidence marks"
+                : "Ready for approval checks";
+    const shownBadge = currentBadge ?? candidateBadge;
+    const badgeTitle = locked
+        ? currentBadge?.name || (l6Pending ? "L6 pending qualification" : "No badge awarded")
+        : scoreComplete
+          ? shownBadge?.name || "Band pending"
+          : "Awaiting complete review";
+    const badgeDetail = locked
+        ? "Approved by CIEL PK. The CII and badge are locked."
+        : scoreComplete
+          ? "Provisional band. Approve Score confirms it."
+          : "Complete report quality and manual evidence.";
+    const frameworkCode = (ciiV45?.rubricVersion || CII_V45_RUBRIC_VERSION).match(/R\d+$/i)?.[0].toUpperCase() || "R3";
+    const frameworkDate = ciiV45?.computedAt ? new Date(ciiV45.computedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
     // Only while the score can still change, and once the evidence /15 is in: before that the CII is the
     // AI share alone and would understate the gap.
     const nextBadge =
@@ -972,10 +977,6 @@ export default function CommunityCiiAnalyser({
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
     const effectiveOpenSection = openSection ?? (r3 ? "" : "1");
-    const packetFlashLabel = flashOk ? "Read" : "Waiting";
-    const packetDetailLabel = detailOk ? `${packet.content_sections}/9` : "HOLD";
-    const packetInventoryLabel = `${evidenceFiles.length}`;
-    const packetOriginalsLabel = originalsOk ? "Admin access" : "Waiting";
 
     const downloadQuestionAnnex = () => {
         const annex = buildCiiQuestionAnnex({
@@ -1126,239 +1127,181 @@ export default function CommunityCiiAnalyser({
                     <HubBackButton href={inboxHref} label={inboxLabel} />
                 </div>
             </div>
-            <header className="mast">
-                <div className="wrap">
-                    <div className="brand">
-                        <img src={LOGO_SRC} className="brand-logo" alt="Official locked CIEL PK logo" draggable={false} />
-                        <div className="brand-copy">
-                            <div>
-                                CIEL <span>PK</span> · Final AI Analyser
-                            </div>
-                            <div className="brand-lock">Official CIEL PK identity · locked artwork</div>
+            <header className="cii-rv-mast">
+                <div className="cii-rv-frame cii-rv-top">
+                    <div className="cii-rv-identity">
+                        <img src={LOGO_SRC} alt="CIEL PK · Community Impact Education Lab" draggable={false} />
+                        <div>
+                            <div className="cii-rv-wordmark">CIEL PK</div>
+                            <div className="cii-rv-brandline">Community Impact Education Lab</div>
                         </div>
                     </div>
-                    <div className="mode">{isCielPk ? "PRODUCTION · CIEL PK SUPER ADMIN" : "READ ONLY · FACULTY VIEWER"}</div>
-                    <p className="sub">
-                        One connected Admin workflow: AI scores report quality /85 using the locked multiples-of-five section model →
-                        Admin reviews every evidence file and manually scores /15 → <strong>Approve Score</strong> locks the CII →
-                        CIEL PK awards the score-band badge → the student receives a polished one-page analysis. No Faculty or Partner
-                        verification is required at final report stage.
-                    </p>
-                    <div className="source-proof">
-                        Source contract: the analyser must receive and read the student-submitted <strong>Impact Flashcard + complete Detailed Report (Sections 1–9) + complete Evidence Package</strong>. Production analysis is blocked if the packet is incomplete.
-                        {" · "}
-                        <Link href={packageHref} style={{ color: "#d9ed93" }}>
-                            Open Impact Package
-                        </Link>
+                    <div className="cii-rv-toptools">
+                        <span className="cii-rv-local">{isCielPk ? "CIEL PK Super Admin" : "Read only · Faculty viewer"}</span>
                         {isCielPk ? (
-                            <>
-                                {" · "}
-                                <a
-                                    href="/ciel-analyzer.html"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    style={{ color: "#d9ed93" }}
-                                    title="Local review tool (offline): load the Analyzer packet exported from the package viewer. Official approval stays here."
-                                >
-                                    Analyser R2 local review tool ↗
-                                </a>
-                            </>
+                            <a
+                                href="/ciel-analyzer.html"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="cii-rv-topbtn"
+                                title="Local review tool (offline): load the Analyzer packet exported from the package viewer. Official approval stays here."
+                            >
+                                Review files ↗
+                            </a>
                         ) : null}
+                    </div>
+                </div>
+                <div className="cii-rv-frame cii-rv-hero">
+                    <div>
+                        <p className="cii-rv-eyebrow">Structured community service</p>
+                        <h1>Community Impact Index</h1>
+                        <p className="cii-rv-sub">Project assessment &amp; badge progression</p>
+                    </div>
+                    <div className="cii-rv-herometa">
+                        <span>Review framework</span>
+                        <strong>CIEL PK · {frameworkCode}</strong>
+                        {frameworkDate ? <small>{frameworkDate}</small> : null}
                     </div>
                 </div>
             </header>
 
-            <div className="stepbar">
-                <div className="wrap steps">
-                    <div className={`step ${step1}`}>
-                        <b>1</b>
-                        <span>
-                            Run AI Analyser
-                            <small className="step-detail">{stepDetail.ai}</small>
-                        </span>
-                    </div>
-                    <div className={`step ${step2}`}>
-                        <b>2</b>
-                        <span>
-                            Admin Evidence /15
-                            <small className="step-detail">{stepDetail.evidence}</small>
-                        </span>
-                    </div>
-                    <div className={`step ${step3}`}>
-                        <b>3</b>
-                        <span>
-                            Approve Score
-                            <small className="step-detail">{stepDetail.approve}</small>
-                        </span>
-                    </div>
-                    <div className={`step ${step4}`}>
-                        <b>4</b>
-                        <span>
-                            1-Page Final Report
-                            <small className="step-detail">{stepDetail.report}</small>
-                        </span>
-                    </div>
-                </div>
+            <div className="cii-rv-navwrap">
+                <nav className="cii-tabs cii-rv-frame" role="tablist" aria-label="Analyser views" data-testid="cii-tabs">
+                    {ANALYSER_TABS.map((t) => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === t.id}
+                            className={tab === t.id ? "active" : ""}
+                            onClick={() => setTab(t.id)}
+                        >
+                            {t.label}
+                        </button>
+                    ))}
+                </nav>
             </div>
 
-            <main className="wrap">
-                <div className="toolbar">
-                    <div className="left">
-                        <input className="report-id" readOnly value={reportDisplayTitle(report) || "Impact Package"} aria-label="Project" />
-                        {readOnly ? (
-                            <button type="button" className="primary" disabled>
-                                {locked ? "Locked · read only" : ciiV45 ? "Diagnostic CII (view only)" : "Analyzer not run · read only"}
-                            </button>
-                        ) : (
+            <main className="cii-rv-frame cii-rv-main">
+                <div className="cii-rv-projecthead">
+                    <div>
+                        <h2>{projectTitle}</h2>
+                        <span className={locked ? "tag" : "tag warn"}>{locked ? "Approved review" : "Project review"}</span>
+                        <div className="cii-rv-meta">
+                            <span>{String(report.project_id || reportId)}</span>
+                            <span>·</span>
+                            <span>{university || "Institution not supplied"}</span>
+                            <span>·</span>
+                            <span>{studentName}</span>
+                        </div>
+                    </div>
+                    <div className="cii-rv-actions">
+                        <Link href={packageHref} className="secondary">
+                            Open impact package
+                        </Link>
+                        <button type="button" className="primary" onClick={goApproval}>
+                            Review decision
+                        </button>
+                    </div>
+                </div>
+
+                <div className="cii-rv-summary" data-testid="decision-strip">
+                    <div className="cii-rv-metric first">
+                        <small>{locked ? "Approved CII" : "CII preview"} · nearest five</small>
+                        <b>
+                            {scoreComplete && previewComposite != null ? nearestFive(previewComposite) : "—"} <em>/ 100</em>
+                        </b>
+                        <span className="note">
+                            {scoreComplete && previewComposite != null
+                                ? `Unrounded decision score ${formatPts(previewComposite)}`
+                                : `${aiScoredCount + dim7RatedCount} of ${aiCriteriaTotal + 7} criteria assessed`}
+                        </span>
+                    </div>
+                    <div className="cii-rv-metric">
+                        <small>AI report quality</small>
+                        <b>
+                            {aiComplete && aiPts != null ? formatPts(aiPts) : "—"} <em>/ 85</em>
+                        </b>
+                        <span className="note">
+                            {aiScoredCount} of {aiCriteriaTotal} criteria
+                        </span>
+                    </div>
+                    <div className="cii-rv-metric">
+                        <small>Super Admin evidence</small>
+                        <b>
+                            {evidenceComplete ? formatPts(evPts) : "—"} <em>/ 15</em>
+                        </b>
+                        <span className="note">{dim7RatedCount} of 7 manual checks</span>
+                    </div>
+                    <div className="cii-rv-metric badgemetric">
+                        {locked && badgeSrc ? <img src={badgeSrc} alt="" /> : null}
+                        <div>
+                            <small>
+                                {scoreComplete && shownBadge?.code ? `${shownBadge.code} · ` : ""}
+                                {locked ? "Approved" : "Provisional"}
+                            </small>
+                            <strong>{badgeTitle}</strong>
+                            <span className="note">{badgeDetail}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <section className="cii-rv-flow" aria-label="Submission and marking workflow">
+                    <div className="cii-rv-paneltop">
+                        <h3>Submitted impact package</h3>
+                        <span className={locked || flowStatus === "Ready for approval checks" ? "tag" : packetHold ? "tag bad" : "tag warn"}>{flowStatus}</span>
+                    </div>
+                    <div className="cii-rv-flowgrid">
+                        <div>
+                            <small>1 · Student submission</small>
+                            <strong>{stepDetail.submission}</strong>
+                        </div>
+                        <div>
+                            <small>2 · AI report marks</small>
+                            <strong>{stepDetail.ai}</strong>
+                        </div>
+                        <div>
+                            <small>3 · Admin evidence marks</small>
+                            <strong>{stepDetail.evidence}</strong>
+                        </div>
+                        <div>
+                            <small>4 · Combined score and badge</small>
+                            <strong>{stepDetail.combined}</strong>
+                        </div>
+                    </div>
+                    <p className="cii-note">
+                        The AI assesses Sections 1–6, 8 and 9 against the rubric. Section 4 has separate delivery and measured-change marks. CIEL PK Admin
+                        opens the evidence pictures and other originals, marks Section 7 and approves the combined result.
+                    </p>
+                    {packetHold ? (
+                        <div className="banner red" role="alert">
+                            <strong>Student packet integrity HOLD.</strong> The AI assessment will not run until the submitted packet is complete.{" "}
+                            {packet.issues.join(" ")}
+                        </div>
+                    ) : null}
+                    <div className="cii-rv-actions">
+                        <button type="button" className="secondary" onClick={() => setTab("packet")}>
+                            View submitted package
+                        </button>
+                        {readOnly ? null : (
                             <button type="button" className="primary" onClick={runAnalysis} disabled={analysing || packetHold || (locked && !isCielPk)}>
                                 {analysing
                                     ? `Scoring report quality… ${analysingElapsedSec}s`
                                     : packetHold
                                       ? "Packet HOLD"
                                       : ciiV45
-                                        ? "Re-run AI Analyser"
-                                        : "Run AI Analyser"}
+                                        ? "Re-run AI assessment"
+                                        : "Run AI assessment"}
                             </button>
                         )}
                         <button type="button" className="secondary" onClick={() => void loadReport()}>
-                            Reset
+                            Reload
                         </button>
                     </div>
-                    <div className="right">
-                        <span className="eyebrow">{connectionLabel}</span>
-                    </div>
-                </div>
+                </section>
+                {ciiV45 && bannerMessage ? <div className={locked ? "banner green" : "banner"}>{bannerMessage}</div> : null}
 
-                <div className="card pre-run">
-                    <div className="eyebrow">ADMIN ACTION · FULL STUDENT PACKET REQUIRED</div>
-                    <h2 style={{ margin: "5px 0 8px", font: "27px Georgia, serif" }}>{projectTitle}</h2>
-                    <p style={{ margin: 0, maxWidth: 900 }}>
-                        {studentName}
-                        {university ? ` · ${university}` : ""}. Before the /85 score is accepted, this analyser checks and reads the
-                        student-submitted <strong>Flashcard</strong>, all <strong>9 Detailed Report sections</strong>, the complete{" "}
-                        <strong>Evidence inventory</strong>, and Admin originals. Evidence marks remain strictly Admin-scored /15.
-                    </p>
-                    <div className="packet-gate">
-                        <div className={`packet-item ${flashOk ? "ok" : "bad"}`}>
-                            <small>Student Flashcard</small>
-                            <b>{packetFlashLabel}</b>
-                            <span>{flashOk ? "Locked student source" : "Not loaded"}</span>
-                        </div>
-                        <div className={`packet-item ${detailOk ? "ok" : "bad"}`}>
-                            <small>Detailed Report</small>
-                            <b>{packetDetailLabel}</b>
-                            <span>{detailOk ? "Sections 1–9 present" : packet.issues[0] || "Sections 1–9 required"}</span>
-                        </div>
-                        <div className={`packet-item ${inventoryOk ? "ok" : "bad"}`}>
-                            <small>Evidence Inventory</small>
-                            <b>{packetInventoryLabel}</b>
-                            <span>Complete file list</span>
-                        </div>
-                        <div className={`packet-item ${originalsOk ? "ok" : "bad"}`}>
-                            <small>Evidence Originals</small>
-                            <b>{packetOriginalsLabel}</b>
-                            <span>Admin / AI advisory pre-read</span>
-                        </div>
-                    </div>
-                    {packetHold ? (
-                        <div className="banner red" style={{ marginTop: 12 }} role="alert">
-                            <strong>Student packet integrity HOLD.</strong> Run AI Analyser will not proceed until the submitted packet
-                            is complete. {packet.issues.join(" ")}
-                        </div>
-                    ) : (
-                        <div className="banner" style={{ marginTop: 12 }}>
-                            <strong>100% Packet Read Gate:</strong> Run AI Analyser will not proceed until the submitted packet passes
-                            the connectivity checks. Locked final scoring: Section maxima 10, 10, 5, 30, 10, 5, 15, 5, 10 = 100. AI
-                            scores 85 points; CIEL PK Admin manually scores Evidence /15.
-                        </div>
-                    )}
-                </div>
-
-                {ciiV45 ? (
-                    <section className="analyser-work">
-                        {r3 ? (
-                            <div className="card decision-strip" data-testid="decision-strip">
-                                <div className="decision-head">
-                                    <div>
-                                        <div className="eyebrow">DECISION SUMMARY · {locked ? "APPROVED" : "PROVISIONAL"}</div>
-                                        <strong>{projectTitle}</strong>
-                                        <div className="optional">{[university, `Report ${String(report.project_id || reportId)}`].filter(Boolean).join(" · ")}</div>
-                                    </div>
-                                    <span className={locked ? "tag" : "tag warn"}>{locked ? "Approved" : "Provisional"}</span>
-                                </div>
-                                <div className="decision-figures">
-                                    <div>
-                                        <small>AI proposal /85</small>
-                                        <b>{ciiV45.aiProposalScore != null ? ciiV45.aiProposalScore.toFixed(1) : "—"}</b>
-                                    </div>
-                                    <div>
-                                        <small>Reviewed /85</small>
-                                        <b>{aiPts != null ? aiPts.toFixed(1) : "—"}</b>
-                                        {ciiV45.moderated ? <span className="optional"> Admin-reviewed</span> : null}
-                                    </div>
-                                    <div>
-                                        <small>Admin evidence /15</small>
-                                        <b>{evPts != null ? evPts.toFixed(1) : "Pending"}</b>
-                                    </div>
-                                    <div>
-                                        <small>CII /100</small>
-                                        <b>{previewComposite != null ? previewComposite.toFixed(1) : "Pending"}</b>
-                                    </div>
-                                    <div>
-                                        <small>Candidate band</small>
-                                        <b>{candidateBadge?.name || currentBadge?.name || "—"}</b>
-                                        <span className="optional">
-                                            {" "}
-                                            {l6Pending ? "L6 pending qualification" : locked ? (currentBadge ? "Awarded" : "—") : "Awaiting approval"}
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        ) : null}
-                        <div className="banner green">
-                            <strong>Student Source Packet:</strong> Flashcard {flashOk ? "read" : "missing"} · Detailed report{" "}
-                            {packet.content_sections}/9 · Evidence files {evidenceFiles.length}. AI scored report quality /85. Admin
-                            evidence /15 remains manual.
-                        </div>
-                        {bannerMessage ? <div className={locked ? "banner green" : "banner"}>{bannerMessage}</div> : null}
-
-                        <div className="grid">
-                            <div className="card kpi">
-                                <small>AI Report Quality</small>
-                                <b>{aiPts != null ? `${aiPts.toFixed(1)} / 85` : "— / 85"}</b>
-                                <p>AI-scored report quality only.</p>
-                            </div>
-                            <div className="card kpi">
-                                <small>Admin Evidence</small>
-                                <b>{evPts != null ? `${evPts.toFixed(1)} / 15` : "Pending / 15"}</b>
-                                <p>Manually awarded by CIEL PK Admin.</p>
-                            </div>
-                            <div className="card kpi">
-                                <small>Composite CII</small>
-                                <b>{previewComposite != null ? previewComposite.toFixed(1) : "Pending"}</b>
-                                <p>{locked ? "Locked after Approve Score." : "Generated after evidence marks are complete."}</p>
-                            </div>
-                            <div className="card kpi">
-                                <small>Final Badge</small>
-                                <b style={{ fontSize: 16 }}>{locked ? currentBadge?.name || (l6Pending ? "L6 pending qualification" : "Pending") : "Pending"}</b>
-                                <p>Locked only after Approve Score.</p>
-                            </div>
-                        </div>
-
-                        <nav className="cii-tabs" role="tablist" aria-label="Analyser views" data-testid="cii-tabs">
-                            {ANALYSER_TABS.map((t) => (
-                                <button
-                                    key={t.id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={tab === t.id}
-                                    className={tab === t.id ? "active" : ""}
-                                    onClick={() => setTab(t.id)}
-                                >
-                                    {t.label}
-                                </button>
-                            ))}
-                        </nav>
+                <section className="analyser-work">
 
                         <div className="cii-tabpanel" role="tabpanel" hidden={tab !== "assessment"} data-tab="assessment">
                             <div className="section-title">
@@ -1369,8 +1312,17 @@ export default function CommunityCiiAnalyser({
                                 <p>Admin sees the detailed strengths, limitations and internal inconsistencies. The student does not receive this full technical view.</p>
                             </div>
 
-                            {isCielPk && !readOnly && !locked && !r3 ? (
+                            {isCielPk && !readOnly && !locked && ciiV45 && !r3 ? (
                                 <div className="banner">Re-run the analysis to review criterion marks (this analysis used an earlier rubric).</div>
+                            ) : null}
+                            {!ciiV45 ? (
+                                <div className="card cii-rv-empty" data-testid="cii-no-analysis">
+                                    <h3>Waiting for AI marks</h3>
+                                    <p className="cii-note">
+                                        The report-quality criteria appear here once the AI assessment has run. Run it from Submitted impact package above. The
+                                        Source packet and the 40-question bank are open now.
+                                    </p>
+                                </div>
                             ) : null}
 
                             {aiSections.map((section) => {
@@ -1442,6 +1394,8 @@ export default function CommunityCiiAnalyser({
 
 
 
+                            {ciiV45 ? (
+                            <>
                             <div className="section-title">
                                 <div>
                                     <div className="eyebrow">ADMIN MANUAL LAYER</div>
@@ -1548,6 +1502,8 @@ export default function CommunityCiiAnalyser({
                                     </button>
                                 </div>
                             </div>
+                            </>
+                            ) : null}
 
                         </div>
 
@@ -1555,14 +1511,16 @@ export default function CommunityCiiAnalyser({
                             {r3 ? <CiiNextBadgePanel outlook={nextBadge} /> : null}
                             {pkg && pkg.people.length ? <CiiParticipantPanel pkg={pkg} /> : null}
                             <CiiBadgeLevels currentLevel={currentBadge?.numericLevel ?? candidateBadge?.numericLevel ?? null} />
-                            <CiiPriorityTable
-                                sections={(ciiV45.sectionScores ?? []).map((sec) => ({
-                                    dimension: String(sec.dimension),
-                                    name: String(sec.name),
-                                    score: sec.dimension === "7" ? evPts : typeof sec.score === "number" ? sec.score : null,
-                                    maximumPoints: sec.maximumPoints,
-                                }))}
-                            />
+                            {ciiV45 ? (
+                                <CiiPriorityTable
+                                    sections={(ciiV45.sectionScores ?? []).map((sec) => ({
+                                        dimension: String(sec.dimension),
+                                        name: String(sec.name),
+                                        score: sec.dimension === "7" ? evPts : typeof sec.score === "number" ? sec.score : null,
+                                        maximumPoints: sec.maximumPoints,
+                                    }))}
+                                />
+                            ) : null}
                         </div>
 
                         <div className="cii-tabpanel" role="tabpanel" hidden={tab !== "packet"} data-tab="packet">
@@ -1622,10 +1580,12 @@ export default function CommunityCiiAnalyser({
                                     ) : null}
                                 </div>
                                 <div>
-                                    <CiiFeedbackPreview strengths={(ciiV45.strengths || []).slice(0, 3)} steps={(ciiV45.developmentPriorities || []).slice(0, 3)} />
+                                    <CiiFeedbackPreview strengths={(ciiV45?.strengths || []).slice(0, 3)} steps={(ciiV45?.developmentPriorities || []).slice(0, 3)} />
                                     <CiiReviewHistory items={historyItems} rubricVersion={rubricVersion} />
                                 </div>
                             </div>
+                            {ciiV45 ? (
+                            <>
                             {r3 && (ciiV45.adminModeration?.log?.length ?? 0) > 0 ? (
                                 <details className="card review-log" data-testid="review-log">
                                     <summary>
@@ -1888,9 +1848,10 @@ export default function CommunityCiiAnalyser({
                                 </div>
                                 {bannerMessage ? <div className="full banner">{bannerMessage}</div> : null}
                             </div>
+                            </>
+                            ) : null}
                         </div>
-                    </section>
-                ) : null}
+                </section>
 
                 {locked ? (
                     <CiiFinalOnePageSheet

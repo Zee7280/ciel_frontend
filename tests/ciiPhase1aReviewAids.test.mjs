@@ -125,7 +125,8 @@ test("analyser wiring: level select instead of a number box, guides, step progre
     const page = read("src/components/ciel/community-service/CommunityCiiAnalyser.tsx");
     assert.match(page, /<CiiNextBadgePanel outlook=\{nextBadge\} \/>/);
     assert.match(page, /dimension="7"[\s\S]{0,120}criterion=\{c\.key\}/);
-    for (const key of ["ai", "evidence", "approve", "report"]) assert.match(page, new RegExp(`\\{stepDetail\\.${key}\\}`));
+    // Progress now lives in the revised design's "Submitted impact package" stages.
+    for (const key of ["submission", "ai", "evidence", "combined"]) assert.match(page, new RegExp(`\\{stepDetail\\.${key}\\}`));
 });
 
 test("Restore AI mark: a float AI score (3 × 0.7 = 2.0999…) lands on the Good level, not an 'Earlier mark'", () => {

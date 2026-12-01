@@ -18,6 +18,20 @@ export type CiiBankQuestion = {
     rule: string;
 };
 
+/** Short dimension names used by the revised analyser's "Report dimension" filter. */
+export const CII_BANK_DIMENSION_NAMES: Readonly<Record<string, string>> = {
+    "1": "Participation",
+    "2": "Community need",
+    "3": "SDG contribution",
+    "4A": "Activities & reach",
+    "4B": "Measured change",
+    "5": "Resources",
+    "6": "Partnerships",
+    "7": "Manual evidence",
+    "8": "Reflection",
+    "9": "Sustainability",
+};
+
 export const CII_QUESTION_BANK: readonly CiiBankQuestion[] = [
     { id: "M04-Q01", dim: "1", q: "How many students participate in community engagement?", condition: "Project records", source: "S1 verified team identities and dated participation entries.", rule: "Count distinct participating students in this project. A university-wide count requires deduplication across projects." },
     { id: "M04-Q04", dim: "1", q: "How much verified service time is contributed?", condition: "Approval needed", source: "S1 individual session times, overlaps, hours target and Admin decision.", rule: "Sum approved nonoverlapping time per student. Where breaks affect the total, use the underlying attendance record." },

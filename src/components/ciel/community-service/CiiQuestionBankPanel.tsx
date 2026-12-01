@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CII_BANK_SECTIONS, CII_QUESTION_BANK, filterQuestionBank, type CiiBankQuestion } from "@/utils/ciiQuestionBank";
+import { CII_BANK_DIMENSION_NAMES, CII_BANK_SECTIONS, CII_QUESTION_BANK, filterQuestionBank, type CiiBankQuestion } from "@/utils/ciiQuestionBank";
 import { CII_FIND_QUESTION_EVENT } from "./CiiLevelGuide";
 
 export const CII_ANSWER_STATUSES = ["Fully supported", "Partially supported", "Unsupported", "Not applicable"] as const;
@@ -187,7 +187,7 @@ export function CiiQuestionBankPanel({
                         {CII_BANK_SECTIONS.map((id) => (
                             <option key={id} value={id}>
                                 {id}
-                                {dimensionNames[id] ? ` · ${dimensionNames[id]}` : ""}
+                                {CII_BANK_DIMENSION_NAMES[id] || dimensionNames[id] ? ` · ${CII_BANK_DIMENSION_NAMES[id] || dimensionNames[id]}` : ""}
                             </option>
                         ))}
                     </select>
