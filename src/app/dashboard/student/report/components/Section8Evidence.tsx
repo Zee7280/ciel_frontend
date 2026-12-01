@@ -37,6 +37,8 @@ const visibilityOptions: Array<{
     label: string;
     recommended?: boolean;
     desc: string;
+    /** One line on when to pick this level. */
+    bestFor?: string;
 }> = [
     {
         id: "public",
@@ -48,19 +50,21 @@ const visibilityOptions: Array<{
         label: "Restricted",
         recommended: true,
         desc: "Student, assigned Faculty, authorized University and CIEL PK Super Admin can view this evidence. Associated Partners/NGOs and the public cannot. Only CIEL PK Super Admin can download the originals.",
+        bestFor: "Best for most projects: your faculty and university can check the files.",
     },
     {
         id: "private",
         label: "Private",
-        desc: "Student, assigned Faculty, authorized University and CIEL PK Super Admin can view this evidence, for internal verification only. Associated Partners/NGOs and the public cannot, and it is never published. Only CIEL PK Super Admin can download the originals.",
+        desc: "Only you and CIEL PK Super Admin can open the files, for verification. Faculty and University see the privacy status and your written answers, not the files. Associated Partners/NGOs and the public cannot, and it is never published. Only CIEL PK Super Admin can download the originals.",
+        bestFor: "Best for sensitive files: faces of children, health or ID documents, beneficiaries' personal details.",
     },
 ];
 
 /** Who can see / download evidence at each privacy level — mirrors backend evidence-access.util. */
 const EVIDENCE_ACCESS_ROWS: Array<{ who: string; access: Record<MediaVisibility, boolean> }> = [
     { who: "Submitting Student", access: { public: true, restricted: true, private: true } },
-    { who: "Assigned Faculty", access: { public: true, restricted: true, private: true } },
-    { who: "Authorized University", access: { public: true, restricted: true, private: true } },
+    { who: "Assigned Faculty", access: { public: true, restricted: true, private: false } },
+    { who: "Authorized University", access: { public: true, restricted: true, private: false } },
     { who: "CIEL PK Super Admin", access: { public: true, restricted: true, private: true } },
     { who: "Associated Partner Organization / NGO", access: { public: true, restricted: false, private: false } },
     { who: "General Public", access: { public: true, restricted: false, private: false } },
@@ -110,8 +114,8 @@ function EvidenceAccessMatrix({ selected }: { selected: MediaVisibility }) {
             </table>
             <p className="border-t border-slate-100 px-3.5 py-2 text-[11px] leading-relaxed text-slate-500">
                 Public needs the public-sharing consent above; until it is confirmed, evidence is treated as Restricted. Faculty and
-                University access is limited to the academic stakeholders associated with this project. Blocking downloads does not
-                prevent screenshots.
+                University access is limited to the academic stakeholders associated with this project; with Private they see the
+                privacy status and your written answers, not the files. Blocking downloads does not prevent screenshots.
             </p>
         </div>
     );
@@ -630,6 +634,9 @@ export default function Section8Evidence() {
                                         ) : null}
                                     </p>
                                     <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{opt.desc}</p>
+                                    {opt.bestFor ? (
+                                        <p className="mt-2 text-[11px] font-semibold leading-relaxed text-[#0e7d74]">{opt.bestFor}</p>
+                                    ) : null}
                                 </button>
                             );
                         })}
@@ -662,9 +669,10 @@ export default function Section8Evidence() {
                     ) : null}
                     <FieldError message={getFieldError("public_share_permission")} />
                     <p className="mt-3 rounded-lg bg-[#f4f8fa] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#476277]">
-                        <b className="text-slate-900">Academic access stays the same at every level.</b> Every associated stakeholder can
-                        see this evidence&apos;s privacy status, even when they cannot open the file. Restricted and Private originals can
-                        be downloaded by CIEL PK Super Admin only.
+                        <b className="text-slate-900">Restricted or Private?</b> Both keep the files away from Partners/NGOs and the public.
+                        With <b>Restricted</b> your Faculty and University can open the files too; with <b>Private</b> only you and CIEL PK
+                        Super Admin can. Every associated stakeholder can see this evidence&apos;s privacy status, even when they cannot open
+                        the file. Restricted and Private originals can be downloaded by CIEL PK Super Admin only.
                     </p>
                     <EvidenceAccessMatrix selected={selectedVisibility} />
                 </div>

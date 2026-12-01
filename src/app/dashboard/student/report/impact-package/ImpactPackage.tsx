@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReportData } from "../context/ReportContext";
-import ImpactPackageDetailedReport from "./ImpactPackageDetailedReport";
 import ImpactPackageCertificate from "./ImpactPackageCertificate";
+import { ImpactAnalysisPanel } from "./ImpactAnalysisPanel";
 import { downloadExhibitionFlashcard, printExhibitionFlashcard } from "../utils/flashcardExport";
 import {
     IMPACT_PACKAGE_TAB_EVENT,
@@ -23,19 +23,14 @@ import {
     shouldShowImpactPackageAnalysis,
     shouldShowImpactPackageCertificate,
     shouldShowImpactPackageDetailedReport,
-    shouldShowImpactPackageSectionScores,
     type ImpactPackageAudience,
-    type ImpactPackageChange,
     type ImpactPackageEvidenceFile,
-    type ImpactPackageEvidenceKind,
 } from "./buildImpactPackageModel";
 import OpenPackageViewerButton from "./OpenPackageViewerButton";
-import { CII_L6_PENDING_LABEL, isCiiL6Pending, pickCiiV45DisplayBadgeName, pickCiiV45DisplayScore } from "@/utils/reportCiiSnapshot";
-import { CiiFinalOnePageSheet } from "@/components/ciel/community-service/CiiFinalOnePageSheet";
 import { readImpactPackagePacketIntegrity } from "./impactPackagePacket";
-import ReportVerificationQr from "@/components/ReportVerificationQr";
 import { toast } from "sonner";
 import { authenticatedFetch } from "@/utils/api";
+import { PackageDetailedReportV9, PackageFlashcardV9 } from "./v9/StudentImpactPackageV9";
 import "./impact-package.css";
 
 /** Where an evidence file was attached (report data section) → the label the student saw in the wizard. */
@@ -81,112 +76,6 @@ function Icon({ name }: { name: "file" | "image" | "lock" | "download" | "arrow"
         </svg>
     );
 }
-
-function kindIcon(kind: ImpactPackageEvidenceKind, locked: boolean): "lock" | ImpactPackageEvidenceKind {
-    return locked ? "lock" : kind;
-}
-
-function changeCaption(change: ImpactPackageChange): { headline: string; note: string } {
-    const before = change.before;
-    const after = change.after;
-    if (before == null || after == null) {
-        return { headline: change.label, note: change.note };
-    }
-    const delta = after - before;
-    const sign = delta > 0 ? "+" : "";
-    const isPct = change.unit === "%" || /%|percent/i.test(change.unit) || /rate|attend/i.test(change.label);
-    const points = isPct
-        ? `${sign}${Math.round(delta * 10) / 10} percentage points`
-        : `${sign}${Math.round(delta * 10) / 10}${change.unit ? ` ${change.unit}` : ""}`;
-    const relative = before !== 0 ? `${sign}${((delta / before) * 100).toFixed(1)}% relative change` : "";
-    return {
-        headline: [points, relative].filter(Boolean).join(" · "),
-        note: change.note || "causation not established",
-    };
-}
-
-
-function asCii(data: ReportData): {
-    finalCII?: number;
-    finalBadge?: { name?: string; level?: number };
-    sectionScores?: Array<{ dimension?: string; name?: string; score?: number; maximumPoints?: number }>;
-    studentFeedback?: string;
-    strengths?: unknown;
-    developmentPriorities?: unknown;
-    analysisSummary?: string;
-} {
-    return (data.ciiV45 && typeof data.ciiV45 === "object" ? data.ciiV45 : {}) as {
-        finalCII?: number;
-        finalBadge?: { name?: string; level?: number };
-        sectionScores?: Array<{ dimension?: string; name?: string; score?: number; maximumPoints?: number }>;
-        studentFeedback?: string;
-        strengths?: unknown;
-        developmentPriorities?: unknown;
-        analysisSummary?: string;
-    };
-}
-
-function asStringList(value: unknown): string[] {
-    if (!Array.isArray(value)) return [];
-    return value.map((item) => String(item || "").trim()).filter(Boolean);
-}
-
-function ImpactAnalysisPanel({
-    data,
-    analyserHref,
-    title,
-    reportId,
-    audience,
-}: {
-    data: ReportData;
-    analyserHref?: string;
-    title: string;
-    reportId?: string;
-    audience?: ImpactPackageAudience;
-}) {
-    const cii = asCii(data);
-    const score = pickCiiV45DisplayScore(data.ciiV45, data.ciiV45Lock);
-    const badgeName = pickCiiV45DisplayBadgeName(data.ciiV45, data.ciiV45Lock);
-    const sections = Array.isArray(cii.sectionScores) ? cii.sectionScores : [];
-    const summary = typeof cii.studentFeedback === "string" ? cii.studentFeedback.trim() : "";
-    const overall = typeof cii.analysisSummary === "string" ? cii.analysisSummary.trim() : "";
-    const lead = data.section1?.team_lead;
-    const lock =
-        data.ciiV45Lock && typeof data.ciiV45Lock === "object"
-            ? (data.ciiV45Lock as { adminNote?: unknown; lockedAt?: unknown })
-            : null;
-    // R3: a locked 90+ CII with L6 pending is approved and kept, but carries no awarded badge.
-    const l6Pending = isCiiL6Pending(data.ciiV45, data.ciiV45Lock);
-    const badgeLevelRaw = l6Pending
-        ? Number.NaN
-        : Number((cii.finalBadge as { numericLevel?: unknown } | undefined)?.numericLevel ?? cii.finalBadge?.level);
-    return (
-        <div>
-            <CiiFinalOnePageSheet
-                title={title}
-                studentName={lead?.fullName || lead?.name || "Student"}
-                university={lead?.university}
-                reportId={reportId || data.report_id || data.id}
-                score={score}
-                badgeName={l6Pending ? CII_L6_PENDING_LABEL : badgeName || cii.finalBadge?.name || null}
-                badgeLevel={Number.isFinite(badgeLevelRaw) ? badgeLevelRaw : null}
-                lockedAt={typeof lock?.lockedAt === "string" ? lock.lockedAt : null}
-                sections={sections}
-                showSectionScores={shouldShowImpactPackageSectionScores(audience ?? "student")}
-                analysis={summary || overall}
-                strengths={asStringList(cii.strengths)}
-                limitations={asStringList(cii.developmentPriorities)}
-                adminComment={String(lock?.adminNote || "").trim()}
-            />
-            {analyserHref ? (
-                <p className="below-flash">
-                    <a href={analyserHref}>Open full AI analyser →</a>
-                </p>
-            ) : null}
-        </div>
-    );
-}
-
 
 function evidenceZipFilename(header: string | null): string | null {
     if (!header) return null;
@@ -304,10 +193,6 @@ export default function ImpactPackage({
     const lockLine = impactPackageLockLine(previewStage === "approved" || model.adminApproved);
     const accessText = impactPackageAccessText(audience, visibility, previewStage === "approved" || model.adminApproved);
     const packetIntegrity = readImpactPackagePacketIntegrity(data);
-    const verifyUrl = data.impact_verify_url || data.impactVerifyUrl;
-    const flashChange = model.change && model.change.before != null && model.change.after != null
-        ? changeCaption(model.change)
-        : null;
 
     const go = useCallback((next: ImpactPackageTab) => {
         const resolved = clampImpactPackageTab(next, tabs);
@@ -350,24 +235,21 @@ export default function ImpactPackage({
     }, [tabs, initialTab]);
 
     const printPackage = () => {
-        if (tab === "report") {
-            document.querySelectorAll("#report-sections details.report-section").forEach((el) => {
-                if (el instanceof HTMLDetailsElement) el.open = true;
-            });
+        // The flashcard (v9) prints from its own isolated clone (utils/flashcardExport); the
+        // `ipkg-printing` rules would hide it, since it sits outside the .ipkg root.
+        if (tab === "flash") {
+            void printExhibitionFlashcard(model.title);
+            return;
         }
-        document.body.classList.add("ipkg-printing");
+        // The v9 detailed report also sits outside .ipkg: it prints alone with the v9 print rules.
+        const printClass = tab === "report" ? "spv9-printing" : "ipkg-printing";
+        document.body.classList.add(printClass);
         const finish = () => {
-            document.body.classList.remove("ipkg-printing");
+            document.body.classList.remove(printClass);
             window.removeEventListener("afterprint", finish);
         };
         window.addEventListener("afterprint", finish);
-        window.setTimeout(() => {
-            if (tab === "flash") {
-                void printExhibitionFlashcard(model.title);
-            } else {
-                window.print();
-            }
-        }, 30);
+        window.setTimeout(() => window.print(), 30);
     };
 
     const filteredFiles = model.files.filter((file) => {
@@ -407,6 +289,7 @@ export default function ImpactPackage({
     const showExportButtons = !studentExportsLocked;
 
     return (
+        <>
         <div className="ipkg" id="ciel-impact-package">
             <div className="mast">
                 <div className="brand">
@@ -502,197 +385,9 @@ export default function ImpactPackage({
             ) : null}
 
             <main className="ipkg-main">
-                <div id="flash" className="view" hidden={tab !== "flash"}>
-                        <article className="flash" id="flashcard-capture" aria-label="One-page project impact flashcard">
-                            <header className="flash-head">
-                                <div className="fh-top">
-                                    <div className="eyebrow">CIEL PK / Community Impact Education Lab Pakistan</div>
-                                    <div className="sheet-no">01</div>
-                                </div>
-                                <h1>
-                                    {model.headline.map((line, index) => (
-                                        <span key={line}>
-                                            {index > 0 ? <br /> : null}
-                                            {line}
-                                        </span>
-                                    ))}
-                                </h1>
-                                {model.headline.length > 1 || model.projectName !== model.headline[0] ? (
-                                    <div className="hero-project">{model.projectName}</div>
-                                ) : null}
-                                <div className="hero-meta">
-                                    {model.heroMeta.map((line, index) => {
-                                        if (index === 0 && line.includes(" · ")) {
-                                            const cut = line.indexOf(" · ");
-                                            return (
-                                                <span key={line}>
-                                                    <b>{line.slice(0, cut)}</b>
-                                                    {line.slice(cut)}
-                                                </span>
-                                            );
-                                        }
-                                        return <span key={line}>{line}</span>;
-                                    })}
-                                </div>
-                            </header>
-                            <div className="statusstrip">
-                                <strong>{model.statusTitle}</strong>
-                                <span>{model.statusDetail}</span>
-                            </div>
-                            <div className="metrics">
-                                {model.metrics.map((metric) => (
-                                    <div className="metric" key={metric.label}>
-                                        <div className="val" dangerouslySetInnerHTML={{ __html: metric.value }} />
-                                        <div className="label">{metric.label}</div>
-                                        <div className="qual">{metric.qual}</div>
-                                    </div>
-                                ))}
-                            </div>
-                            <div className="overview">
-                                <div className="overview-story">
-                                    <div className="eyebrow">The project in one read</div>
-                                    <p>{model.story}</p>
-                                </div>
-                                <div className="change">
-                                    <div className="eyebrow">{model.change ? model.changeEyebrow : "Measured change"}</div>
-                                    {flashChange && model.change && model.change.before != null && model.change.after != null ? (
-                                        <>
-                                            <div className="trend">
-                                                <span className="number">{model.change.before}{model.change.unit === "%" ? "%" : ""}</span>
-                                                <Icon name="arrow" />
-                                                <span className="number">{model.change.after}{model.change.unit === "%" ? "%" : ""}</span>
-                                            </div>
-                                            <div className="mini-bars">
-                                                <span>Before</span>
-                                                <div className="track">
-                                                    <i className="before" style={{ width: `${Math.min(100, Math.max(4, model.change.before))}%` }} />
-                                                </div>
-                                                <span>After</span>
-                                                <div className="track">
-                                                    <i style={{ width: `${Math.min(100, Math.max(4, model.change.after))}%` }} />
-                                                </div>
-                                            </div>
-                                            <div className="small" style={{ fontSize: 8, marginTop: 7 }}>
-                                                {flashChange.headline}
-                                                <br />
-                                                {flashChange.note}
-                                            </div>
-                                        </>
-                                    ) : (
-                                        <p className="small" style={{ marginTop: 8 }}>
-                                            No numeric before–after metric was supplied. The detailed report keeps the source answers.
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="grid-nine">
-                                {model.tiles.map((tile) => (
-                                    <section className="section-tile" key={tile.n}>
-                                        <div className="tile-head">
-                                            <span className="section-number">0{tile.n}</span>
-                                            <h2>{tile.title}</h2>
-                                        </div>
-                                        <p>{tile.text}</p>
-                                        <div className="chips">
-                                            {tile.chips.map((chip) => (
-                                                <span key={chip.text} className={`chip ${chip.cls || ""}`}>
-                                                    {chip.text}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </section>
-                                ))}
-                            </div>
-                            <div className="evidence-ribbon">
-                                <div>
-                                    <h2>Evidence sharing: {model.visibilityLabel}</h2>
-                                    <p>
-                                        All {model.files.length} entries · one setting
-                                        <br />
-                                        {visibility === "public"
-                                            ? "Public permission confirmed"
-                                            : visibility === "private"
-                                              ? "Verification only · no downloads"
-                                              : "Admin, faculty & university · view only · no downloads"}
-                                    </p>
-                                </div>
-                                <div className="evidence-thumbs">
-                                    {(model.files.length ? model.files : [null]).slice(0, 6).map((file, index) => {
-                                        const locked = !filesVisible;
-                                        const image = !locked && file?.kind === "image" && file.url;
-                                        return (
-                                            <button
-                                                key={file?.id || `empty-${index}`}
-                                                type="button"
-                                                className={`mini-file ${locked ? "locked" : ""}`}
-                                                onClick={evidenceTabOn ? () => go("evidence") : undefined}
-                                                disabled={!evidenceTabOn}
-                                                title={locked ? lockLine : file?.name || "No evidence"}
-                                            >
-                                                {image ? <img src={file.url} alt="" /> : <Icon name={kindIcon(file?.kind || "file", locked)} />}
-                                                {image ? null : <span>{locked ? "Not public" : file ? file.kind.toUpperCase() : "None"}</span>}
-                                                <span className="tag">{model.visibilityLabel.toUpperCase()}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                {evidenceTabOn ? (
-                                    <div className="ribbon-action">
-                                        <button type="button" disabled={!canDownload} onClick={() => go("evidence")}>
-                                            <span className="button-content">
-                                                <Icon name="download" /> Download all evidence
-                                            </span>
-                                        </button>
-                                        <span className="small">{canDownload ? "All available originals · whole package" : `Downloads blocked · ${model.visibilityLabel}`}</span>
-                                    </div>
-                                ) : null}
-                            </div>
-                            <footer className="flash-foot">
-                                <div>
-                                    <b>Publication & recognition</b>
-                                    <div className="publication-items">
-                                        <span>CIEL PK acceptance: {model.adminApproved ? "accepted" : "pending"}</span>
-                                        <span>{model.ciiLabel}</span>
-                                        <span>Badge / rank: {model.ciiPending ? "pending" : "issued"}</span>
-                                        <span>QR: {verifyUrl ? "issued" : "not issued"}</span>
-                                    </div>
-                                </div>
-                                <div className="footer-id">
-                                    {verifyUrl ? (
-                                        <ReportVerificationQr
-                                            impactVerifyUrl={verifyUrl}
-                                            size={72}
-                                            caption="Scan to verify"
-                                        />
-                                    ) : null}
-                                    CIEL PK Impact Package
-                                    <br />
-                                    One opportunity · one report · three views
-                                </div>
-                            </footer>
-                        </article>
-                        <div className="below-flash">
-                            <span>
-                                {showDetailedReport
-                                    ? "All nine content sections represented. Detailed report retains the source answers and gaps."
-                                    : "All nine content sections represented. Detailed report and certificate unlock after CIEL PK Super Admin approval."}
-                            </span>
-                            {showDetailedReport ? (
-                                <button type="button" className="btn-link" onClick={() => go("report")}>
-                                    Read the complete report →
-                                </button>
-                            ) : null}
-                        </div>
-                    </div>
+                {/* 01 Impact flashcard: the v9 design, rendered below, outside the .ipkg root. */}
 
-                {tab === "report" && showDetailedReport ? (
-                    <ImpactPackageDetailedReport
-                        data={data}
-                        projectData={projectData}
-                        extraFiles={extraFiles}
-                        audience={audience}
-                    />
-                ) : null}
+                {/* 02 Detailed report: the v9 design, rendered below, outside the .ipkg root. */}
 
                 {tab === "evidence" ? (
                     <div id="evidence" className="view">
@@ -800,7 +495,7 @@ export default function ImpactPackage({
                                                     <Icon name={file.kind} />
                                                 )}
                                                 {!locked && file.kind !== "image" ? <span className="preview-label">{file.kind.toUpperCase()}</span> : null}
-                                                {locked ? <span className="preview-label">NOT PUBLICLY AVAILABLE</span> : null}
+                                                {locked ? <span className="preview-label">{visibility === "private" ? "PRIVATE · STUDENT & CIEL PK ONLY" : "NOT PUBLICLY AVAILABLE"}</span> : null}
                                                 <span className={`pill ${visibility === "public" ? "public" : "confidential"}`}>
                                                     <Icon name={visibility === "public" ? "eye" : "lock"} />
                                                     {model.visibilityLabel}
@@ -871,7 +566,7 @@ export default function ImpactPackage({
                                         </tr>
                                         <tr>
                                             <td>Private</td>
-                                            <td>Student, Super Admin, Faculty, University can view. Internal verification only. Partner / NGO never.</td>
+                                            <td>Student and CIEL PK Super Admin open the files. Faculty and University see the privacy status, not the files. Partner / NGO never.</td>
                                             <td>Never</td>
                                             <td className="block">Super Admin only · blocked for every other role</td>
                                         </tr>
@@ -957,5 +652,25 @@ export default function ImpactPackage({
                 </div>
             ) : null}
         </div>
+        {tab === "report" && showDetailedReport ? (
+            <div className="view" data-testid="ipkg-report-v9">
+                <PackageDetailedReportV9
+                    data={data}
+                    projectData={projectData}
+                    audience={audience}
+                    onOpenEvidence={evidenceTabOn ? () => go("evidence") : undefined}
+                />
+            </div>
+        ) : null}
+        <div className="view" hidden={tab !== "flash"} data-testid="ipkg-flash-v9">
+            <PackageFlashcardV9
+                data={data}
+                projectData={projectData}
+                audience={audience}
+                onOpenReport={tabs.includes("report") ? () => go("report") : undefined}
+                onOpenEvidence={evidenceTabOn ? () => go("evidence") : undefined}
+            />
+        </div>
+        </>
     );
 }

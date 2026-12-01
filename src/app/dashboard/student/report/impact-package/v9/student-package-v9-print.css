@@ -1,0 +1,33 @@
+/* Student v9 package "Download PDF": print the package alone, not the report wizard around it.
+   Active only while StudentImpactPackageV9 sets body.spv9-printing for one print. */
+@media print {
+  body.spv9-printing * { visibility: hidden; }
+  body.spv9-printing .spv9-root,
+  body.spv9-printing .spv9-root * { visibility: visible; }
+  body.spv9-printing .spv9-root { position: absolute; left: 0; top: 0; width: 100%; }
+}
+
+/* Flashcard PNG / print export (utils/flashcardExport): the clone root stays off screen, and a
+   flashcard print shows only the clone. Same rules as community-engagement-report.css, which the
+   faculty / admin / partner package pages do not load. */
+#cer-flash-print-root {
+  position: absolute;
+  left: -12000px;
+  top: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+@media print {
+  body.cer-print-flash > *:not(#cer-flash-print-root) { display: none !important; }
+  body.cer-print-flash #cer-flash-print-root {
+    display: block !important;
+    position: static !important;
+    left: auto !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

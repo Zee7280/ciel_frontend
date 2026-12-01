@@ -236,7 +236,8 @@ test("every surface that showed a score-derived or fallback badge now respects a
     assert.match(resolve, /isCiiL6Pending\(data\.ciiV45, data\.ciiV45Lock\)\s*\?\s*CII_L6_PENDING_LABEL/);
     const modal = read("src/components/ciel/community-service/CommunityCiiBreakdownModal.tsx");
     assert.match(modal, /const badge = l6Pending \? null :/);
-    const pkg = read("src/app/dashboard/student/report/impact-package/ImpactPackage.tsx");
+    // The package's CII analysis sheet (old package and the student v9 package share it).
+    const pkg = read("src/app/dashboard/student/report/impact-package/ImpactAnalysisPanel.tsx");
     assert.match(pkg, /badgeName=\{l6Pending \? CII_L6_PENDING_LABEL/);
     const verify = read("src/components/ImpactReportVerificationClient.tsx");
     assert.match(verify, /badge_status === "L6_PENDING_QUALIFICATION"/);

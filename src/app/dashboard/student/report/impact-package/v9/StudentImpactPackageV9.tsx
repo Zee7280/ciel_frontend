@@ -5,6 +5,8 @@
  *   1 Impact flashcard: all nine sections at a glance
  *   2 Detailed report:  every section and subsection ("Not applicable" for a blank answer)
  *   3 Evidence:         every file, filters, and a view-only slideshow
+ * After CIEL PK Super Admin approval two more views open, from the same components the published
+ * package uses: 4 CII analysis (when the analyser result is attached) and 5 Certificate.
  *
  * Everything on screen comes from `buildStudentPackageV9`, so nothing is typed twice. View only:
  * evidence is added in Section 7 of the form, and downloads unlock after CIEL PK approval.
@@ -14,6 +16,7 @@ import type { ReportData } from "../../context/ReportContext";
 import { fraunces } from "@/app/fonts/fraunces";
 import {
     buildStudentPackageV9,
+    redactV9ForShareable,
     v9FormatDate,
     v9FormatTime,
     type V9Evidence,
@@ -23,11 +26,17 @@ import {
     type V9Partner,
     type V9Sdg,
 } from "./buildStudentPackageV9";
+import { ImpactAnalysisPanel } from "../ImpactAnalysisPanel";
+import ImpactPackageCertificate from "../ImpactPackageCertificate";
+import { shouldShowImpactPackageAnalysis, shouldShowImpactPackageCertificate, type ImpactPackageAudience } from "../buildImpactPackageModel";
+import { downloadExhibitionFlashcard } from "../../utils/flashcardExport";
 import "./student-package-v9.css";
+import "./student-package-v9-print.css";
 
-type Tab = "flash" | "report" | "evidence";
+type Tab = "flash" | "report" | "evidence" | "analysis" | "certificate";
 const TABS: Tab[] = ["flash", "report", "evidence"];
-const HASH: Record<Tab, string> = { flash: "flashcard", report: "report", evidence: "evidence" };
+const LOCKED_TITLE = "Opens after CIEL PK Super Admin approval";
+const HASH: Record<Tab, string> = { flash: "flashcard", report: "report", evidence: "evidence", analysis: "analysis", certificate: "certificate" };
 
 /* ---------- formatting ---------- */
 
@@ -262,7 +271,8 @@ function FlashSection({
     title: string;
     k: string;
     wide?: boolean;
-    onOpen: (key: string) => void;
+    /** Missing until CIEL PK approval: the detailed report is not open yet. */
+    onOpen?: (key: string) => void;
     children: ReactNode;
 }) {
     return (
@@ -270,7 +280,14 @@ function FlashSection({
             <div className="f-sec-h">
                 <span className="f-num">{no}</span>
                 <h2 id={`spv9-f-${k}-h`}>{title}</h2>
-                <button type="button" className="f-open" onClick={() => onOpen(k)} aria-label={`Open the full ${title} section in the detailed report`}>
+                <button
+                    type="button"
+                    className="f-open"
+                    disabled={!onOpen}
+                    onClick={onOpen ? () => onOpen(k) : undefined}
+                    title={onOpen ? undefined : LOCKED_TITLE}
+                    aria-label={onOpen ? `Open the full ${title} section in the detailed report` : `Full ${title} section: ${LOCKED_TITLE}`}
+                >
                     <span>Full section</span>
                     {I.open}
                 </button>
@@ -280,7 +297,25 @@ function FlashSection({
     );
 }
 
-function Flashcard({ p, onOpen, onGoEvidence }: { p: V9Package; onOpen: (key: string) => void; onGoEvidence: () => void }) {
+function Flashcard({
+    p,
+    onOpen,
+    onGoEvidence,
+    audience = "student",
+    canAdd,
+    onAdd,
+}: {
+    p: V9Package;
+    /** Missing while the detailed report is closed (student, before CIEL PK approval). */
+    onOpen?: (key: string) => void;
+    /** Missing while the evidence view is closed. */
+    onGoEvidence?: () => void;
+    /** Who is reading: the student, or faculty / admin / partner on their package page. */
+    audience?: ImpactPackageAudience;
+    canAdd?: boolean;
+    onAdd?: () => void;
+}) {
+    const evidenceClosed = !onGoEvidence;
     const P = p.project;
     const min = P.minHoursPerMember;
     const scale = Math.max(min, ...p.people.map((x) => x.hours)) || 1;
@@ -732,14 +767,30 @@ function Flashcard({ p, onOpen, onGoEvidence }: { p: V9Package; onOpen: (key: st
                                 <b>{p.s7.privacy}.</b>{" "}
                                 {p.s7.visibility === "public"
                                     ? "Everyone can view once the report is approved."
-                                    : "Student, faculty, university and CIEL PK can view. Partners and the public cannot."}
+                                    : p.s7.visibility === "private"
+                                      ? audience === "student"
+                                          ? "Only you and CIEL PK can open the files. Faculty and university see the status, not the files."
+                                          : "Only the student and CIEL PK Super Admin can open the files. Faculty and university see the status, not the files."
+                                      : "Student, faculty, university and CIEL PK can view. Partners and the public cannot."}
                             </Row>
                             <Row k="Consent">{p.s7.confirmed ? "Authenticity, consent and privacy confirmed by the team" : "Confirmation not yet given"}</Row>
                         </dl>
-                        <p style={{ marginTop: 14 }}>
-                            <button type="button" className="btn btn-small" onClick={onGoEvidence}>
+                        <p style={{ marginTop: 14, display: "flex", flexWrap: "wrap", gap: 8 }}>
+                            <button
+                                type="button"
+                                className="btn btn-small"
+                                disabled={evidenceClosed}
+                                onClick={onGoEvidence}
+                                title={evidenceClosed ? (audience === "student" ? LOCKED_TITLE : "Evidence files are not part of this view") : undefined}
+                                data-testid="spv9-flash-evidence"
+                            >
                                 {I.play} Open the evidence slideshow
                             </button>
+                            {evidenceClosed && canAdd && onAdd ? (
+                                <button type="button" className="btn btn-small" onClick={onAdd} data-testid="spv9-flash-add-evidence">
+                                    Add evidence
+                                </button>
+                            ) : null}
                         </p>
                     </FlashSection>
 
@@ -872,7 +923,11 @@ function Flashcard({ p, onOpen, onGoEvidence }: { p: V9Package; onOpen: (key: st
                     </div>
                 </footer>
             </article>
-            <p className="panel-note">All nine sections are on this card. Evidence files are in the Evidence tab. {p.downloadRule}.</p>
+            <p className="panel-note">
+                {evidenceClosed && audience === "student"
+                    ? "All nine sections are on this card. The detailed report and the evidence files open after CIEL PK Super Admin approval."
+                    : "All nine sections are on this card. Evidence files are in the Evidence tab."}
+            </p>
         </div>
     );
 }
@@ -1822,8 +1877,8 @@ function reportSections(p: V9Package, onView: (id: string) => void): ReportSecti
     const added = p.evidence.filter((e) => e.group === "s7");
     const MATRIX: Array<[string, boolean, boolean, boolean]> = [
         ["Submitting Student", true, true, true],
-        ["Assigned Faculty", true, true, true],
-        ["Authorized University", true, true, true],
+        ["Assigned Faculty", true, true, false],
+        ["Authorized University", true, true, false],
         ["CIEL PK Super Admin", true, true, true],
         ["Associated Partner Organization / NGO", true, false, false],
         ["General Public", true, false, false],
@@ -2777,6 +2832,74 @@ function Viewer({ list, start, autoplay, onClose }: { list: Shown[]; start: numb
    PACKAGE
    ============================================================ */
 
+/**
+ * The v9 flashcard on its own: the "Impact flashcard" tab of the faculty, admin and partner package
+ * pages. Rendered outside the old `.ipkg` root so neither stylesheet restyles the other.
+ * `id="flashcard-capture"` keeps "Save flashcard PNG" / print working (utils/flashcardExport).
+ */
+export function PackageFlashcardV9({
+    data,
+    projectData,
+    audience,
+    onOpenReport,
+    onOpenEvidence,
+}: {
+    data: ReportData;
+    projectData?: unknown;
+    audience: ImpactPackageAudience;
+    onOpenReport?: () => void;
+    onOpenEvidence?: () => void;
+}) {
+    const pkg = usePackageFor(data, projectData, audience);
+    return (
+        <div className={`spv9 ${fraunces.variable}`} id="flashcard-capture" data-testid="package-flashcard-v9">
+            <div className="spv9-main">
+                <Flashcard p={pkg} audience={audience} onOpen={onOpenReport ? () => onOpenReport() : undefined} onGoEvidence={onOpenEvidence} />
+            </div>
+        </div>
+    );
+}
+
+/** Partner / NGO / public copies drop personal contact details (see redactV9ForShareable). */
+function usePackageFor(data: ReportData, projectData: unknown, audience: ImpactPackageAudience): V9Package {
+    return useMemo(() => {
+        const p = buildStudentPackageV9(data, projectData);
+        return audience === "partner" || audience === "public" ? redactV9ForShareable(p) : p;
+    }, [data, projectData, audience]);
+}
+
+/**
+ * The v9 detailed report on its own: the "Detailed report" tab of the faculty, admin and partner
+ * package pages. "View" on a file opens that page's own evidence tab, which keeps its access rules.
+ */
+export function PackageDetailedReportV9({
+    data,
+    projectData,
+    audience,
+    onOpenEvidence,
+}: {
+    data: ReportData;
+    projectData?: unknown;
+    audience: ImpactPackageAudience;
+    onOpenEvidence?: () => void;
+}) {
+    const pkg = usePackageFor(data, projectData, audience);
+    const onView = useCallback(() => onOpenEvidence?.(), [onOpenEvidence]);
+    // Analyser source chips link to one section: "…?view=report#spv9-r-s3" opens and scrolls to it.
+    const [openKey] = useState<{ key: string; n: number } | null>(() => {
+        if (typeof window === "undefined") return null;
+        const m = /^#spv9-r-(s[1-9]|signoff)$/.exec(window.location.hash);
+        return m ? { key: m[1], n: 1 } : null;
+    });
+    return (
+        <div className={`spv9 spv9-root ${fraunces.variable}`} data-testid="package-report-v9">
+            <div className="spv9-main">
+                <DetailedReport p={pkg} onView={onView} openKey={openKey} />
+            </div>
+        </div>
+    );
+}
+
 export default function StudentImpactPackageV9({
     data,
     projectData,
@@ -2793,6 +2916,18 @@ export default function StudentImpactPackageV9({
     onAddEvidence?: () => void;
 }) {
     const pkg = useMemo(() => buildStudentPackageV9(data, projectData, { missingLabels }), [data, projectData, missingLabels]);
+    // Approved package only: the CII analysis (once attached) and the certificate, same rules as before.
+    const showAnalysis = shouldShowImpactPackageAnalysis("student", data);
+    const showCertificate = shouldShowImpactPackageCertificate("student", pkg.adminApproved);
+    // The detailed report and the evidence open after CIEL PK approval; until then only the flashcard.
+    const locked = !pkg.adminApproved;
+    const tabs = useMemo<Tab[]>(
+        () =>
+            locked
+                ? ["flash"]
+                : [...TABS, ...(showAnalysis ? (["analysis"] as Tab[]) : []), ...(showCertificate ? (["certificate"] as Tab[]) : [])],
+        [locked, showAnalysis, showCertificate],
+    );
 
     // Files picked but not yet uploaded are shown from a local object URL.
     const localUrls = useMemo(() => {
@@ -2806,9 +2941,11 @@ export default function StudentImpactPackageV9({
     const shown = useMemo<Shown[]>(() => pkg.evidence.map((e) => ({ ...e, src: e.url || localUrls[e.id] || "" })), [pkg.evidence, localUrls]);
 
     // Deep links: #flashcard, #report, #evidence.
-    const [tab, setTabState] = useState<Tab>(() =>
+    const [tabState, setTabState] = useState<Tab>(() =>
         typeof window === "undefined" ? "flash" : (Object.keys(HASH) as Tab[]).find((k) => `#${HASH[k]}` === window.location.hash || `#${k}` === window.location.hash) || "flash",
     );
+    // A view that is not open (yet) falls back to the flashcard.
+    const tab: Tab = tabs.includes(tabState) ? tabState : "flash";
     const [openKey, setOpenKey] = useState<{ key: string; n: number } | null>(null);
     const [viewer, setViewer] = useState<{ list: Shown[]; start: number; play: boolean } | null>(null);
     const rootRef = useRef<HTMLDivElement | null>(null);
@@ -2866,35 +3003,53 @@ export default function StudentImpactPackageV9({
     const onTabKey = (ev: KeyboardEvent) => {
         if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(ev.key)) return;
         ev.preventDefault();
-        const i = TABS.indexOf(tab);
-        const next = ev.key === "Home" ? 0 : ev.key === "End" ? TABS.length - 1 : (i + (ev.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
-        setTab(TABS[next], { focus: true });
+        const i = tabs.indexOf(tab);
+        const next = ev.key === "Home" ? 0 : ev.key === "End" ? tabs.length - 1 : (i + (ev.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+        setTab(tabs[next], { focus: true });
     };
 
-    const tabBtn = (id: Tab, n: number, title: string, sub: string, count?: number) => (
-        <button
-            type="button"
-            role="tab"
-            id={`spv9-tab-${id}`}
-            aria-controls={`spv9-panel-${id}`}
-            aria-selected={tab === id}
-            tabIndex={tab === id ? 0 : -1}
-            onClick={() => setTab(id)}
-            onKeyDown={onTabKey}
-        >
-            <span className="tab-n">{n}</span>
-            <span className="tab-t">
-                {title}
-                <small>{sub}</small>
-            </span>
-            {count != null ? <span className="tab-count">{count}</span> : null}
-        </button>
-    );
+    const tabBtn = (id: Tab, n: number, title: string, sub: string, count?: number) => {
+        const closed = !tabs.includes(id);
+        return (
+            <button
+                type="button"
+                role="tab"
+                id={`spv9-tab-${id}`}
+                aria-controls={closed ? undefined : `spv9-panel-${id}`}
+                aria-selected={tab === id}
+                aria-disabled={closed || undefined}
+                disabled={closed}
+                title={closed ? LOCKED_TITLE : undefined}
+                tabIndex={tab === id ? 0 : -1}
+                onClick={closed ? undefined : () => setTab(id)}
+                onKeyDown={onTabKey}
+                data-testid={`spv9-tab-${id}`}
+            >
+                <span className="tab-n">{closed ? I.lock : n}</span>
+                <span className="tab-t">
+                    {title}
+                    <small>{closed ? "Opens after CIEL PK approval" : sub}</small>
+                </span>
+                {count != null && !closed ? <span className="tab-count">{count}</span> : null}
+            </button>
+        );
+    };
+
+    // Download PDF prints the package alone: the wizard's stepper and footer stay off the page.
+    const printPackage = () => {
+        document.body.classList.add("spv9-printing");
+        const finish = () => {
+            document.body.classList.remove("spv9-printing");
+            window.removeEventListener("afterprint", finish);
+        };
+        window.addEventListener("afterprint", finish);
+        window.setTimeout(() => window.print(), 30);
+    };
 
     const lastSaved = data.last_saved || data.last_edited_at;
 
     return (
-        <div className={`spv9 ${fraunces.variable}`} data-view={tab} ref={rootRef} data-testid="student-impact-package-v9">
+        <div className={`spv9 spv9-root ${fraunces.variable}`} data-view={tab} ref={rootRef} data-testid="student-impact-package-v9">
             <header className="top">
                 <div className="wrap top-in">
                     <div className="brand">
@@ -2915,16 +3070,23 @@ export default function StudentImpactPackageV9({
             </header>
             <div className="tabs-bar">
                 <div className="wrap tabs-in">
-                    <div className="tabs" role="tablist" aria-label="Views of the impact package">
+                    <div className="tabs" role="tablist" aria-label="Views of the impact package" data-n={tabs.length}>
                         {tabBtn("flash", 1, "Impact flashcard", "All nine sections at a glance")}
                         {tabBtn("report", 2, "Detailed report", "Every section and subsection")}
                         {tabBtn("evidence", 3, "Evidence", "Slideshow of every file", shown.length)}
+                        {showAnalysis ? tabBtn("analysis", 4, "CII analysis", "Score, badge and feedback") : null}
+                        {showCertificate ? tabBtn("certificate", showAnalysis ? 5 : 4, "Certificate", "Your CIEL PK certificate") : null}
                     </div>
                     <div className="tabs-side">
                         {pkg.adminApproved ? (
-                            <button type="button" className="btn btn-small" onClick={() => window.print()}>
-                                Download PDF
-                            </button>
+                            <>
+                                <button type="button" className="btn btn-small" onClick={() => void downloadExhibitionFlashcard(pkg.project.title)} data-testid="spv9-save-png" title="Save the flashcard as a PNG image">
+                                    Save PNG
+                                </button>
+                                <button type="button" className="btn btn-small" onClick={printPackage} data-testid="spv9-print">
+                                    Download PDF
+                                </button>
+                            </>
                         ) : (
                             <>
                                 <span>
@@ -2942,17 +3104,58 @@ export default function StudentImpactPackageV9({
             </div>
             <div className="spv9-main">
                 <section role="tabpanel" id="spv9-panel-flash" aria-labelledby="spv9-tab-flash" tabIndex={-1} hidden={tab !== "flash"}>
-                    <Flashcard p={pkg} onOpen={openSection} onGoEvidence={() => setTab("evidence", { top: true })} />
+                    {/* `#flashcard-capture` + its own `.spv9` root: "Save flashcard PNG" clones just the card. */}
+                    <div className={`spv9 ${fraunces.variable}`} id="flashcard-capture">
+                    <Flashcard
+                        p={pkg}
+                        onOpen={locked ? undefined : openSection}
+                        onGoEvidence={locked ? undefined : () => setTab("evidence", { top: true })}
+                        canAdd={canAddEvidence}
+                        onAdd={onAddEvidence}
+                    />
+                    </div>
                 </section>
-                <section role="tabpanel" id="spv9-panel-report" aria-labelledby="spv9-tab-report" tabIndex={-1} hidden={tab !== "report"}>
-                    <DetailedReport p={pkg} onView={viewById} openKey={openKey} />
-                </section>
-                <section role="tabpanel" id="spv9-panel-evidence" aria-labelledby="spv9-tab-evidence" tabIndex={-1} hidden={tab !== "evidence"}>
-                    <Evidence p={pkg} files={shown} onOpen={openViewer} canAdd={canAddEvidence} onAdd={onAddEvidence} />
-                </section>
+                {locked ? null : (
+                    <>
+                        <section role="tabpanel" id="spv9-panel-report" aria-labelledby="spv9-tab-report" tabIndex={-1} hidden={tab !== "report"}>
+                            <DetailedReport p={pkg} onView={viewById} openKey={openKey} />
+                        </section>
+                        <section role="tabpanel" id="spv9-panel-evidence" aria-labelledby="spv9-tab-evidence" tabIndex={-1} hidden={tab !== "evidence"}>
+                            <Evidence p={pkg} files={shown} onOpen={openViewer} canAdd={canAddEvidence} onAdd={onAddEvidence} />
+                        </section>
+                    </>
+                )}
+                {showAnalysis ? (
+                    <section role="tabpanel" id="spv9-panel-analysis" aria-labelledby="spv9-tab-analysis" tabIndex={-1} hidden={tab !== "analysis"}>
+                        <div className="wrap spv9-hostwrap">
+                            <header className="spv9-host-head">
+                                <span className="pill pill-ok">Approved by CIEL PK</span>
+                                <h2>CII analysis</h2>
+                                <p>The analysis behind your approved package: your Community Impact Index, badge and feedback from CIEL PK.</p>
+                            </header>
+                            <div className="spv9-host" data-testid="spv9-analysis">
+                                {tab === "analysis" ? <ImpactAnalysisPanel data={data} title={pkg.project.title} audience="student" /> : null}
+                            </div>
+                        </div>
+                    </section>
+                ) : null}
+                {showCertificate ? (
+                    <section role="tabpanel" id="spv9-panel-certificate" aria-labelledby="spv9-tab-certificate" tabIndex={-1} hidden={tab !== "certificate"}>
+                        <div className="wrap spv9-hostwrap">
+                            <header className="spv9-host-head">
+                                <span className="pill pill-ok">Approved by CIEL PK</span>
+                                <h2>Certificate</h2>
+                                <p>Issued after CIEL PK Super Admin approval. Use Print to save it as a PDF.</p>
+                            </header>
+                            <div className="spv9-host spv9-cert" data-testid="spv9-certificate">
+                                {tab === "certificate" ? <ImpactPackageCertificate data={data} projectData={projectData} /> : null}
+                            </div>
+                        </div>
+                    </section>
+                ) : null}
                 <div className="wrap">
                     <div className="foot">
-                        <span>CIEL PK, Community Impact Education Lab Pakistan. One opportunity, one report, three views.</span>
+                        <span>CIEL PK, Community Impact Education Lab Pakistan. One opportunity, one report, {tabs.length === 4 ? "four" : tabs.length === 5 ? "five" : "three"} views.</span>
                         <span>{lastSaved ? `Built from your report, last saved ${v9FormatDate(String(lastSaved))}.` : "Built from your report."}</span>
                     </div>
                 </div>

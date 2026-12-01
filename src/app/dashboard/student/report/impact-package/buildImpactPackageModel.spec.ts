@@ -46,6 +46,9 @@ test("evidence matrix matches backend: restricted is view-only for student/admin
         assert.equal(impactPackageCanDownload(role, "restricted" as never, true), role === "admin", role);
         assert.equal(impactPackageCanDownload(role, "private" as never, true), role === "admin", role);
     }
+    // Private: the student and Super Admin only.
+    for (const role of ["student", "admin"] as const) assert.equal(impactPackageCanViewEvidence(role, "private" as never, true), true, role);
+    for (const role of ["faculty", "university", "partner", "public"] as const) assert.equal(impactPackageCanViewEvidence(role, "private" as never, true), false, role);
     assert.equal(impactPackageCanViewEvidence("partner", "restricted" as never, true), false);
     assert.equal(impactPackageCanViewEvidence("public", "restricted" as never, true), false);
     for (const role of ["student", "admin", "faculty", "university", "partner", "public"] as const) {

@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import clsx from "clsx";
 import type { ReportData } from "./context/ReportContext";
 import { isRegisteredReportSdg, mergeReportSdgSnapshotRows, reportSdgContributionText } from "./utils/reportSdgMerge";
@@ -10,9 +9,7 @@ import { REPORT_UI_SECTION_TOTAL, FLASH_CARD_STEP, canonicalReportStep, tabIsCom
 import { JOURNEY_STOPS } from "./utils/impactJourney";
 import { displayReportHours, effectiveHoursFromLog, isLogCountedBeforeFacultyReview, sumNonRejectedLoggedHours } from "./utils/engagementMetrics";
 import { distinctBeneficiaryTotal } from "./utils/activityReach";
-import ImpactPackage from "./impact-package/ImpactPackage";
 import StudentImpactPackageV9 from "./impact-package/v9/StudentImpactPackageV9";
-import { buildImpactPackageModel } from "./impact-package/buildImpactPackageModel";
 
 import { isReportReturnedForRevision } from "@/utils/reportRevisionState";
 import { hasPublicSharePermission, isPublicMediaVisibility, mediaVisibilityTitle } from "./utils/mediaVisibility";
@@ -953,10 +950,8 @@ export function ReportFlashCard({
     void canSend;
     void onSend;
     void sending;
-    const adminApproved = useMemo(() => buildImpactPackageModel(data, projectData).adminApproved, [data, projectData]);
-    // Approved: the published package with its CII analysis, certificate and exports stays as it was.
-    if (adminApproved) return <ImpactPackage data={data} projectData={projectData} audience="student" />;
-    // Until then the student sees the v9 three-part package: flashcard, detailed report, evidence.
+    // The student always sees the v9 package: flashcard, detailed report and evidence. After CIEL PK
+    // approval it also carries the CII analysis and the certificate (see StudentImpactPackageV9).
     return (
         <StudentImpactPackageV9
             data={data}

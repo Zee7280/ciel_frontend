@@ -21,7 +21,9 @@ test("Generate my Package is gone from the student side", () => {
         assert.doesNotMatch(src, /GenerateMyPackage|Generate my Package|data-testid="generate-my-package"|data-testid="submit-package"/);
     }
     const body = chrome.slice(chrome.indexOf("export function ReportFlashCard("));
-    assert.match(body, /return <ImpactPackage data=\{data\} projectData=\{projectData\} audience="student" \/>;/);
+    // The student's package is the v9 design, before and after approval.
+    assert.match(body, /<StudentImpactPackageV9\s/);
+    assert.doesNotMatch(body, /<ImpactPackage\b/);
     assert.doesNotMatch(impactPackage, /\bsubmit\?: /);
 });
 

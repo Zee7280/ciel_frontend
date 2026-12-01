@@ -34,8 +34,8 @@ test("the final step renders no compiled summary card; the flashcard and footer 
 test("the student's package has no evidence tab; other audiences keep it", () => {
     assert.match(pkg, /\.filter\(\(id\) => id !== "evidence" \|\| audience !== "student"\)/);
     assert.match(pkg, /const evidenceTabOn = tabs\.includes\("evidence"\);/);
-    assert.match(pkg, /onClick=\{evidenceTabOn \? \(\) => go\("evidence"\) : undefined\}/);
-    assert.match(pkg, /\{evidenceTabOn \? \(\s*<div className="ribbon-action">/);
+    // The (v9) flashcard's evidence button opens the evidence tab only where that tab exists.
+    assert.match(pkg, /onOpenEvidence=\{evidenceTabOn \? \(\) => go\("evidence"\) : undefined\}/);
 });
 
 test("package viewer tabs: student flashcard only (detailed report after approval), reviewers unchanged", async () => {

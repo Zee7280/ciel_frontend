@@ -619,7 +619,7 @@ export function buildImpactPackageModel(
                 visibility === "public" && !publicConsent
                     ? { text: "Public permission pending", cls: "warn" }
                     : effectiveVisibility === "private"
-                      ? { text: "Internal verification only" }
+                      ? { text: "Student & CIEL PK only" }
                       : effectiveVisibility === "restricted"
                         ? { text: "Internal view · not public" }
                         : { text: "Public permission confirmed" },
@@ -700,10 +700,10 @@ export function impactPackageCanViewEvidence(
     _adminApproved = false,
 ): boolean {
     if (visibility === "public") return true;
-    if (audience === "student" || audience === "admin" || audience === "faculty" || audience === "university") {
-        return true;
-    }
-    return false;
+    if (audience === "student" || audience === "admin") return true;
+    // Private: the student and CIEL PK Super Admin only (matches backend evidence-access.util).
+    if (visibility === "private") return false;
+    return audience === "faculty" || audience === "university";
 }
 
 /** Public (with consent): every viewer. Restricted / private: Super Admin only (matches backend). */
@@ -715,7 +715,9 @@ export function impactPackageCanDownload(audience: ImpactPackageAudience, visibi
 export function impactPackageAccessText(audience: ImpactPackageAudience, visibility: MediaVisibility, _adminApproved: boolean): string {
     if (visibility === "public") return "Anyone viewing the published project can see the evidence.";
     const internal = "Student, Super Admin, Faculty and University can view. Partner / NGO never";
-    if (visibility === "private") return `${internal}. Internal verification only; never published. Only Super Admin can download originals.`;
+    if (visibility === "private") {
+        return "Private: only the student and Super Admin can open the files. Faculty and University see the privacy status and written answers. Partner / NGO never. Never published; only Super Admin can download originals.";
+    }
     return `${internal}. Not shown publicly. Only Super Admin can download originals.`;
 }
 

@@ -387,7 +387,7 @@ export const V9_SECTION1_DECLARATION = [
 const PRIVACY_TEXT: Record<MediaVisibility, string> = {
     public: "Everyone, including associated Partners/NGOs and the public, can view this evidence once the report is approved. Only CIEL PK Super Admin can download the originals.",
     restricted: "Student, assigned Faculty, authorized University and CIEL PK Super Admin can view this evidence. Associated Partners/NGOs and the public cannot. Only CIEL PK Super Admin can download the originals.",
-    private: "Student, assigned Faculty, authorized University and CIEL PK Super Admin can view this evidence for verification only. It is never published. Only CIEL PK Super Admin can download the originals.",
+    private: "Only the student and CIEL PK Super Admin can open this evidence, for verification. Faculty and University see the privacy status and the written answers, not the files. It is never published. Only CIEL PK Super Admin can download the originals.",
 };
 
 const REACH_ANSWER: Record<string, string> = {
@@ -871,5 +871,37 @@ export function buildStudentPackageV9(
         },
         signoff: { declarations, signature, signedAt: text(data.section11?.signed_at) },
         evidence,
+    };
+}
+
+/* ---------- shareable (partner / NGO / public) copy ---------- */
+
+export const V9_PRIVATE_NOTE = "Private, not included in this copy";
+
+/**
+ * The partner / NGO / public copy of the package: the same answers with personal contact details
+ * removed (CNIC, mobiles, WhatsApp numbers, emails), as the earlier detailed report did. Evidence
+ * that is not Public also loses its links and file names.
+ */
+export function redactV9ForShareable(p: V9Package): V9Package {
+    const hide = (v: string) => (v ? V9_PRIVATE_NOTE : v);
+    const partner = (x: V9Partner): V9Partner => ({ ...x, contact: hide(x.contact), whatsapp: hide(x.whatsapp), email: hide(x.email) });
+    const filesLocked = p.s7.visibility !== "public";
+    const resource = (r: V9Resource): V9Resource => ({
+        ...r,
+        contributor: r.contributor ? { ...r.contributor, whatsapp: hide(r.contributor.whatsapp), email: hide(r.contributor.email) } : null,
+        proof: filesLocked ? { ...r.proof, files: r.proof.files.map(() => "Private file") } : r.proof,
+    });
+    return {
+        ...p,
+        s1: {
+            ...p.s1,
+            lead: { ...p.s1.lead, cnic: hide(p.s1.lead.cnic), mobile: hide(p.s1.lead.mobile) },
+            members: p.s1.members.map((m) => ({ ...m, email: hide(m.email) })),
+        },
+        s5: { ...p.s5, resources: p.s5.resources.map(resource), inKind: p.s5.inKind.map(resource), outside: p.s5.outside.map(resource) },
+        s6: { ...p.s6, partners: p.s6.partners.map(partner), otherPartners: p.s6.otherPartners.map(partner) },
+        s9: { ...p.s9, followUp: { ...p.s9.followUp, email: hide(p.s9.followUp.email) } },
+        evidence: filesLocked ? p.evidence.map((e) => ({ ...e, url: "", file: undefined, name: `${e.id} (private file)` })) : p.evidence,
     };
 }

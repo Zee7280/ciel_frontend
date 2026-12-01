@@ -29,7 +29,7 @@ function isImpactPackageFlash(source: HTMLElement): boolean {
 }
 
 function stripExportChrome(root: HTMLElement) {
-    root.querySelectorAll(".c22-actions, .c22-file-actions, .c22-missing, .c22-vault, .c22-btn").forEach((node) => {
+    root.querySelectorAll(".c22-actions, .c22-file-actions, .c22-missing, .c22-vault, .c22-btn, .f-open, .f-jump, .f-sec .btn").forEach((node) => {
         node.remove();
     });
 }
@@ -61,7 +61,12 @@ function mountFlashClone(source: HTMLElement): HTMLElement {
     cleanupPrintRoot();
     const wrap = document.createElement("div");
     wrap.id = FLASH_PRINT_ROOT_ID;
-    if (isImpactPackageFlash(source)) {
+    if (source.classList.contains("spv9")) {
+        // v9 flashcard: the clone carries its own `.spv9` root; an `.ipkg` wrapper would restyle it.
+        wrap.style.width = "1100px";
+        wrap.style.background = "#f0efe8";
+        wrap.style.padding = "0";
+    } else if (isImpactPackageFlash(source)) {
         wrap.className = "ipkg";
         wrap.style.width = "1100px";
         wrap.style.background = "#f0efe8";
