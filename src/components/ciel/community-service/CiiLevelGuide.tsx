@@ -3,6 +3,34 @@
 import { CII_V45_ANCHOR_NAMES } from "@/utils/communityCiiAnalyser";
 import { anchorPoints, formatPts } from "@/utils/ciiAnalyserView";
 import { LEVEL_PERCENT, levelGuideFor } from "@/utils/ciiLevelGuide";
+import { questionsForCriterion } from "@/utils/ciiQuestionBank";
+
+/** Opens the analyser's 40-question bank on one question (CommunityCiiAnalyser listens). */
+export const CII_FIND_QUESTION_EVENT = "cii:find-question";
+
+/** "Question-bank links": the bank questions this criterion helps answer. Reference only. */
+export function CiiQuestionLinks({ dimension, criterion }: { dimension: string; criterion: string }) {
+    const questions = questionsForCriterion(dimension, criterion);
+    if (!questions.length) return null;
+    return (
+        <details className="crit-guide crit-questions" data-testid="cii-question-links">
+            <summary>Question-bank links</summary>
+            <p>
+                {questions.map((q) => (
+                    <button
+                        key={q.id}
+                        type="button"
+                        className="sourcechip"
+                        title={q.q}
+                        onClick={() => window.dispatchEvent(new CustomEvent(CII_FIND_QUESTION_EVENT, { detail: q.id }))}
+                    >
+                        {q.id}
+                    </button>
+                ))}
+            </p>
+        </details>
+    );
+}
 
 /**
  * Collapsible "what each level means" table for one criterion. Reference only: the points shown are
@@ -24,8 +52,10 @@ export function CiiLevelGuide({
     currentPoints?: number | null;
 }) {
     const guide = levelGuideFor(dimension, criterion);
-    if (!guide || !(weight > 0)) return null;
+    const links = <CiiQuestionLinks dimension={dimension} criterion={criterion} />;
+    if (!guide || !(weight > 0)) return links;
     return (
+        <>
         <details className="crit-guide">
             <summary>What each level means</summary>
             <table>
@@ -54,5 +84,7 @@ export function CiiLevelGuide({
             </table>
             {guide.note ? <p className="crit-guide-note">{guide.levels ? guide.note : `What the AI checks: ${guide.note}`}</p> : null}
         </details>
+        {links}
+        </>
     );
 }

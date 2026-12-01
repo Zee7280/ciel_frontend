@@ -77,10 +77,11 @@ test("the analyser wires the reference panel and export without touching scoring
     const analyser = read("src/components/ciel/community-service/CommunityCiiAnalyser.tsx");
     assert.match(analyser, /<CiiAnswerableRegistryPanel dimensionNames=\{dimensionNames\} \/>/);
     assert.match(analyser, /\{locked \? \(\s*<button type="button" className="secondary" onClick=\{exportStudentAnalysis\}>/);
-    // the existing steps keep their order: AI analysis, then the manual evidence layer, then final feedback and approval
-    assert.ok(analyser.indexOf("AI ANALYSIS · ADMIN ONLY") < analyser.indexOf("<CiiAnswerableRegistryPanel"));
-    assert.ok(analyser.indexOf("<CiiAnswerableRegistryPanel") < analyser.indexOf("ADMIN MANUAL LAYER"));
-    assert.ok(analyser.indexOf("ADMIN MANUAL LAYER") < analyser.indexOf("FINAL FEEDBACK"));
+    // the existing steps keep their order: AI analysis, then the manual evidence layer (Assessment tab), the question
+    // references (40-question bank tab), then final feedback and approval (Review decision tab)
+    assert.ok(analyser.indexOf("AI ANALYSIS · ADMIN ONLY") < analyser.indexOf("ADMIN MANUAL LAYER"));
+    assert.ok(analyser.indexOf("ADMIN MANUAL LAYER") < analyser.indexOf("<CiiAnswerableRegistryPanel"));
+    assert.ok(analyser.indexOf("<CiiAnswerableRegistryPanel") < analyser.indexOf("FINAL FEEDBACK"));
     assert.ok(analyser.indexOf("FINAL FEEDBACK") < analyser.indexOf("CIEL PK FINAL AUTHORITY"));
     const panel = read("src/components/ciel/community-service/CiiAnswerableRegistryPanel.tsx");
     assert.doesNotMatch(panel, /authenticatedFetch|\/api\/v1\//, "the panel is a static reference and never calls the API");

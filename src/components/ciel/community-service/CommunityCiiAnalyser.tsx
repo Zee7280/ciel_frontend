@@ -1,11 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { authenticatedFetch } from "@/utils/api";
+import { buildStudentPackageV9 } from "@/app/dashboard/student/report/impact-package/v9/buildStudentPackageV9";
+import type { ReportData } from "@/app/dashboard/student/report/context/ReportContext";
+import {
+    CiiBadgeLevels,
+    CiiConcernRecord,
+    CiiDecisionRequirements,
+    CiiFeedbackPreview,
+    CiiParticipantPanel,
+    CiiPriorityTable,
+    CiiReviewHistory,
+    CiiSourcePacket,
+    ciiReviewFileKey,
+    type CiiDecisionCheck,
+    type CiiHistoryItem,
+    type CiiPacketFile,
+    type CiiReviewRecordView,
+} from "@/components/ciel/community-service/CiiAnalyserPanels";
+import { CiiQuestionBankPanel } from "@/components/ciel/community-service/CiiQuestionBankPanel";
+import { CII_FIND_QUESTION_EVENT } from "@/components/ciel/community-service/CiiLevelGuide";
 import {
     CII_V45_ANCHOR_FACTORS,
     CII_V45_ANCHOR_NAMES,
@@ -89,6 +108,17 @@ const DIM7 = CII_V45_DIMENSIONS.find((d) => d.id === "7")!;
 
 const LOGO_SRC = CII_FINAL_LOGO_SRC;
 const BADGE_SRC = CII_FINAL_BADGE_SRC;
+
+/** Revised analyser views. Every panel stays mounted (hidden), so unsaved marks survive a switch. */
+type AnalyserTab = "assessment" | "badges" | "packet" | "bank" | "decision";
+const ANALYSER_TABS: Array<{ id: AnalyserTab; label: string }> = [
+    { id: "assessment", label: "Assessment" },
+    { id: "badges", label: "Badge progression" },
+    { id: "packet", label: "Source packet" },
+    { id: "bank", label: "40-question bank" },
+    { id: "decision", label: "Review decision" },
+];
+const EVIDENCE_GROUP_LABEL: Record<string, string> = { s1: "S1 attendance", s5: "S5 resources", s6: "S6 partnerships", s7: "S7 evidence" };
 
 const EVIDENCE_HELP: Record<string, string> = {
     participation: "Does the evidence reasonably support the student's recorded participation and individual presence?",
@@ -257,8 +287,35 @@ export default function CommunityCiiAnalyser({
     const [l6Form, setL6Form] = useState<L6Form>(EMPTY_L6_FORM);
     const [l6Busy, setL6Busy] = useState(false);
     const [supplemental, setSupplemental] = useState<SupplementalEvidenceItem[]>([]);
+    const [tab, setTab] = useState<AnalyserTab>("assessment");
+    // Super Admin review record: inspected originals and the material concern (advisory only).
+    const [reviewRecord, setReviewRecord] = useState<CiiReviewRecordView | null>(null);
+    const [recordBusy, setRecordBusy] = useState<string | null>(null);
+    const reviewRecordPath = `${cielBase}/cii-v4-5/review-record`;
+    useEffect(() => {
+        if (!isCielPk || !reportId) return;
+        let alive = true;
+        authenticatedFetch(reviewRecordPath)
+            .then(async (res) => {
+                if (!res?.ok) return;
+                const json = (await res.json()) as { data?: CiiReviewRecordView };
+                if (alive && json?.data) setReviewRecord(json.data);
+            })
+            .catch(() => undefined);
+        return () => {
+            alive = false;
+        };
+    }, [isCielPk, reportId, reviewRecordPath]);
+    // A criterion's "Question-bank links" chip opens the 40-question bank.
+    useEffect(() => {
+        const onFind = () => setTab("bank");
+        window.addEventListener(CII_FIND_QUESTION_EVENT, onFind);
+        return () => window.removeEventListener(CII_FIND_QUESTION_EVENT, onFind);
+    }, []);
 
     const ciiV45 = (report?.ciiV45 as unknown as CiiV45Result | undefined) || null;
+    // The same package model the student, faculty and partner see: people, hours and evidence ids (E01 …).
+    const pkg = useMemo(() => (report ? buildStudentPackageV9(report as unknown as ReportData) : null), [report]);
     const ciiV45Lock = (report?.ciiV45Lock as unknown as CiiV45Lock | undefined) || null;
     const locked = Boolean(ciiV45Lock?.locked);
     const packet = resolveImpactPackagePacketIntegrity(report);
@@ -919,6 +976,130 @@ export default function CommunityCiiAnalyser({
     const packetInventoryLabel = `${evidenceFiles.length}`;
     const packetOriginalsLabel = originalsOk ? "Admin access" : "Waiting";
 
+    const saveReviewRecord = async (body: Record<string, unknown>, busy: string) => {
+        setRecordBusy(busy);
+        try {
+            const res = await authenticatedFetch(reviewRecordPath, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ...body, expectedRevision: reviewRecord?.revision ?? 0 }),
+            });
+            if (!res) {
+                toast.error("Could not save the review record.");
+                return;
+            }
+            const json = (await res.json().catch(() => null)) as { data?: CiiReviewRecordView; message?: string | string[] } | null;
+            if (!res.ok) {
+                const msg = Array.isArray(json?.message) ? json?.message.join(" ") : json?.message;
+                toast.error(msg || "Could not save the review record.");
+                if (res.status === 409) {
+                    const again = await authenticatedFetch(reviewRecordPath).catch(() => null);
+                    const fresh = again?.ok ? ((await again.json()) as { data?: CiiReviewRecordView }) : null;
+                    if (fresh?.data) setReviewRecord(fresh.data);
+                }
+                return;
+            }
+            if (json?.data) setReviewRecord(json.data);
+        } catch {
+            toast.error("Could not save the review record.");
+        } finally {
+            setRecordBusy(null);
+        }
+    };
+    const rubricVersion = ciiV45?.rubricVersion || "";
+    const packetFiles: CiiPacketFile[] = [
+        ...(pkg?.evidence ?? []).map((e) => ({
+            key: ciiReviewFileKey(e.url || `${e.id}:${e.name}`),
+            id: e.id,
+            name: e.name,
+            url: e.url,
+            meta: [e.caption, pkg?.s7.privacy].filter(Boolean).join(" · "),
+            linked: [EVIDENCE_GROUP_LABEL[e.group], ...e.lines].filter(Boolean).join(" · "),
+        })),
+        ...supplemental.map((item, i) => ({
+            key: ciiReviewFileKey(item.url || `ADD-${i + 1}:${item.name}`),
+            id: `ADD-${i + 1}`,
+            name: item.name,
+            url: item.url,
+            meta: `Admin supplemental · ${item.label} · ${item.visibility}`,
+            linked: sectionOptionLabel(item.section),
+        })),
+    ];
+    const people = pkg?.people ?? [];
+    const minHours = pkg?.project.minHoursPerMember ?? 0;
+    const hoursMet = people.filter((p) => p.hours >= minHours).length;
+    const inspectable = packetFiles.filter((f) => f.url);
+    const inspectedCount = inspectable.filter((f) => reviewRecord?.inspected[f.key]).length;
+    const concernOpen = reviewRecord?.concern?.status === "open";
+    const decisionChecks: CiiDecisionCheck[] = [
+        {
+            label: "Signed flashcard, nine sections and complete original inventory",
+            ok: flashOk && packet.ok && packetFiles.every((f) => f.url),
+            detail: packet.ok ? `${packet.content_sections}/9 sections · ${packetFiles.length} originals listed` : packet.issues[0] || "Sections 1–9 required",
+        },
+        {
+            label: "Each participant meets the configured hours",
+            ok: people.length > 0 && hoursMet === people.length,
+            detail: people.length
+                ? `${hoursMet} of ${people.length} met the ${minHours} h minimum. Check the per-person ledger for date or overlap exceptions.`
+                : "No attendance entries found.",
+        },
+        {
+            label: "Report-quality analysis loaded",
+            ok: Boolean(ciiV45),
+            detail: ciiV45 ? `Rubric ${rubricVersion || "on record"}` : "Run the AI analyser.",
+        },
+        {
+            label: "All report-quality decisions recorded",
+            ok: Boolean(ciiV45) && pendingList.length === 0 && !hasUnsavedMarks,
+            detail: `${aiScoredCount} of ${aiCriteriaAll.length} criteria${hasUnsavedMarks ? " · unsaved changes" : ""}.`,
+        },
+        {
+            label: "All original files inspected by the reviewer",
+            ok: inspectable.length > 0 && inspectedCount === inspectable.length,
+            detail: `${inspectedCount} of ${inspectable.length} inspected. Advisory: it does not block Approve.`,
+        },
+        {
+            label: "All seven manual evidence decisions recorded",
+            ok: dim7Complete,
+            detail: `${dim7RatedCount} of 7 rated.`,
+        },
+        {
+            label: "Material integrity and harm issues cleared",
+            ok: !concernOpen,
+            detail: concernOpen ? "An open concern needs a documented resolution before approval." : "No open material concern.",
+        },
+        {
+            label: "Named reviewer and final confirmation",
+            ok: confirmAuthority || locked,
+            detail: "The signed-in CIEL PK Super Admin confirms the decision under Approve Score.",
+        },
+    ];
+    const historyItems: CiiHistoryItem[] = [
+        ...(ciiV45?.computedAt ? [{ event: "AI analysis run", detail: `Report quality ${formatPts(ciiV45.aiProposalScore ?? aiPts)} / 85`, by: "", at: ciiV45.computedAt }] : []),
+        ...(ciiV45?.adminModeration?.log ?? []).map((entry) => ({
+            event: "Criterion mark reviewed",
+            detail: describeLogEntry(entry, (d, c) => `${dimensionNames[d] || `Dimension ${d}`} · ${criterionLabel(d as CiiV45Dimension, c)}`),
+            by: String(entry.actorId ?? ""),
+            at: entry.at,
+        })),
+        ...(reviewRecord?.events ?? []),
+        ...(locked && ciiV45Lock?.lockedAt
+            ? [
+                  {
+                      event: "Score approved and locked",
+                      detail: `CII ${formatPts(currentScore)}${currentBadge?.name ? ` · ${currentBadge.name}` : ""}`,
+                      by: String(ciiV45Lock.lockedByAdminId ?? ""),
+                      at: ciiV45Lock.lockedAt,
+                  },
+              ]
+            : []),
+    ];
+    const goApproval = () => {
+        setTab("decision");
+        requestAnimationFrame(() => document.getElementById("approvalAnchor")?.scrollIntoView({ block: "start" }));
+    };
+
     return (
         <div className="cii-final cii-final-page">
             <div className="backnav">
@@ -1115,7 +1296,6 @@ export default function CommunityCiiAnalyser({
                                 </div>
                             </div>
                         ) : null}
-                        {r3 ? <CiiNextBadgePanel outlook={nextBadge} /> : null}
                         <div className="banner green">
                             <strong>Student Source Packet:</strong> Flashcard {flashOk ? "read" : "missing"} · Detailed report{" "}
                             {packet.content_sections}/9 · Evidence files {evidenceFiles.length}. AI scored report quality /85. Admin
@@ -1146,464 +1326,535 @@ export default function CommunityCiiAnalyser({
                             </div>
                         </div>
 
-                        <div className="section-title">
-                            <div>
-                                <div className="eyebrow">AI ANALYSIS · ADMIN ONLY</div>
-                                <h2>Report-quality analysis</h2>
-                            </div>
-                            <p>Admin sees the detailed strengths, limitations and internal inconsistencies. The student does not receive this full technical view.</p>
-                        </div>
+                        <nav className="cii-tabs" role="tablist" aria-label="Analyser views" data-testid="cii-tabs">
+                            {ANALYSER_TABS.map((t) => (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={tab === t.id}
+                                    className={tab === t.id ? "active" : ""}
+                                    onClick={() => setTab(t.id)}
+                                >
+                                    {t.label}
+                                </button>
+                            ))}
+                        </nav>
 
-                        {isCielPk && !readOnly && !locked && !r3 ? (
-                            <div className="banner">Re-run the analysis to review criterion marks (this analysis used an earlier rubric).</div>
-                        ) : null}
-
-                        {aiSections.map((section) => {
-                            const marksMode = canReviewMarks ? "r3-edit" : r3 ? "r3-readonly" : "legacy";
-                            const live = marksMode === "r3-edit" ? sectionTotalFromInputs(markRowsFor(section), dirtyFor(section.dimension)) : null;
-                            const analysis = analysisByDim.get(section.dimension as "1" | "2" | "3" | "4A" | "4B" | "5" | "6" | "8" | "9");
-                            const max = section.maximumPoints || 1;
-                            const score = live?.unsaved ? live.total : section.score;
-                            const pct = score != null ? Math.max(0, Math.min(100, (score / max) * 100)) : 0;
-                            const open = effectiveOpenSection === section.dimension;
-                            return (
-                                <article key={section.dimension} className={`section-card${open ? " open" : ""}`}>
-                                    <button type="button" className="section-head" onClick={() => setOpenSection(open ? "" : section.dimension)}>
-                                        <div className="num">{section.dimension}</div>
-                                        <div>
-                                            <h3>{section.name}</h3>
-                                            <p>{analysis?.summary || section.criterionScores.length + " criteria"}</p>
-                                            <div className="bar">
-                                                <i style={{ width: `${pct}%` }} />
-                                            </div>
-                                        </div>
-                                        <div className="score">
-                                            {score != null ? `${score.toFixed(1)}/${max}` : `—/${max}`}
-                                            {live?.unsaved ? <small className="optional"> unsaved</small> : null}
-                                        </div>
-                                        <div className={score != null && score / max < 0.7 ? "tag warn" : "tag"}>
-                                            {score == null ? "Pending" : score / max >= 0.85 ? "Strong" : score / max >= 0.7 ? "Sound" : "Review"}
-                                        </div>
-                                    </button>
-                                    <div className="section-body">
-                                        <div className="cols">
-                                            <div>
-                                                <h4>Strengths</h4>
-                                                <ul>
-                                                    {(analysis?.strengths?.length ? analysis.strengths : ["—"]).map((item) => (
-                                                        <li key={item}>{item}</li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                            <div>
-                                                <h4>Limitations</h4>
-                                                <ul>
-                                                    {(analysis?.limitations?.length ? analysis.limitations : ["—"]).map((item) => (
-                                                        <li key={item}>{item}</li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        </div>
-                                        <CiiCriterionMarks
-                                            section={section}
-                                            mode={marksMode}
-                                            dirty={dirtyFor(section.dimension)}
-                                            onDirty={(criterion, value) => setDirtyMarks((prev) => ({ ...prev, [`${section.dimension}.${criterion}`]: value }))}
-                                            onRestore={(criterion, aiScore) =>
-                                                setDirtyMarks((prev) => ({ ...prev, [`${section.dimension}.${criterion}`]: markInputText(aiScore) }))
-                                            }
-                                            reason={markReasons[section.dimension] ?? ""}
-                                            onReason={(value) => setMarkReasons((prev) => ({ ...prev, [section.dimension]: value }))}
-                                            sourceRef={markSources[section.dimension] ?? ""}
-                                            onSourceRef={(value) => setMarkSources((prev) => ({ ...prev, [section.dimension]: value }))}
-                                            saving={savingDim === section.dimension}
-                                            onSave={() => void saveSectionMarks(section.dimension)}
-                                            onDiscard={() => clearDirtyFor(section.dimension)}
-                                        />
-                                    </div>
-                                </article>
-                            );
-                        })}
-
-                        {r3 && (ciiV45.adminModeration?.log?.length ?? 0) > 0 ? (
-                            <details className="card review-log" data-testid="review-log">
-                                <summary>
-                                    <b>Review log</b> · {ciiV45.adminModeration!.log.length} change{ciiV45.adminModeration!.log.length === 1 ? "" : "s"} to AI criterion marks
-                                </summary>
-                                <ul>
-                                    {[...ciiV45.adminModeration!.log].reverse().map((entry, i) => (
-                                        <li key={`${entry.at}-${entry.dimension}-${entry.criterion}-${i}`}>
-                                            {describeLogEntry(entry, (d, c) => `${dimensionNames[d] || `Dimension ${d}`} · ${criterionLabel(d as CiiV45Dimension, c)}`)}
-                                            <span className="optional">
-                                                {" "}
-                                                · {String(entry.actorId ?? "").slice(0, 8)} · {new Date(entry.at).toLocaleString()}
-                                            </span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </details>
-                        ) : null}
-
-                        <CiiAnswerableRegistryPanel dimensionNames={dimensionNames} />
-
-                        <div className="section-title">
-                            <div>
-                                <div className="eyebrow">ADMIN MANUAL LAYER</div>
-                                <h2>Evidence review &amp; scoring · 15 points</h2>
-                            </div>
-                            <p>For Admin, every evidence file is viewable regardless of whether the student selected Public, Restricted or Private. The visibility label is retained for downstream sharing.</p>
-                        </div>
-
-                        <div className="banner green">
-                            <strong>Admin Full Evidence Access:</strong> Public / Restricted / Private affects stakeholder publication—not CIEL PK Admin review. AI may provide an evidence idea, but <strong>AI never awards these 15 marks</strong>.
-                        </div>
-
-                        <div className="evidence-summary">
-                            <div className="evs">
-                                <b>{evidenceFiles.length}</b>
-                                <small>evidence files{supplemental.length ? ` (+${supplemental.length} supplemental)` : ""}</small>
-                            </div>
-                            <div className="evs">
-                                <b>ALL</b>
-                                <small>visible to Admin</small>
-                            </div>
-                            <div className="evs">
-                                <b>{evPts != null ? evPts.toFixed(1) : "—"}</b>
-                                <small>Admin evidence /15</small>
-                            </div>
-                            <div className="evs">
-                                <b>Optional</b>
-                                <small>Admin comments</small>
-                            </div>
-                        </div>
-
-                        <div className="evidence-gallery">
-                            <ReportEvidenceGallery
-                                files={[
-                                    ...evidenceFiles.map((file) => ({ url: file.url, name: file.name, meta: `${file.section} · ${file.visibility}` })),
-                                    ...supplemental.map((item) => ({
-                                        url: item.url,
-                                        name: item.name,
-                                        meta: `Supplemental · ${item.label} · ${sectionOptionLabel(item.section)} · ${item.visibility}`,
-                                    })),
-                                ]}
-                                emptyLabel="No evidence files listed. Admin can still complete the seven evidence marks from the written report."
-                            />
-                        </div>
-
-                        {isCielPk && !readOnly && !locked && r3 ? (
-                            <CiiSupplementalEvidencePanel
-                                basePath={supplementalPath}
-                                onItemsChange={setSupplemental}
-                                onChanged={(requiresReanalysis) => {
-                                    if (requiresReanalysis) setAnalysisStale(true);
-                                }}
-                            />
-                        ) : null}
-
-                        <div className={`evidence-form${locked || readOnly ? " locked-form" : ""}`}>
-                            {DIM7.criteria.map((c) => {
-                                const a = Number(dim7Anchors[c.key]);
-                                const pts = Number.isInteger(a) && a >= 0 && a <= 4 ? c.weight * CII_V45_ANCHOR_FACTORS[a as 0 | 1 | 2 | 3 | 4] : 0;
-                                return (
-                                    <div key={c.key} className="ev-row">
-                                        <div>
-                                            <strong>{EVIDENCE_LABEL[c.key] || criterionLabel("7", c.key)}</strong>
-                                            <div className="ev-help">{EVIDENCE_HELP[c.key] || `${c.weight} pts`}</div>
-                                            <CiiLevelGuide
-                                                dimension="7"
-                                                criterion={c.key}
-                                                weight={c.weight}
-                                                currentPoints={anchorPoints(c.weight, dim7Anchors[c.key])}
-                                            />
-                                        </div>
-                                        <select
-                                            value={dim7Anchors[c.key] ?? ""}
-                                            disabled={locked || readOnly}
-                                            onChange={(e) => setDim7Anchors((prev) => ({ ...prev, [c.key]: e.target.value }))}
-                                        >
-                                            <option value="">Select mark level</option>
-                                            {CII_V45_ANCHOR_NAMES.map((name, i) => (
-                                                <option key={name} value={String(i)}>
-                                                    {anchorOptionLabel(c.weight, i as AnchorIndex)}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <div className="points">
-                                            {Number.isInteger(a) && a >= 0 && a <= 4
-                                                ? `${pts.toFixed(2)} / ${c.weight}`
-                                                : `— / ${c.weight}`}
-                                        </div>
-                                        <div>
-                                            <textarea
-                                                value={dim7Reasons[c.key] ?? ""}
-                                                disabled={locked || readOnly}
-                                                onChange={(e) => setDim7Reasons((prev) => ({ ...prev, [c.key]: e.target.value }))}
-                                                placeholder="Optional Admin comment"
-                                            />
-                                            <span className="optional">Optional — not required to approve the score.</span>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                        <div className="evidence-total">
-                            <div>
-                                <strong>Evidence Score</strong>
-                                <div className="optional">
-                                    {dim7RatedCount} of 7 rated · {formatPts(dim7PreviewPts)} / 15 so far. Complete all seven marks; comments remain optional.
-                                </div>
-                            </div>
-                            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                                <strong>{dim7Complete ? `${dim7PreviewPts.toFixed(2)} / 15` : `${dim7RatedCount} / 7 rated`}</strong>
-                                <a className="secondary" href="#approvalAnchor">
-                                    Continue
-                                </a>
-                            </div>
-                        </div>
-
-                        <div className="feedback-print">
+                        <div className="cii-tabpanel" role="tabpanel" hidden={tab !== "assessment"} data-tab="assessment">
                             <div className="section-title">
                                 <div>
-                                    <div className="eyebrow">FINAL FEEDBACK</div>
-                                    <h2>Consolidated ten-section feedback</h2>
+                                    <div className="eyebrow">AI ANALYSIS · ADMIN ONLY</div>
+                                    <h2>Report-quality analysis</h2>
                                 </div>
-                                <p>Strengths, limitations and a recommendation for every dimension, in rubric order. Dimension 7 reflects the Admin evidence ratings above. Copy or print it for the review file.</p>
+                                <p>Admin sees the detailed strengths, limitations and internal inconsistencies. The student does not receive this full technical view.</p>
                             </div>
-                            <div className="card feedback-wrap">
-                                <div className="feedback-actions">
-                                    <button type="button" className="secondary" onClick={() => void copyFeedback()}>
-                                        Copy feedback
-                                    </button>
-                                    <button type="button" className="secondary" onClick={printFeedback}>
-                                        Print feedback
-                                    </button>
-                                    <button type="button" className="secondary" onClick={downloadReviewRecord}>
-                                        Download review record
-                                    </button>
-                                    {locked ? (
-                                        <button type="button" className="secondary" onClick={exportStudentAnalysis}>
-                                            Export student analysis
-                                        </button>
-                                    ) : null}
-                                </div>
-                                <div className="feedback-overall">
-                                    <div className="feedback-scores">
-                                        <span>
-                                            AI <b>{formatPts(aiPts)} / 85</b>
-                                        </span>
-                                        <span>
-                                            Evidence <b>{formatPts(evPts)} / 15</b>
-                                        </span>
-                                        <span>
-                                            Composite CII <b>{formatPts(previewComposite)} / 100</b>
-                                        </span>
-                                        <span>
-                                            Badge <b>{badgeLabel(currentBadge, badgeStatus, candidateBadge)}</b>
-                                        </span>
-                                    </div>
-                                    <p>{ciiV45.analysisSummary || "Overall analysis not supplied by the AI."}</p>
-                                    <p>
-                                        <strong>Overall strengths:</strong> {(ciiV45.strengths || []).join("; ") || "Not supplied"}
-                                    </p>
-                                    <p>
-                                        <strong>Development priorities:</strong> {(ciiV45.developmentPriorities || []).join("; ") || "Not supplied"}
-                                    </p>
-                                </div>
-                                {feedbackSections.map((fs, i) => (
-                                    <article key={fs.dimension} className="feedback-entry">
-                                        <div className="feedback-entry-head">
+
+                            {isCielPk && !readOnly && !locked && !r3 ? (
+                                <div className="banner">Re-run the analysis to review criterion marks (this analysis used an earlier rubric).</div>
+                            ) : null}
+
+                            {aiSections.map((section) => {
+                                const marksMode = canReviewMarks ? "r3-edit" : r3 ? "r3-readonly" : "legacy";
+                                const live = marksMode === "r3-edit" ? sectionTotalFromInputs(markRowsFor(section), dirtyFor(section.dimension)) : null;
+                                const analysis = analysisByDim.get(section.dimension as "1" | "2" | "3" | "4A" | "4B" | "5" | "6" | "8" | "9");
+                                const max = section.maximumPoints || 1;
+                                const score = live?.unsaved ? live.total : section.score;
+                                const pct = score != null ? Math.max(0, Math.min(100, (score / max) * 100)) : 0;
+                                const open = effectiveOpenSection === section.dimension;
+                                return (
+                                    <article key={section.dimension} className={`section-card${open ? " open" : ""}`}>
+                                        <button type="button" className="section-head" onClick={() => setOpenSection(open ? "" : section.dimension)}>
+                                            <div className="num">{section.dimension}</div>
                                             <div>
-                                                <div className="eyebrow">
-                                                    SECTION {i + 1} · D{fs.dimension}
+                                                <h3>{section.name}</h3>
+                                                <p>{analysis?.summary || section.criterionScores.length + " criteria"}</p>
+                                                <div className="bar">
+                                                    <i style={{ width: `${pct}%` }} />
                                                 </div>
-                                                <b>{fs.name}</b>
                                             </div>
-                                            <b className="feedback-entry-score">
-                                                {formatPts(fs.score)} / {fs.max}
-                                            </b>
+                                            <div className="score">
+                                                {score != null ? `${score.toFixed(1)}/${max}` : `—/${max}`}
+                                                {live?.unsaved ? <small className="optional"> unsaved</small> : null}
+                                            </div>
+                                            <div className={score != null && score / max < 0.7 ? "tag warn" : "tag"}>
+                                                {score == null ? "Pending" : score / max >= 0.85 ? "Strong" : score / max >= 0.7 ? "Sound" : "Review"}
+                                            </div>
+                                        </button>
+                                        <div className="section-body">
+                                            <div className="cols">
+                                                <div>
+                                                    <h4>Strengths</h4>
+                                                    <ul>
+                                                        {(analysis?.strengths?.length ? analysis.strengths : ["—"]).map((item) => (
+                                                            <li key={item}>{item}</li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                                <div>
+                                                    <h4>Limitations</h4>
+                                                    <ul>
+                                                        {(analysis?.limitations?.length ? analysis.limitations : ["—"]).map((item) => (
+                                                            <li key={item}>{item}</li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            </div>
+                                            <CiiCriterionMarks
+                                                section={section}
+                                                mode={marksMode}
+                                                dirty={dirtyFor(section.dimension)}
+                                                onDirty={(criterion, value) => setDirtyMarks((prev) => ({ ...prev, [`${section.dimension}.${criterion}`]: value }))}
+                                                onRestore={(criterion, aiScore) =>
+                                                    setDirtyMarks((prev) => ({ ...prev, [`${section.dimension}.${criterion}`]: markInputText(aiScore) }))
+                                                }
+                                                reason={markReasons[section.dimension] ?? ""}
+                                                onReason={(value) => setMarkReasons((prev) => ({ ...prev, [section.dimension]: value }))}
+                                                sourceRef={markSources[section.dimension] ?? ""}
+                                                onSourceRef={(value) => setMarkSources((prev) => ({ ...prev, [section.dimension]: value }))}
+                                                saving={savingDim === section.dimension}
+                                                onSave={() => void saveSectionMarks(section.dimension)}
+                                                onDiscard={() => clearDirtyFor(section.dimension)}
+                                            />
                                         </div>
-                                        <p>{fs.summary}</p>
-                                        <p>
-                                            <strong>Strengths:</strong> {fs.strengths.join("; ") || "Not specified"}
-                                        </p>
-                                        <p>
-                                            <strong>Limitations:</strong> {fs.limitations.join("; ") || "Not specified"}
-                                        </p>
-                                        {fs.evidenceNotes.length ? (
-                                            <p>
-                                                <strong>Evidence ratings:</strong> {fs.evidenceNotes.join("; ")}
-                                            </p>
-                                        ) : null}
-                                        <p>
-                                            <strong>Recommendation:</strong> {fs.recommendation}
-                                        </p>
                                     </article>
-                                ))}
-                            </div>
-                        </div>
+                                );
+                            })}
 
-                        <div className="section-title" id="approvalAnchor">
-                            <div>
-                                <div className="eyebrow">CIEL PK FINAL AUTHORITY</div>
-                                <h2>Approve Score</h2>
-                            </div>
-                            <p>
-                                {r3
-                                    ? "Once approved, evidence marks are locked, the Composite CII becomes final and the band badge is awarded (a 90+ CII is kept and L6 stays pending until the sourced qualification is confirmed), and the student one-page analysis is generated."
-                                    : "Once approved, evidence marks are locked, the Composite CII becomes final, the badge is awarded, and the student one-page analysis is generated."}
-                            </p>
-                        </div>
 
-                        <div className="card approve-wrap">
-                            <div className="full bigcalc">
-                                <div className="calc">
-                                    <small>AI /85</small>
-                                    <b>{aiPts != null ? aiPts.toFixed(1) : "—"}</b>
-                                </div>
-                                <div className="calc">
-                                    <small>Admin Evidence /15</small>
-                                    <b>{evPts != null ? evPts.toFixed(1) : "Pending"}</b>
-                                </div>
-                                <div className="calc">
-                                    <small>Composite CII /100</small>
-                                    <b>{previewComposite != null ? previewComposite.toFixed(1) : "Pending"}</b>
-                                </div>
-                                <div className="calc">
-                                    <small>Badge Preview</small>
-                                    <b style={{ fontSize: 16 }}>{badgeLabel(currentBadge, badgeStatus, candidateBadge)}</b>
-                                </div>
-                            </div>
-                            <div className="full badge-preview">
-                                {badgeSrc ? (
-                                    <img src={badgeSrc} alt={currentBadge?.name || "CIEL PK badge"} />
-                                ) : (
-                                    <div className="badge-placeholder">BADGE</div>
-                                )}
+
+                            <div className="section-title">
                                 <div>
-                                    <div className="eyebrow">{locked ? (l6Pending ? "APPROVED · NO BADGE AWARDED YET" : "AWARDED BADGE") : "AWAITING APPROVE SCORE"}</div>
-                                    <h3>{currentBadge?.name || (l6Pending ? "L6 pending qualification" : "Badge will appear here")}</h3>
-                                    <div className="final-status">The backend-approved CII is the authoritative score. The client preview cannot override it.</div>
+                                    <div className="eyebrow">ADMIN MANUAL LAYER</div>
+                                    <h2>Evidence review &amp; scoring · 15 points</h2>
+                                </div>
+                                <p>For Admin, every evidence file is viewable regardless of whether the student selected Public, Restricted or Private. The visibility label is retained for downstream sharing.</p>
+                            </div>
+
+                            <div className="banner green">
+                                <strong>Admin Full Evidence Access:</strong> Public / Restricted / Private affects stakeholder publication—not CIEL PK Admin review. AI may provide an evidence idea, but <strong>AI never awards these 15 marks</strong>.
+                            </div>
+
+                            <div className="evidence-summary">
+                                <div className="evs">
+                                    <b>{evidenceFiles.length}</b>
+                                    <small>evidence files{supplemental.length ? ` (+${supplemental.length} supplemental)` : ""}</small>
+                                </div>
+                                <div className="evs">
+                                    <b>ALL</b>
+                                    <small>visible to Admin</small>
+                                </div>
+                                <div className="evs">
+                                    <b>{evPts != null ? evPts.toFixed(1) : "—"}</b>
+                                    <small>Admin evidence /15</small>
+                                </div>
+                                <div className="evs">
+                                    <b>Optional</b>
+                                    <small>Admin comments</small>
                                 </div>
                             </div>
-                            {r3 ? (
-                                <div className="full gate-row">
-                                    <span
-                                        className={`gate-pill${l6Assessment?.status === "QUALIFIED" || (locked && !l6Pending && currentBadge?.code === "L6") ? " ok" : ""}`}
-                                        title="A 90+ CII is awarded L6 only with the minima and the sourced confirmations; below 90 the band follows the CII."
-                                    >
-                                        L6 qualification ·{" "}
-                                        {locked && currentBadge?.code === "L6"
-                                            ? "awarded"
-                                            : l6Assessment?.status === "NOT_REQUIRED"
-                                              ? "not required (CII below 90)"
-                                              : l6Assessment?.status === "QUALIFIED"
-                                                ? "qualified"
-                                                : "pending"}
-                                    </span>
-                                    <span className="gate-cap muted">
-                                        {l6Pending ? "CII kept; L6 pending, never replaced by L5" : currentBadge ? "Badge level matches the score band" : "Band follows the CII"}
-                                    </span>
+
+                            <div className="evidence-gallery">
+                                <ReportEvidenceGallery
+                                    files={[
+                                        ...evidenceFiles.map((file) => ({ url: file.url, name: file.name, meta: `${file.section} · ${file.visibility}` })),
+                                        ...supplemental.map((item) => ({
+                                            url: item.url,
+                                            name: item.name,
+                                            meta: `Supplemental · ${item.label} · ${sectionOptionLabel(item.section)} · ${item.visibility}`,
+                                        })),
+                                    ]}
+                                    emptyLabel="No evidence files listed. Admin can still complete the seven evidence marks from the written report."
+                                />
+                            </div>
+
+
+                            <div className={`evidence-form${locked || readOnly ? " locked-form" : ""}`}>
+                                {DIM7.criteria.map((c) => {
+                                    const a = Number(dim7Anchors[c.key]);
+                                    const pts = Number.isInteger(a) && a >= 0 && a <= 4 ? c.weight * CII_V45_ANCHOR_FACTORS[a as 0 | 1 | 2 | 3 | 4] : 0;
+                                    return (
+                                        <div key={c.key} className="ev-row">
+                                            <div>
+                                                <strong>{EVIDENCE_LABEL[c.key] || criterionLabel("7", c.key)}</strong>
+                                                <div className="ev-help">{EVIDENCE_HELP[c.key] || `${c.weight} pts`}</div>
+                                                <CiiLevelGuide
+                                                    dimension="7"
+                                                    criterion={c.key}
+                                                    weight={c.weight}
+                                                    currentPoints={anchorPoints(c.weight, dim7Anchors[c.key])}
+                                                />
+                                            </div>
+                                            <select
+                                                value={dim7Anchors[c.key] ?? ""}
+                                                disabled={locked || readOnly}
+                                                onChange={(e) => setDim7Anchors((prev) => ({ ...prev, [c.key]: e.target.value }))}
+                                            >
+                                                <option value="">Select mark level</option>
+                                                {CII_V45_ANCHOR_NAMES.map((name, i) => (
+                                                    <option key={name} value={String(i)}>
+                                                        {anchorOptionLabel(c.weight, i as AnchorIndex)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <div className="points">
+                                                {Number.isInteger(a) && a >= 0 && a <= 4
+                                                    ? `${pts.toFixed(2)} / ${c.weight}`
+                                                    : `— / ${c.weight}`}
+                                            </div>
+                                            <div>
+                                                <textarea
+                                                    value={dim7Reasons[c.key] ?? ""}
+                                                    disabled={locked || readOnly}
+                                                    onChange={(e) => setDim7Reasons((prev) => ({ ...prev, [c.key]: e.target.value }))}
+                                                    placeholder="Optional Admin comment"
+                                                />
+                                                <span className="optional">Optional — not required to approve the score.</span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            <div className="evidence-total">
+                                <div>
+                                    <strong>Evidence Score</strong>
+                                    <div className="optional">
+                                        {dim7RatedCount} of 7 rated · {formatPts(dim7PreviewPts)} / 15 so far. Complete all seven marks; comments remain optional.
+                                    </div>
                                 </div>
-                            ) : (
-                                <div className="full gate-row">
-                                    {gateRow.map((g) => (
-                                        <span key={g.code} className={`gate-pill${g.passed ? " ok" : ""}`} title={g.note}>
-                                            {g.code} gate · {g.passed ? "passed" : "not met"}
-                                        </span>
-                                    ))}
-                                    {capNote ? <span className="gate-cap">{capNote}</span> : null}
-                                    {!capNote && currentBadge ? <span className="gate-cap muted">Badge level matches the score band</span> : null}
+                                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                                    <strong>{dim7Complete ? `${dim7PreviewPts.toFixed(2)} / 15` : `${dim7RatedCount} / 7 rated`}</strong>
+                                    <button type="button" className="secondary" onClick={goApproval}>
+                                        Continue
+                                    </button>
                                 </div>
-                            )}
-                            {l6PanelMode ? (
-                                <CiiL6QualificationPanel
-                                    mode={l6PanelMode}
-                                    form={l6Form}
-                                    onChange={setL6Form}
-                                    assessment={l6Assessment}
-                                    disabled={readOnly || !isCielPk}
-                                    busy={l6Busy}
-                                    onConfirm={() => void confirmL6()}
+                            </div>
+
+                        </div>
+
+                        <div className="cii-tabpanel" role="tabpanel" hidden={tab !== "badges"} data-tab="badges">
+                            {r3 ? <CiiNextBadgePanel outlook={nextBadge} /> : null}
+                            {pkg && pkg.people.length ? <CiiParticipantPanel pkg={pkg} /> : null}
+                            <CiiBadgeLevels currentLevel={currentBadge?.numericLevel ?? candidateBadge?.numericLevel ?? null} />
+                            <CiiPriorityTable
+                                sections={(ciiV45.sectionScores ?? []).map((sec) => ({
+                                    dimension: String(sec.dimension),
+                                    name: String(sec.name),
+                                    score: sec.dimension === "7" ? evPts : typeof sec.score === "number" ? sec.score : null,
+                                    maximumPoints: sec.maximumPoints,
+                                }))}
+                            />
+                        </div>
+
+                        <div className="cii-tabpanel" role="tabpanel" hidden={tab !== "packet"} data-tab="packet">
+                            <CiiSourcePacket
+                                files={packetFiles}
+                                pkg={pkg}
+                                record={reviewRecord}
+                                canInspect={isCielPk && !readOnly && !locked && reviewRecord != null}
+                                busyKey={recordBusy}
+                                onToggleInspect={(f, on) =>
+                                    void saveReviewRecord({ action: on ? "inspect" : "uninspect", fileKey: f.key, fileName: `${f.id} · ${f.name}` }, f.key)
+                                }
+                                packageHref={isCielPk ? packageHref : undefined}
+                            />
+                            {isCielPk && !readOnly && !locked && r3 ? (
+                                <CiiSupplementalEvidencePanel
+                                    basePath={supplementalPath}
+                                    onItemsChange={setSupplemental}
+                                    onChanged={(requiresReanalysis) => {
+                                        if (requiresReanalysis) setAnalysisStale(true);
+                                    }}
                                 />
                             ) : null}
-                            <div className="full checklist">
-                                <div className="checklist-head">
-                                    <strong>Readiness check</strong>
-                                    <span className="optional">Display only — it does not block Approve. Flagged items are published as warnings, as today.</span>
+                        </div>
+
+                        <div className="cii-tabpanel" role="tabpanel" hidden={tab !== "bank"} data-tab="bank">
+                            <CiiQuestionBankPanel dimensionNames={dimensionNames} />
+                            <CiiAnswerableRegistryPanel dimensionNames={dimensionNames} />
+                        </div>
+
+                        <div className="cii-tabpanel" role="tabpanel" hidden={tab !== "decision"} data-tab="decision">
+                            <div className="cii-decision-grid">
+                                <div>
+                                    <CiiDecisionRequirements checks={decisionChecks} />
+                                    {isCielPk ? (
+                                        <CiiConcernRecord
+                                            key={`concern-${reviewRecord?.revision ?? -1}`}
+                                            record={reviewRecord}
+                                            canEdit={!readOnly && !locked && reviewRecord != null}
+                                            busy={recordBusy === "concern"}
+                                            onSave={(status, noteText) => void saveReviewRecord({ action: "concern", concernStatus: status, concernNote: noteText }, "concern")}
+                                        />
+                                    ) : null}
                                 </div>
-                                {checklist.map((item) => (
-                                    <div key={item.label} className={`checklist-row${item.ok ? " ok" : ""}`}>
-                                        <span className="checklist-mark">{item.ok ? "✓" : "•"}</span>
-                                        <span className="checklist-label">{item.label}</span>
-                                        <span className="checklist-detail">{item.detail}</span>
-                                    </div>
-                                ))}
-                                {staleMessage ? (
-                                    <div className="checklist-row">
-                                        <span className="checklist-mark">•</span>
-                                        <span className="checklist-label">Evidence changed</span>
-                                        <span className="checklist-detail">{staleMessage} Approve stays disabled until then.</span>
-                                    </div>
-                                ) : null}
-                                {pendingList.map((p) => (
-                                    <div key={`${p.dimension}.${p.criterion}`} className="checklist-row">
-                                        <span className="checklist-mark">•</span>
-                                        <span className="checklist-label">
-                                            {dimensionNames[p.dimension] || `Dimension ${p.dimension}`} · {criterionLabel(p.dimension as CiiV45Dimension, p.criterion)} is pending
-                                        </span>
-                                        <span className="checklist-detail">The AI left this criterion pending. Fill its Reviewed mark in the section above, or the score stays provisional.</span>
-                                    </div>
-                                ))}
+                                <div>
+                                    <CiiFeedbackPreview strengths={(ciiV45.strengths || []).slice(0, 3)} steps={(ciiV45.developmentPriorities || []).slice(0, 3)} />
+                                    <CiiReviewHistory items={historyItems} rubricVersion={rubricVersion} />
+                                </div>
                             </div>
-                            <div className="full">
-                                <label>
-                                    <strong>CIEL PK Admin overall comment</strong> <span className="optional">Optional</span>
-                                </label>
-                                <textarea
-                                    value={note}
-                                    onChange={(e) => setNote(e.target.value)}
-                                    disabled={locked || readOnly}
-                                    style={{ width: "100%", minHeight: 90, border: "1px solid var(--line)", borderRadius: 8, padding: 10, marginTop: 6 }}
-                                    placeholder="Optional overall comment for the student"
-                                />
-                            </div>
-                            <div>
-                                <label className="confirm-box">
-                                    <input
-                                        type="checkbox"
-                                        checked={confirmAuthority || locked}
-                                        disabled={locked || readOnly}
-                                        onChange={(e) => setConfirmAuthority(e.target.checked)}
-                                        style={{ marginTop: 3 }}
-                                    />
-                                    <span>
-                                        <strong>I confirm these evidence marks are my final Admin assessment.</strong>
-                                        <br />
-                                        <small>CIEL PK becomes final authority for this approved CII.</small>
-                                    </span>
-                                </label>
-                            </div>
-                            <div className="approve-actions">
-                                {!readOnly ? (
-                                    <>
-                                        <button type="button" className="rev" disabled={locked || deciding} onClick={returnForRevision}>
-                                            Request revision
+                            {r3 && (ciiV45.adminModeration?.log?.length ?? 0) > 0 ? (
+                                <details className="card review-log" data-testid="review-log">
+                                    <summary>
+                                        <b>Review log</b> · {ciiV45.adminModeration!.log.length} change{ciiV45.adminModeration!.log.length === 1 ? "" : "s"} to AI criterion marks
+                                    </summary>
+                                    <ul>
+                                        {[...ciiV45.adminModeration!.log].reverse().map((entry, i) => (
+                                            <li key={`${entry.at}-${entry.dimension}-${entry.criterion}-${i}`}>
+                                                {describeLogEntry(entry, (d, c) => `${dimensionNames[d] || `Dimension ${d}`} · ${criterionLabel(d as CiiV45Dimension, c)}`)}
+                                                <span className="optional">
+                                                    {" "}
+                                                    · {String(entry.actorId ?? "").slice(0, 8)} · {new Date(entry.at).toLocaleString()}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </details>
+                            ) : null}
+                            <div className="feedback-print">
+                                <div className="section-title">
+                                    <div>
+                                        <div className="eyebrow">FINAL FEEDBACK</div>
+                                        <h2>Consolidated ten-section feedback</h2>
+                                    </div>
+                                    <p>Strengths, limitations and a recommendation for every dimension, in rubric order. Dimension 7 reflects the Admin evidence ratings above. Copy or print it for the review file.</p>
+                                </div>
+                                <div className="card feedback-wrap">
+                                    <div className="feedback-actions">
+                                        <button type="button" className="secondary" onClick={() => void copyFeedback()}>
+                                            Copy feedback
                                         </button>
-                                        <button
-                                            type="button"
-                                            className="primary"
-                                            disabled={approving || Boolean(hardBlock) || analysisStale || hasUnsavedMarks || !dim7Complete || (!confirmAuthority && !locked)}
-                                            onClick={approveAndLock}
+                                        <button type="button" className="secondary" onClick={printFeedback}>
+                                            Print feedback
+                                        </button>
+                                        <button type="button" className="secondary" onClick={downloadReviewRecord}>
+                                            Download review record
+                                        </button>
+                                        {locked ? (
+                                            <button type="button" className="secondary" onClick={exportStudentAnalysis}>
+                                                Export student analysis
+                                            </button>
+                                        ) : null}
+                                    </div>
+                                    <div className="feedback-overall">
+                                        <div className="feedback-scores">
+                                            <span>
+                                                AI <b>{formatPts(aiPts)} / 85</b>
+                                            </span>
+                                            <span>
+                                                Evidence <b>{formatPts(evPts)} / 15</b>
+                                            </span>
+                                            <span>
+                                                Composite CII <b>{formatPts(previewComposite)} / 100</b>
+                                            </span>
+                                            <span>
+                                                Badge <b>{badgeLabel(currentBadge, badgeStatus, candidateBadge)}</b>
+                                            </span>
+                                        </div>
+                                        <p>{ciiV45.analysisSummary || "Overall analysis not supplied by the AI."}</p>
+                                        <p>
+                                            <strong>Overall strengths:</strong> {(ciiV45.strengths || []).join("; ") || "Not supplied"}
+                                        </p>
+                                        <p>
+                                            <strong>Development priorities:</strong> {(ciiV45.developmentPriorities || []).join("; ") || "Not supplied"}
+                                        </p>
+                                    </div>
+                                    {feedbackSections.map((fs, i) => (
+                                        <article key={fs.dimension} className="feedback-entry">
+                                            <div className="feedback-entry-head">
+                                                <div>
+                                                    <div className="eyebrow">
+                                                        SECTION {i + 1} · D{fs.dimension}
+                                                    </div>
+                                                    <b>{fs.name}</b>
+                                                </div>
+                                                <b className="feedback-entry-score">
+                                                    {formatPts(fs.score)} / {fs.max}
+                                                </b>
+                                            </div>
+                                            <p>{fs.summary}</p>
+                                            <p>
+                                                <strong>Strengths:</strong> {fs.strengths.join("; ") || "Not specified"}
+                                            </p>
+                                            <p>
+                                                <strong>Limitations:</strong> {fs.limitations.join("; ") || "Not specified"}
+                                            </p>
+                                            {fs.evidenceNotes.length ? (
+                                                <p>
+                                                    <strong>Evidence ratings:</strong> {fs.evidenceNotes.join("; ")}
+                                                </p>
+                                            ) : null}
+                                            <p>
+                                                <strong>Recommendation:</strong> {fs.recommendation}
+                                            </p>
+                                        </article>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="section-title" id="approvalAnchor">
+                                <div>
+                                    <div className="eyebrow">CIEL PK FINAL AUTHORITY</div>
+                                    <h2>Approve Score</h2>
+                                </div>
+                                <p>
+                                    {r3
+                                        ? "Once approved, evidence marks are locked, the Composite CII becomes final and the band badge is awarded (a 90+ CII is kept and L6 stays pending until the sourced qualification is confirmed), and the student one-page analysis is generated."
+                                        : "Once approved, evidence marks are locked, the Composite CII becomes final, the badge is awarded, and the student one-page analysis is generated."}
+                                </p>
+                            </div>
+
+                            <div className="card approve-wrap">
+                                <div className="full bigcalc">
+                                    <div className="calc">
+                                        <small>AI /85</small>
+                                        <b>{aiPts != null ? aiPts.toFixed(1) : "—"}</b>
+                                    </div>
+                                    <div className="calc">
+                                        <small>Admin Evidence /15</small>
+                                        <b>{evPts != null ? evPts.toFixed(1) : "Pending"}</b>
+                                    </div>
+                                    <div className="calc">
+                                        <small>Composite CII /100</small>
+                                        <b>{previewComposite != null ? previewComposite.toFixed(1) : "Pending"}</b>
+                                    </div>
+                                    <div className="calc">
+                                        <small>Badge Preview</small>
+                                        <b style={{ fontSize: 16 }}>{badgeLabel(currentBadge, badgeStatus, candidateBadge)}</b>
+                                    </div>
+                                </div>
+                                <div className="full badge-preview">
+                                    {badgeSrc ? (
+                                        <img src={badgeSrc} alt={currentBadge?.name || "CIEL PK badge"} />
+                                    ) : (
+                                        <div className="badge-placeholder">BADGE</div>
+                                    )}
+                                    <div>
+                                        <div className="eyebrow">{locked ? (l6Pending ? "APPROVED · NO BADGE AWARDED YET" : "AWARDED BADGE") : "AWAITING APPROVE SCORE"}</div>
+                                        <h3>{currentBadge?.name || (l6Pending ? "L6 pending qualification" : "Badge will appear here")}</h3>
+                                        <div className="final-status">The backend-approved CII is the authoritative score. The client preview cannot override it.</div>
+                                    </div>
+                                </div>
+                                {r3 ? (
+                                    <div className="full gate-row">
+                                        <span
+                                            className={`gate-pill${l6Assessment?.status === "QUALIFIED" || (locked && !l6Pending && currentBadge?.code === "L6") ? " ok" : ""}`}
+                                            title="A 90+ CII is awarded L6 only with the minima and the sourced confirmations; below 90 the band follows the CII."
                                         >
-                                            {approving ? "Locking…" : "Approve Score & Generate Final Report"}
-                                        </button>
-                                    </>
+                                            L6 qualification ·{" "}
+                                            {locked && currentBadge?.code === "L6"
+                                                ? "awarded"
+                                                : l6Assessment?.status === "NOT_REQUIRED"
+                                                  ? "not required (CII below 90)"
+                                                  : l6Assessment?.status === "QUALIFIED"
+                                                    ? "qualified"
+                                                    : "pending"}
+                                        </span>
+                                        <span className="gate-cap muted">
+                                            {l6Pending ? "CII kept; L6 pending, never replaced by L5" : currentBadge ? "Badge level matches the score band" : "Band follows the CII"}
+                                        </span>
+                                    </div>
                                 ) : (
-                                    <p className="final-status">Read-only — Approve stays with CIEL PK Admin.</p>
+                                    <div className="full gate-row">
+                                        {gateRow.map((g) => (
+                                            <span key={g.code} className={`gate-pill${g.passed ? " ok" : ""}`} title={g.note}>
+                                                {g.code} gate · {g.passed ? "passed" : "not met"}
+                                            </span>
+                                        ))}
+                                        {capNote ? <span className="gate-cap">{capNote}</span> : null}
+                                        {!capNote && currentBadge ? <span className="gate-cap muted">Badge level matches the score band</span> : null}
+                                    </div>
                                 )}
+                                {l6PanelMode ? (
+                                    <CiiL6QualificationPanel
+                                        mode={l6PanelMode}
+                                        form={l6Form}
+                                        onChange={setL6Form}
+                                        assessment={l6Assessment}
+                                        disabled={readOnly || !isCielPk}
+                                        busy={l6Busy}
+                                        onConfirm={() => void confirmL6()}
+                                    />
+                                ) : null}
+                                <div className="full checklist">
+                                    <div className="checklist-head">
+                                        <strong>Readiness check</strong>
+                                        <span className="optional">Display only — it does not block Approve. Flagged items are published as warnings, as today.</span>
+                                    </div>
+                                    {checklist.map((item) => (
+                                        <div key={item.label} className={`checklist-row${item.ok ? " ok" : ""}`}>
+                                            <span className="checklist-mark">{item.ok ? "✓" : "•"}</span>
+                                            <span className="checklist-label">{item.label}</span>
+                                            <span className="checklist-detail">{item.detail}</span>
+                                        </div>
+                                    ))}
+                                    {staleMessage ? (
+                                        <div className="checklist-row">
+                                            <span className="checklist-mark">•</span>
+                                            <span className="checklist-label">Evidence changed</span>
+                                            <span className="checklist-detail">{staleMessage} Approve stays disabled until then.</span>
+                                        </div>
+                                    ) : null}
+                                    {pendingList.map((p) => (
+                                        <div key={`${p.dimension}.${p.criterion}`} className="checklist-row">
+                                            <span className="checklist-mark">•</span>
+                                            <span className="checklist-label">
+                                                {dimensionNames[p.dimension] || `Dimension ${p.dimension}`} · {criterionLabel(p.dimension as CiiV45Dimension, p.criterion)} is pending
+                                            </span>
+                                            <span className="checklist-detail">The AI left this criterion pending. Fill its Reviewed mark in the section above, or the score stays provisional.</span>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="full">
+                                    <label>
+                                        <strong>CIEL PK Admin overall comment</strong> <span className="optional">Optional</span>
+                                    </label>
+                                    <textarea
+                                        value={note}
+                                        onChange={(e) => setNote(e.target.value)}
+                                        disabled={locked || readOnly}
+                                        style={{ width: "100%", minHeight: 90, border: "1px solid var(--line)", borderRadius: 8, padding: 10, marginTop: 6 }}
+                                        placeholder="Optional overall comment for the student"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="confirm-box">
+                                        <input
+                                            type="checkbox"
+                                            checked={confirmAuthority || locked}
+                                            disabled={locked || readOnly}
+                                            onChange={(e) => setConfirmAuthority(e.target.checked)}
+                                            style={{ marginTop: 3 }}
+                                        />
+                                        <span>
+                                            <strong>I confirm these evidence marks are my final Admin assessment.</strong>
+                                            <br />
+                                            <small>CIEL PK becomes final authority for this approved CII.</small>
+                                        </span>
+                                    </label>
+                                </div>
+                                <div className="approve-actions">
+                                    {!readOnly ? (
+                                        <>
+                                            <button type="button" className="rev" disabled={locked || deciding} onClick={returnForRevision}>
+                                                Request revision
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="primary"
+                                                disabled={approving || Boolean(hardBlock) || analysisStale || hasUnsavedMarks || !dim7Complete || concernOpen || (!confirmAuthority && !locked)}
+                                                title={concernOpen ? "Resolve the open material concern in the review record first." : undefined}
+                                                onClick={approveAndLock}
+                                            >
+                                                {approving ? "Locking…" : "Approve Score & Generate Final Report"}
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <p className="final-status">Read-only — Approve stays with CIEL PK Admin.</p>
+                                    )}
+                                </div>
+                                {bannerMessage ? <div className="full banner">{bannerMessage}</div> : null}
                             </div>
-                            {bannerMessage ? <div className="full banner">{bannerMessage}</div> : null}
                         </div>
                     </section>
                 ) : null}
