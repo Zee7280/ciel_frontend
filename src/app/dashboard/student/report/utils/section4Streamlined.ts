@@ -233,6 +233,8 @@ export type SimpleMeasure = {
     simple?: boolean;
     metric?: string;
     unit?: string;
+    /** The student's own unit name when `unit` is "Other" (charts, books, households …). */
+    unit_other?: string;
     baseline?: string | number;
     endline?: string | number;
     measurement_explanation?: string;
@@ -249,10 +251,33 @@ export function simpleMeasureIssues(m: SimpleMeasure | null | undefined): Activi
     const out: ActivityIssue[] = [];
     if (!txt(m.metric)) out.push({ field: "measurable_outcomes.0.metric", message: "Name what was measured, or clear the optional result" });
     if (!txt(m.unit)) out.push({ field: "measurable_outcomes.0.unit", message: "Choose the unit of the measured result" });
+    else if (txt(m.unit) === "Other" && !txt(m.unit_other)) {
+        out.push({ field: "measurable_outcomes.0.unit_other", message: "Name the unit (for example: charts, books, households)" });
+    }
     if (txt(m.baseline) === "" || !Number.isFinite(num(m.baseline))) out.push({ field: "measurable_outcomes.0.baseline", message: "Enter the before value (a number)" });
     if (txt(m.endline) === "" || !Number.isFinite(num(m.endline))) out.push({ field: "measurable_outcomes.0.endline", message: "Enter the after value (same unit)" });
     if (!txt(m.measurement_explanation)) out.push({ field: "measurable_outcomes.0.measurement_explanation", message: "Say where these figures come from" });
     return out;
+}
+
+/** The unit as the student means it: their own name for "Other", else the chosen unit. */
+export function simpleMeasureUnitLabel(m: SimpleMeasure | null | undefined): string {
+    if (!m) return "";
+    return txt(m.unit) === "Other" ? txt(m.unit_other) : txt(m.unit);
+}
+
+/** Before / after as numbers once both are typed — drives the live preview while the rest is still being filled. */
+export function simpleMeasureDelta(
+    m: SimpleMeasure | null | undefined,
+): { before: number; after: number; diff: number; pct: number | null; unit: string; points: boolean } | null {
+    if (!m || txt(m.baseline) === "" || txt(m.endline) === "") return null;
+    const before = num(m.baseline);
+    const after = num(m.endline);
+    if (!Number.isFinite(before) || !Number.isFinite(after)) return null;
+    const unit = simpleMeasureUnitLabel(m);
+    const points = unit === "%" || unit === "percentage points";
+    const diff = Number((after - before).toFixed(6));
+    return { before, after, diff, pct: before !== 0 && !points ? (diff / before) * 100 : null, unit, points };
 }
 
 export function simpleMeasureChangeLine(m: SimpleMeasure | null | undefined): string {
@@ -261,7 +286,7 @@ export function simpleMeasureChangeLine(m: SimpleMeasure | null | undefined): st
     const e = num(m.endline);
     const diff = Number((e - b).toFixed(6));
     const sign = diff >= 0 ? "+" : "";
-    const unit = txt(m.unit);
+    const unit = simpleMeasureUnitLabel(m);
     const rel = b !== 0 && unit !== "%" && unit !== "percentage points" ? ` (${sign}${((diff / b) * 100).toFixed(1)}%)` : "";
     const unitWord = unit === "%" ? " percentage points" : unit ? ` ${unit}` : "";
     return `${txt(m.metric)}: ${b} → ${e} = ${sign}${diff}${unitWord}${rel} · student-reported, not independently verified. Attribution not established.`;
@@ -369,7 +394,8 @@ export function legacyOutcomeToSimple(row: Record<string, unknown>): SimpleMeasu
         outcome_area: txt(row.outcome_area) || "Observed result",
         metric_category: txt(row.metric_category) || "Measured result",
         unit: SIMPLE_MEASURE_UNITS.includes(txt(row.unit)) ? txt(row.unit) : txt(row.unit) ? "Other" : "",
-        unit_other: SIMPLE_MEASURE_UNITS.includes(txt(row.unit)) ? txt(row.unit_other) : txt(row.unit) || txt(row.unit_other),
+        // An unknown old unit becomes the unit name; an old "Other (Specify)" style unit is not a name.
+        unit_other: SIMPLE_MEASURE_UNITS.includes(txt(row.unit)) || /^other\b/i.test(txt(row.unit)) ? txt(row.unit_other) : txt(row.unit) || txt(row.unit_other),
         // Old rows may hold "1,200" or "~40"; the number input and the backend need a plain number.
         baseline: txt(row.baseline) && Number.isFinite(num(row.baseline)) ? String(num(row.baseline)) : "",
         endline: txt(row.endline) && Number.isFinite(num(row.endline)) ? String(num(row.endline)) : "",

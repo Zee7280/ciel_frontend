@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CheckCircle2, ChevronDown, Lock, Pencil, PlusCircle, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, ChevronDown, Lock, Pencil, PlusCircle, Trash2, TrendingUp } from "lucide-react";
 import { useReportForm } from "../context/ReportContext";
 import { FieldError } from "./ui/FieldError";
 import { ExistingEvidencePicker, type ExistingEvidenceChoice } from "./ui/ExistingEvidencePicker";
@@ -25,8 +25,9 @@ import {
     effectiveReachMode,
     reachIssues,
     reachStatusLine,
-    simpleMeasureChangeLine,
+    simpleMeasureDelta,
     simpleMeasureIssues,
+    simpleMeasureUnitLabel,
     legacyOutcomeIssues,
     legacyOutcomeLabel,
     legacyOutcomeToSimple,
@@ -47,6 +48,8 @@ const selectCls =
 const textareaCls =
     "min-h-[88px] w-full min-w-0 resize-y rounded-xl border border-slate-200 bg-white p-3.5 text-sm font-medium leading-relaxed text-slate-800 shadow-sm outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--teal)] focus:ring-2 focus:ring-[var(--teal-soft)]";
 const labelCls = "mb-1 block text-[11px] font-bold text-slate-700";
+/** 1234.5 → "1,234.5" for the before / after preview. */
+const fmtMeasure = (n: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(n);
 const kickerCls = "text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500";
 const badgeRequired =
     "ml-auto shrink-0 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-600";
@@ -245,7 +248,8 @@ export default function Section4Streamlined() {
         setMeasureOpen(true);
     };
     const measureErrors = simpleMeasureIssues(simple);
-    const measureLine = simpleMeasureChangeLine(simple);
+    const measureDelta = simpleMeasureDelta(simple);
+    const measureUnit = simpleMeasureUnitLabel(simple);
 
     // ----- 4.3 evidence basis chips ("How do you know?") -----
     const basisTags: string[] = Array.isArray(section5.evidence_basis_tags) ? section5.evidence_basis_tags : [];
@@ -503,59 +507,157 @@ export default function Section4Streamlined() {
                     <FieldError message={getFieldError("story_because")} />
                 </div>
 
-                <div className="rounded-xl border border-slate-200">
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-ciel-measure>
                     <button
                         type="button"
                         onClick={() => setMeasureOpen((v) => !v)}
-                        className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12px] font-bold text-[var(--teal)]"
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
                         aria-expanded={measureOpen}
                     >
-                        <span>{measureOpen ? "▾" : "▸"}</span> ＋ One optional measurable result (before / after)
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--teal-soft)] text-[var(--teal)]">
+                            <TrendingUp className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                            <span className="block text-[13px] font-bold text-slate-900">One optional measurable result (before / after)</span>
+                            <span className="block truncate text-[11.5px] text-slate-500">
+                                {measureDelta && simple?.metric
+                                    ? `${String(simple.metric)}: ${fmtMeasure(measureDelta.before)} → ${fmtMeasure(measureDelta.after)}${measureDelta.unit ? ` ${measureDelta.unit}` : ""}`
+                                    : "Only if you counted or scored the same thing before and after your work."}
+                            </span>
+                        </span>
+                        {simple ? (
+                            measureErrors.length ? (
+                                <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                                    {measureErrors.length} to add
+                                </span>
+                            ) : (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Complete
+                                </span>
+                            )
+                        ) : (
+                            <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                                Optional
+                            </span>
+                        )}
+                        <ChevronDown className={clsx("h-4 w-4 shrink-0 text-slate-400 transition-transform", measureOpen && "rotate-180")} aria-hidden="true" />
                     </button>
                     {measureOpen ? (
-                        <div className="space-y-3 border-t border-slate-100 px-4 py-4">
-                            <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-4 border-t border-slate-100 px-4 py-4">
+                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
                                 <div>
-                                    <label className={labelCls}>What was measured?</label>
-                                    <input className={inputCls} value={String(simple?.metric || "")} onChange={(e) => setSimple({ metric: e.target.value })} placeholder="e.g. Reading assessment score" />
+                                    <label className={labelCls} htmlFor="measure-metric">What was measured?</label>
+                                    <input id="measure-metric" className={inputCls} value={String(simple?.metric || "")} onChange={(e) => setSimple({ metric: e.target.value })} placeholder="e.g. Pupils who can read a paragraph" />
                                     <FieldError message={err("measurable_outcomes.0.metric")} />
                                 </div>
                                 <div>
-                                    <label className={labelCls}>Unit</label>
-                                    <Select value={String(simple?.unit || "")} onChange={(v) => setSimple({ unit: v })}>
+                                    <label className={labelCls} htmlFor="measure-unit">Unit</label>
+                                    <Select id="measure-unit" value={String(simple?.unit || "")} onChange={(v) => setSimple({ unit: v, ...(v === "Other" ? {} : { unit_other: "" }) })}>
                                         <option value="">Select…</option>
                                         {SIMPLE_MEASURE_UNITS.map((u) => (
                                             <option key={u} value={u}>
-                                                {u}
+                                                {u === "Other" ? "Other (name it)" : u}
                                             </option>
                                         ))}
                                     </Select>
                                     <FieldError message={err("measurable_outcomes.0.unit")} />
+                                    {String(simple?.unit || "") === "Other" ? (
+                                        <>
+                                            <input
+                                                className={clsx(inputCls, "mt-2")}
+                                                value={String(simple?.unit_other || "")}
+                                                onChange={(e) => setSimple({ unit_other: e.target.value })}
+                                                placeholder="Name the unit, e.g. charts"
+                                                aria-label="Name of the unit"
+                                            />
+                                            <FieldError message={err("measurable_outcomes.0.unit_other")} />
+                                        </>
+                                    ) : null}
                                 </div>
+                            </div>
+
+                            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-3">
                                 <div>
-                                    <label className={labelCls}>Before (if measured)</label>
-                                    <input type="number" step="any" className={inputCls} value={String(simple?.baseline ?? "")} onChange={(e) => setSimple({ baseline: e.target.value })} />
+                                    <label className={labelCls} htmlFor="measure-before">Before (if measured)</label>
+                                    <div className="relative">
+                                        <input id="measure-before" type="number" step="any" inputMode="decimal" className={clsx(inputCls, "text-base font-bold", measureUnit && "pr-16")} value={String(simple?.baseline ?? "")} onChange={(e) => setSimple({ baseline: e.target.value })} placeholder="0" />
+                                        {measureUnit ? <span className="pointer-events-none absolute right-3 top-1/2 max-w-[56px] -translate-y-1/2 truncate text-[11px] font-semibold text-slate-400">{measureUnit}</span> : null}
+                                    </div>
                                     <FieldError message={err("measurable_outcomes.0.baseline")} />
                                 </div>
+                                <span className="mt-[22px] grid h-11 w-8 place-items-center text-[var(--teal)]" aria-hidden="true">
+                                    <ArrowRight className="h-5 w-5" />
+                                </span>
                                 <div>
-                                    <label className={labelCls}>After (same unit)</label>
-                                    <input type="number" step="any" className={inputCls} value={String(simple?.endline ?? "")} onChange={(e) => setSimple({ endline: e.target.value })} />
+                                    <label className={labelCls} htmlFor="measure-after">After (same unit)</label>
+                                    <div className="relative">
+                                        <input id="measure-after" type="number" step="any" inputMode="decimal" className={clsx(inputCls, "text-base font-bold", measureUnit && "pr-16")} value={String(simple?.endline ?? "")} onChange={(e) => setSimple({ endline: e.target.value })} placeholder="0" />
+                                        {measureUnit ? <span className="pointer-events-none absolute right-3 top-1/2 max-w-[56px] -translate-y-1/2 truncate text-[11px] font-semibold text-slate-400">{measureUnit}</span> : null}
+                                    </div>
                                     <FieldError message={err("measurable_outcomes.0.endline")} />
                                 </div>
-                                <div className="sm:col-span-2">
-                                    <label className={labelCls}>Source of these figures</label>
-                                    <input className={inputCls} value={String(simple?.measurement_explanation || "")} onChange={(e) => setSimple({ measurement_explanation: e.target.value })} placeholder="e.g. Before/after assessment sheets" />
-                                    <FieldError message={err("measurable_outcomes.0.measurement_explanation")} />
+                            </div>
+
+                            <div>
+                                <label className={labelCls} htmlFor="measure-source">Source of these figures</label>
+                                <input id="measure-source" className={inputCls} value={String(simple?.measurement_explanation || "")} onChange={(e) => setSimple({ measurement_explanation: e.target.value })} placeholder="e.g. Week 1 and week 6 reading checks on the class list" />
+                                <FieldError message={err("measurable_outcomes.0.measurement_explanation")} />
+                                <p className="mt-1 text-[11px] text-slate-500">Where a reviewer can check the numbers: an assessment sheet, register, survey or partner record.</p>
+                            </div>
+
+                            {measureDelta ? (
+                                <div className="rounded-xl bg-[var(--teal-soft)] px-4 py-3.5" data-ciel-measure-preview>
+                                    <p className="text-[11.5px] font-bold text-slate-700">{String(simple?.metric || "").trim() || "Your result"}</p>
+                                    <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                                        <span className="text-2xl font-bold tabular-nums text-slate-900">{fmtMeasure(measureDelta.before)}</span>
+                                        <span className="text-lg text-[var(--teal)]" aria-hidden="true">→</span>
+                                        <span className="text-2xl font-bold tabular-nums text-slate-900">{fmtMeasure(measureDelta.after)}</span>
+                                        {measureDelta.unit ? <span className="text-[12px] font-semibold text-slate-600">{measureDelta.unit}</span> : null}
+                                        <span className={clsx("rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums", measureDelta.diff >= 0 ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-700")}>
+                                            {measureDelta.diff >= 0 ? "+" : ""}
+                                            {fmtMeasure(measureDelta.diff)}
+                                            {measureDelta.points ? " pts" : ""}
+                                            {measureDelta.pct != null ? ` (${measureDelta.pct >= 0 ? "+" : ""}${measureDelta.pct.toFixed(1)}%)` : ""}
+                                        </span>
+                                    </div>
+                                    {(() => {
+                                        const top = Math.max(Math.abs(measureDelta.before), Math.abs(measureDelta.after)) || 1;
+                                        return (
+                                            <div className="mt-2.5 space-y-1.5" aria-hidden="true">
+                                                {([["Before", measureDelta.before, "bg-slate-400/70"], ["After", measureDelta.after, "bg-[var(--teal)]"]] as const).map(([label, value, color]) => (
+                                                    <div key={label} className="grid grid-cols-[48px_minmax(0,1fr)] items-center gap-2 text-[11px] text-slate-500">
+                                                        <span>{label}</span>
+                                                        <span className="h-2 rounded-full bg-white">
+                                                            <span className={clsx("block h-full rounded-full", color)} style={{ width: `${(Math.abs(value) / top) * 100}%` }} />
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        );
+                                    })()}
+                                    <p className="mt-2 text-[11px] leading-relaxed text-slate-500">Student-reported, not independently verified. Attribution not established.</p>
                                 </div>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-[11.5px] text-slate-600">{measureLine || (measureErrors[0]?.message ?? "Attribution not established")}</p>
-                                {simple ? (
-                                    <button type="button" onClick={clearSimple} className="text-[11px] font-bold text-rose-600 hover:underline">
-                                        Clear this result
+                            ) : null}
+
+                            {simple && measureErrors.length ? (
+                                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3" role="status">
+                                    <p className="text-[12px] font-bold text-amber-800">To keep this result, add:</p>
+                                    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[12px] text-amber-800">
+                                        {measureErrors.map((issue) => (
+                                            <li key={issue.field}>{issue.message}</li>
+                                        ))}
+                                    </ul>
+                                    <p className="mt-1.5 text-[11px] text-amber-700">Or clear it: this result is optional.</p>
+                                </div>
+                            ) : null}
+
+                            {simple ? (
+                                <div className="flex justify-end">
+                                    <button type="button" onClick={clearSimple} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-1.5 text-[11.5px] font-bold text-rose-600 transition-colors hover:bg-rose-50">
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Clear this result
                                     </button>
-                                ) : null}
-                            </div>
+                                </div>
+                            ) : null}
                             {legacyRows.length ? (
                                 <div className="space-y-2" data-ciel-legacy-outcomes>
                                     <p className="text-[11px] font-semibold text-slate-600">
