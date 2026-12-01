@@ -4,7 +4,7 @@
 // None of it changes a mark, the CII or the badge: the backend stays the scoring authority.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const dir = "src/components/ciel/community-service";
@@ -38,7 +38,31 @@ test("the 40-question bank: 40 questions, every criterion linked, links open the
     assert.match(guide, /window\.dispatchEvent\(new CustomEvent\(CII_FIND_QUESTION_EVENT, \{ detail: q\.id \}\)\)/);
     assert.match(analyser, /const onFind = \(\) => setTab\("bank"\);/);
     assert.match(bankPanel, /window\.addEventListener\(CII_FIND_QUESTION_EVENT, onFind\)/);
-    assert.match(bankPanel, /Question coverage adds no marks/);
+    assert.match(bankPanel, /Coverage adds no\s+points to the project CII\./);
+});
+
+test("the 40-question bank: per-question package answers saved to the Admin review record, then locked", () => {
+    // Design wording and controls.
+    for (const text of ["UNIVERSITY INTELLIGENCE", "40-question evidence map", "Search questions", "Report dimension", "All dimensions", "Export question annex",
+        "Interpretation and package answer", "Support status", "Answer, limitation or inapplicability reason", "Save package answer", "No project answer saved."]) {
+        assert.ok(bankPanel.includes(text), text);
+    }
+    assert.match(bankPanel, /\["Fully supported", "Partially supported", "Unsupported", "Not applicable"\]/);
+    assert.match(bankPanel, /Cite a source for the supported answer\./);
+    assert.match(bankPanel, /format: "cii-project-question-annex"/);
+    // Saved through the same Admin review-record endpoint (revision checked); editable only before the lock.
+    assert.match(analyser, /\{ action: "answer", questionId, answerStatus, answerReason, answerRefs \},\s+`answer:\$\{questionId\}`,\s+"Package answer saved\. The project score is unchanged\.",/);
+    assert.match(analyser, /answers=\{reviewRecord\?\.answers \?\? \{\}\}/);
+    assert.ok(analyser.includes("canEdit={isCielPk && !readOnly && !locked && reviewRecord != null}"));
+    assert.match(panels, /export function ciiAnswerSources\(/);
+    // The backend accepts exactly the same 40 IDs and statuses (checked when the backend repo sits next to this one).
+    const backendUrl = new URL("../../ciel_backend/src/reports/cii-review-record.ts", import.meta.url);
+    if (existsSync(backendUrl)) {
+        const be = readFileSync(backendUrl, "utf8");
+        const block = be.slice(be.indexOf("CII_BANK_QUESTION_IDS"), be.indexOf("];", be.indexOf("CII_BANK_QUESTION_IDS")));
+        assert.deepEqual([...block.matchAll(/'(M\d+-Q\d+)'/g)].map((m) => m[1]), bank.CII_QUESTION_BANK.map((q) => q.id));
+        for (const st of ["Fully supported", "Partially supported", "Unsupported", "Not applicable", "Cite a source for the supported answer."]) assert.ok(be.includes(st), st);
+    }
 });
 
 test("source packet: same evidence ids as the package; inspection is advisory and Admin-only", () => {

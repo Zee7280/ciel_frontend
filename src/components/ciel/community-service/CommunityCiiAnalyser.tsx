@@ -17,13 +17,14 @@ import {
     CiiPriorityTable,
     CiiReviewHistory,
     CiiSourcePacket,
+    ciiAnswerSources,
     ciiReviewFileKey,
     type CiiDecisionCheck,
     type CiiHistoryItem,
     type CiiPacketFile,
     type CiiReviewRecordView,
 } from "@/components/ciel/community-service/CiiAnalyserPanels";
-import { CiiQuestionBankPanel } from "@/components/ciel/community-service/CiiQuestionBankPanel";
+import { CiiQuestionBankPanel, buildCiiQuestionAnnex } from "@/components/ciel/community-service/CiiQuestionBankPanel";
 import { CII_FIND_QUESTION_EVENT } from "@/components/ciel/community-service/CiiLevelGuide";
 import {
     CII_V45_ANCHOR_FACTORS,
@@ -976,7 +977,24 @@ export default function CommunityCiiAnalyser({
     const packetInventoryLabel = `${evidenceFiles.length}`;
     const packetOriginalsLabel = originalsOk ? "Admin access" : "Waiting";
 
-    const saveReviewRecord = async (body: Record<string, unknown>, busy: string) => {
+    const downloadQuestionAnnex = () => {
+        const annex = buildCiiQuestionAnnex({
+            projectId: reportId,
+            reviewRecordRevision: reviewRecord?.revision ?? 0,
+            rubricVersion: ciiV45?.rubricVersion || "",
+            answers: reviewRecord?.answers ?? {},
+        });
+        const url = URL.createObjectURL(new Blob([JSON.stringify(annex, null, 2)], { type: "application/json" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${reportId}_question_annex.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
+    const saveReviewRecord = async (body: Record<string, unknown>, busy: string, saved?: string) => {
         setRecordBusy(busy);
         try {
             const res = await authenticatedFetch(reviewRecordPath, {
@@ -1000,6 +1018,7 @@ export default function CommunityCiiAnalyser({
                 return;
             }
             if (json?.data) setReviewRecord(json.data);
+            if (saved) toast.success(saved);
         } catch {
             toast.error("Could not save the review record.");
         } finally {
@@ -1570,7 +1589,21 @@ export default function CommunityCiiAnalyser({
                         </div>
 
                         <div className="cii-tabpanel" role="tabpanel" hidden={tab !== "bank"} data-tab="bank">
-                            <CiiQuestionBankPanel dimensionNames={dimensionNames} />
+                            <CiiQuestionBankPanel
+                                dimensionNames={dimensionNames}
+                                answers={reviewRecord?.answers ?? {}}
+                                sources={ciiAnswerSources(packetFiles)}
+                                canEdit={isCielPk && !readOnly && !locked && reviewRecord != null}
+                                busyId={recordBusy}
+                                onSaveAnswer={(questionId, answerStatus, answerReason, answerRefs) =>
+                                    void saveReviewRecord(
+                                        { action: "answer", questionId, answerStatus, answerReason, answerRefs },
+                                        `answer:${questionId}`,
+                                        "Package answer saved. The project score is unchanged.",
+                                    )
+                                }
+                                onExportAnnex={isCielPk ? downloadQuestionAnnex : undefined}
+                            />
                             <CiiAnswerableRegistryPanel dimensionNames={dimensionNames} />
                         </div>
 

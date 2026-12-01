@@ -8,6 +8,7 @@
 import { useState } from "react";
 import type { V9Package } from "@/app/dashboard/student/report/impact-package/v9/buildStudentPackageV9";
 import { CII_FINAL_BADGE_SRC } from "./CiiFinalOnePageSheet";
+import type { CiiAnswerSource, CiiQuestionAnswerView } from "./CiiQuestionBankPanel";
 
 /* ---------------- shared types ---------------- */
 
@@ -18,6 +19,8 @@ export type CiiReviewRecordView = {
     revision: number;
     inspected: Record<string, { name: string; by: string; at: string }>;
     concern: { status: CiiReviewConcernStatus; note: string; by: string; at: string } | null;
+    /** 40-question bank package answers by question ID (absent from an older backend). */
+    answers?: Record<string, CiiQuestionAnswerView>;
     events: Array<{ event: string; detail: string; by: string; at: string }>;
 };
 
@@ -188,13 +191,20 @@ export function CiiParticipantPanel({ pkg }: { pkg: V9Package }) {
 
 export type CiiPacketFile = { key: string; id: string; name: string; url: string; meta: string; linked: string };
 
-const PACKAGE_CHIPS: Array<{ id: string; label: string; view: "flash" | "report"; section?: string }> = [
+export const PACKAGE_CHIPS: Array<{ id: string; label: string; view: "flash" | "report"; section?: string }> = [
     { id: "OPP", label: "Approved opportunity and roster", view: "flash" },
     { id: "ATTEND", label: "Attendance: per-person entries and activities", view: "report", section: "s1" },
     { id: "FLASH", label: "Impact flashcard", view: "flash" },
     ...Array.from({ length: 9 }, (_, i) => ({ id: `S${i + 1}`, label: `Detailed report, section ${i + 1}`, view: "report" as const, section: `s${i + 1}` })),
     { id: "SIGN", label: "Final declaration and sign-off", view: "report", section: "signoff" },
 ];
+
+/** Sources a 40-question bank answer can cite: package parts, then each original (E01 …, ADD-1 …). */
+export function ciiAnswerSources(files: Array<{ id: string; name: string }>): CiiAnswerSource[] {
+    const parts = PACKAGE_CHIPS.filter((c) => c.id !== "SIGN").map((c) => ({ id: c.id, label: c.label }));
+    const originals = files.map((f) => ({ id: f.id, label: f.name }));
+    return [...parts, ...originals, { id: "SIGN", label: "Final declaration and sign-off" }];
+}
 
 export function CiiSourcePacket({
     files,
