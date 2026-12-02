@@ -129,6 +129,7 @@ export function useFacultyCommunityServiceData() {
     const [pendingOppRows, setPendingOppRows] = useState<FacultyApprovalRow[]>([]);
     const [linkedDraftRows, setLinkedDraftRows] = useState<FacultyApprovalRow[]>([]);
     const [historyOppRows, setHistoryOppRows] = useState<FacultyApprovalRow[]>([]);
+    const [revisionOppRows, setRevisionOppRows] = useState<FacultyApprovalRow[]>([]);
     const [pendingAppRows, setPendingAppRows] = useState<OpportunityApplicationListRow[]>([]);
     const [historyAppRows, setHistoryAppRows] = useState<OpportunityApplicationListRow[]>([]);
     const [hoursProjectCount, setHoursProjectCount] = useState(0);
@@ -145,10 +146,14 @@ export function useFacultyCommunityServiceData() {
         const approvalQs = new URLSearchParams({ status: "pending" });
         const historyQs = new URLSearchParams({ status: "history" });
         const draftQs = new URLSearchParams({ status: "linked_drafts" });
+        // Returned for correction: the API keeps these out of "pending" and "history", so the
+        // "Revision with student" tab reads its own list.
+        const revisionQs = new URLSearchParams({ status: "revision" });
         if (facultyEmail) {
             approvalQs.set("faculty_email", facultyEmail);
             historyQs.set("faculty_email", facultyEmail);
             draftQs.set("faculty_email", facultyEmail);
+            revisionQs.set("faculty_email", facultyEmail);
         }
 
         Promise.all([
@@ -177,8 +182,11 @@ export function useFacultyCommunityServiceData() {
             authenticatedFetch("/api/v1/faculty/community-service/tracking", {}, { redirectToLogin: false })
                 .then((r) => (r?.ok ? r.json() : null))
                 .catch(() => null),
+            authenticatedFetch(`/api/v1/faculty/approvals?${revisionQs.toString()}`, {}, { redirectToLogin: false })
+                .then((r) => (r?.ok ? r.json() : null))
+                .catch(() => null),
         ])
-            .then(([list, award, mine, approvals, history, drafts, apps, appHistory, progress, tracking]) => {
+            .then(([list, award, mine, approvals, history, drafts, apps, appHistory, progress, tracking, revisions]) => {
                 if (cancelled) return;
                 setDraftRows(
                     (Array.isArray(progress?.data) ? progress.data : [])
@@ -218,6 +226,7 @@ export function useFacultyCommunityServiceData() {
                 setPendingOppRows(normalizeFacultyApprovalsResponse(approvals).filter(isPersonalApproval));
                 setHistoryOppRows(normalizeFacultyApprovalsResponse(history).filter(isPersonalApproval));
                 setLinkedDraftRows(normalizeFacultyApprovalsResponse(drafts).filter(isPersonalApproval));
+                setRevisionOppRows(normalizeFacultyApprovalsResponse(revisions).filter(isPersonalApproval));
                 setPendingAppRows(normalizeOpportunityApplicationsListResponse(apps));
                 setHistoryAppRows(appHistory.rows);
                 const mappedRows: FacultyCsReportRow[] = (Array.isArray(list?.data) ? list.data : [])
@@ -327,6 +336,7 @@ export function useFacultyCommunityServiceData() {
                 setPendingOppRows([]);
                 setLinkedDraftRows([]);
                 setHistoryOppRows([]);
+                setRevisionOppRows([]);
                 setPendingAppRows([]);
                 setHistoryAppRows([]);
                 setHoursProjectCount(0);
@@ -360,7 +370,12 @@ export function useFacultyCommunityServiceData() {
         () => projectRows.filter((r) => isFacultyCommunityLiveCard(r)),
         [projectRows],
     );
-    const revisionOpps = useMemo(() => historyOppRows.filter(isFacultyCsOppRevision), [historyOppRows]);
+    // Returned for correction and not yet resubmitted (a resubmitted row is back in "pending").
+    const revisionOpps = useMemo(() => {
+        const seen = new Set([...pendingOppRows, ...linkedDraftRows].map((row) => row.id));
+        const rows = [...revisionOppRows, ...historyOppRows.filter(isFacultyCsOppRevision)];
+        return rows.filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)));
+    }, [revisionOppRows, historyOppRows, pendingOppRows, linkedDraftRows]);
     const deckCards = useMemo(() => {
         const liveIds = new Set(liveRows.map((r) => r.id));
         const byId = new Map<string, CommunityAwardCard>();

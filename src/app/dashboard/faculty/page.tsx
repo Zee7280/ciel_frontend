@@ -136,7 +136,7 @@ export default function FacultyDashboard() {
                 subtitle="Choose an impact area from the left. Each area keeps its workflows, approvals, projects and verified outcomes together."
                 gradient={FACULTY_HERO}
                 stats={[
-                    { value: "4", label: "Impact areas" },
+                    { value: "4", label: "Impact areas", href: "#impact-areas" },
                     { value: dash(communityActions), label: "Community actions", href: "/dashboard/faculty/community-service?view=review" },
                     { value: dash(cs.draftRows.length), label: "Reports in progress", href: "/dashboard/faculty/community-service?view=projects&tab=progress" },
                     { value: dash(cs.deckCards.length), label: "Verified impact", href: "/dashboard/faculty/community-service?view=impact" },
@@ -228,6 +228,7 @@ export default function FacultyDashboard() {
                 <FacultyCsInbox items={cs.inboxItems} loading={cs.loading} hideEmpty />
             </div>
 
+            <div id="impact-areas" className="scroll-mt-24" />
             <MockupSectionHead
                 title="Impact Areas"
                 subtitle="Pick an impact area to see its work, approvals and verified impact."
