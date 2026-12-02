@@ -225,6 +225,19 @@ export function QciOpenEventAdmin({ eventId }: { eventId: string }) {
         );
     }
 
+    if (e.stage === "rejected") {
+        const reason = [...(view.history ?? [])].reverse().find((h) => h.action === "rejected")?.note || "";
+        return (
+            <QciShell stage="rejected" title={e.title} sub={sub} summary={summary} {...back}>
+                <Hero stage="rejected" role="ciel" title="Not endorsed by faculty" intro="Faculty rejected this event before registration opened. Nothing reaches CIEL PK." />
+                <div className="sheet">
+                    {reason ? <p className="note warn">Faculty reason: {reason}</p> : null}
+                    <EventCard e={e} leadName={e.leadName} />
+                </div>
+            </QciShell>
+        );
+    }
+
     const inProgress = e.stage === "open" || e.stage === "live" || e.stage === "proof";
     return (
         <QciShell stage={e.stage} title={e.title} sub={sub} summary={summary} {...back}>

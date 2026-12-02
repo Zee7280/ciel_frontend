@@ -6,6 +6,7 @@
  * (profile fields filled by the server) and continues at `?event=<id>`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import QRCode from "react-qr-code";
 import {
@@ -42,6 +43,18 @@ import { QciApiError, qciApi, type QciLeadView } from "@/utils/qciOpenEventApi";
 import { QUICK_WORK_HREF } from "@/utils/quickWorkApi";
 import { ConfirmModal, CrowdBlock, Errors, EventCard, ExitSignModal, Field, Hero, Icon, LiveQr, PersonRow, QciShell, Roster, Summary, kvars, useToast } from "./QciOpenEventUi";
 import { LeadRecordClose, RecordAfter } from "./QciOpenEventClose";
+
+// The same Google map (search, click or drag the pin, current location) as the Quick Impact Log form.
+const LocationPicker = dynamic(() => import("@/components/ui/LocationPicker"), {
+    ssr: false,
+    loading: () => <div className="map">Loading map…</div>,
+});
+
+/** "lat,lng" → the map's starting point, or nothing when the pin is not a valid pair. */
+function pinPoint(pin: string) {
+    const [lat, lng] = pin.split(",").map((s) => parseFloat(s.trim()));
+    return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : undefined;
+}
 
 const AUTOSAVE_MS = 1500;
 const stamp = () => new Date().toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -220,16 +233,18 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
         }
     };
 
-    const useLocation = () => {
-        if (!navigator.geolocation) {
-            setToast("Location is not available on this device.");
-            return;
-        }
-        navigator.geolocation.getCurrentPosition(
-            (pos) => set("locationPin", `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`),
-            () => setToast("Could not read your location. Type the latitude and longitude instead."),
-            { enableHighAccuracy: true, timeout: 10000 },
+    /** A spot picked on the map: the pin, plus the venue name when the lead has not typed one. */
+    const pinFromMap = (loc: { lat: number; lng: number; address?: string }) => {
+        setForm((f) =>
+            f
+                ? {
+                      ...f,
+                      locationPin: `${loc.lat.toFixed(6)},${loc.lng.toFixed(6)}`,
+                      location: f.location.trim() ? f.location : (loc.address ?? "").slice(0, 180),
+                  }
+                : f,
         );
+        setDirty(true);
     };
 
     const joinUrl = useMemo(
@@ -238,6 +253,20 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
     );
 
     const [confirmEnd, setConfirmEnd] = useState(false);
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    /** A rejected event never opened, so the lead may clear it from their list. */
+    const removeRejected = async () => {
+        if (!id) return;
+        setBusy(true);
+        try {
+            await qciApi.remove(id);
+            router.replace(QUICK_WORK_HREF);
+        } catch (e) {
+            setToast(e instanceof QciApiError ? e.message : "Could not delete the event.");
+            setBusy(false);
+        }
+        setConfirmDelete(false);
+    };
     const [exitSign, setExitSign] = useState(false);
     const [desk, setDesk] = useState("");
     const stageNow = view?.event.stage;
@@ -417,7 +446,9 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
                         {v.online ? null : (
                             <Field id="evPin" label="Pin on map" req full hint="Required for an open event. A check-in counts only inside this radius; outside it, the scan is recorded and flagged.">
                                 <div className="mapbox">
-                                    <div className="map">{v.locationPin ? `Pinned at ${v.locationPin}` : "Search the venue in the app, or use your current location here."}</div>
+                                    <div className="mappick" data-testid="qci-map">
+                                        <LocationPicker initialLocation={pinPoint(v.locationPin)} onLocationSelect={pinFromMap} />
+                                    </div>
                                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                                         <input className="in" id="evPin" style={{ flex: 1, minWidth: 160 }} placeholder="Latitude, longitude" value={v.locationPin} onChange={(e) => set("locationPin", e.target.value)} />
                                         <select className="in" id="evRadius" style={{ width: "auto" }} aria-label="Check-in radius" value={v.radiusMeters} onChange={(e) => set("radiusMeters", e.target.value)}>
@@ -427,10 +458,10 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
                                                 </option>
                                             ))}
                                         </select>
-                                        <button type="button" className="btn sm" onClick={useLocation}>
-                                            Use my location
-                                        </button>
                                     </div>
+                                    <p className="hint" style={{ margin: 0 }}>
+                                        {v.locationPin ? `Pinned at ${v.locationPin}. Drag the pin or click the map to move it.` : "Search the venue by name, click the map, or use your current location."}
+                                    </p>
                                 </div>
                             </Field>
                         )}
@@ -606,6 +637,41 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
                         </button>
                     </div>
                 </div>
+            </QciShell>
+        );
+    }
+
+    /* ---------- Not endorsed: final, registration never opened ---------- */
+    if (e.stage === "rejected") {
+        return (
+            <QciShell stage="rejected" title={e.title} sub={`${QCI_STAGE_LABEL.rejected} · viewing as Team lead`} summary={summary} toast={toast}>
+                <Hero
+                    stage="rejected"
+                    role="lead"
+                    title="Faculty did not endorse this event"
+                    intro="Registration will not open for this event, and it cannot be sent again. You can set up a new event instead."
+                />
+                <div className="sheet">
+                    {view.facultyNote ? (
+                        <p className="note warn" data-testid="qci-reject-reason">
+                            <b>Reason from {e.facultyName || "faculty"}:</b> {view.facultyNote}
+                        </p>
+                    ) : null}
+                    <EventCard e={e} leadName={lead.name || e.leadName} />
+                    <div className="actbar">
+                        <a className="btn primary" href={`${QUICK_WORK_HREF}?event=new`}>
+                            Set up a new event
+                        </a>
+                        <button type="button" className="btn danger" disabled={busy} onClick={() => setConfirmDelete(true)} data-testid="qci-delete-rejected">
+                            Delete this event
+                        </button>
+                    </div>
+                </div>
+                {confirmDelete ? (
+                    <ConfirmModal title="Delete this event?" confirm="Delete" cancel="Keep it" busy={busy} onConfirm={() => void removeRejected()} onClose={() => setConfirmDelete(false)}>
+                        It disappears from your open events. Nobody registered, so no one else is affected.
+                    </ConfirmModal>
+                ) : null}
             </QciShell>
         );
     }

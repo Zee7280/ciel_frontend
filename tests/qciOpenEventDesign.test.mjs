@@ -79,16 +79,27 @@ test("lead closing the record: flagged students' photos, save status, the design
 test("faculty and CIEL PK see a sent-back draft as the design's empty state; notes need only a few words", () => {
     assert.ok(faculty.includes('title="No request yet" intro="You are asked to endorse the event once the team lead sends it."'));
     assert.ok(admin.includes('title="Not with CIEL PK yet" intro="CIEL PK sees the event once faculty has endorsed it, and gives the final approval at the end."'));
-    assert.ok(faculty.includes('setErrors(["Add a short note so the lead knows what to change."])'));
+    assert.ok(ui.includes('"Add a short note so the lead knows what to change."'));
     assert.doesNotMatch(faculty, /at least 8 characters/);
 });
 
-test("host email cannot be the lead's or faculty's; the host link shows no details once the host step is over", () => {
+test("host email cannot be the lead's own (it may be the faculty's); the host link shows no details once the host step is over", () => {
     const form = { ...util.QCI_BLANK_FORM, host: "Green Society", hostEmail: "Lead@Uni.example", facultyEmail: "sana@uni.example" };
-    const msg = "The host email must be the host organisation’s, not yours or the faculty’s.";
+    const msg = "The host email must be the host organisation’s, not yours.";
     assert.ok(util.qciCreateErrors(form, "2026-12-01", "lead@uni.example").includes(msg));
-    assert.ok(util.qciCreateErrors({ ...form, hostEmail: "sana@uni.example" }, "2026-12-01", "x@uni.example").includes(msg));
+    assert.ok(!util.qciCreateErrors({ ...form, hostEmail: "Sana@Uni.example" }, "2026-12-01", "x@uni.example").includes(msg));
     assert.ok(!util.qciCreateErrors({ ...form, hostEmail: "info@green.example" }, "2026-12-01", "lead@uni.example").includes(msg));
     assert.match(host, /const closed = Boolean\(view && view\.stage !== "host"\);/);
     assert.ok(host.includes('"This link is no longer active"'));
+});
+
+test("pin on map: the shared Google map picker sets the pin; the lat/long box and radius stay", () => {
+    assert.match(lead, /const LocationPicker = dynamic\(\(\) => import\("@\/components\/ui\/LocationPicker"\), \{\s*ssr: false,/);
+    assert.match(lead, /<LocationPicker initialLocation=\{pinPoint\(v\.locationPin\)\} onLocationSelect=\{pinFromMap\} \/>/);
+    assert.match(lead, /locationPin: `\$\{loc\.lat\.toFixed\(6\)\},\$\{loc\.lng\.toFixed\(6\)\}`/);
+    assert.match(lead, /location: f\.location\.trim\(\) \? f\.location : \(loc\.address \?\? ""\)\.slice\(0, 180\)/);
+    assert.ok(lead.includes('id="evPin"') && lead.includes('id="evRadius"'));
+    // Inside the map the form's control reset is undone, so the map's own buttons keep their colours.
+    const css = read(`${dir}/qci-open-event.css`);
+    assert.ok(css.includes(".qcio .mappick button,.qcio .mappick input,.qcio .mappick select,.qcio .mappick textarea{font:revert-layer;color:revert-layer}"));
 });

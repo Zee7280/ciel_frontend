@@ -94,7 +94,9 @@ test("design screens: create, sent to faculty, registration open, endorse, invit
     assert.match(lead, /title="Registration is open"/);
     assert.match(lead, /<QRCode value=\{joinUrl\}/);
     assert.match(faculty, /title="Endorse this event\?"/);
-    assert.match(faculty, /Endorse and open registration/);
+    // The endorse choices live in the shared EndorseDecision (dashboard and the no-sign-in email page).
+    assert.match(faculty, /<EndorseDecision /);
+    assert.match(ui, /Endorse and open registration/);
     assert.match(faculty, /Send back to lead/);
     assert.match(join, /"You’re invited",/);
     assert.match(join, /"You’re registered",/);
@@ -143,7 +145,7 @@ test("a blocked send is shown beside the button; faculty mail and notice finish 
     const api = readFileSync(new URL("../src/utils/quickWorkApi.ts", import.meta.url), "utf8");
     assert.match(api, /"\/api\/v1\/faculty\/quick-work\/open-events\/pending-count"/);
     const fac = readFileSync(new URL("../src/components/ciel/community-service/quick-work/open-event/QciOpenEventFaculty.tsx", import.meta.url), "utf8");
-    assert.match(fac, /note\.trim\(\) \|\| undefined \}\)\);\s*window\.dispatchEvent\(new CustomEvent\(QUICK_WORK_FACULTY_PENDING_EVENT\)\)/);
+    assert.match(fac, /qciApi\.endorse\(e\.id, \{ action, note: text \|\| undefined \}\)\);\s*window\.dispatchEvent\(new CustomEvent\(QUICK_WORK_FACULTY_PENDING_EVENT\)\)/);
     const backendUrl = new URL("../../ciel_backend/src/quick-work/open-event/qci-open-event.service.ts", import.meta.url);
     if (existsSync(backendUrl)) {
         const be = readFileSync(backendUrl, "utf8");

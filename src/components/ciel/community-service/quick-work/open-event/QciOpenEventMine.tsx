@@ -3,7 +3,7 @@
 /** Quick Impact Log dashboard: open events this student leads or registered for. */
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { QCI_STAGE_PILL, longDate, t12 } from "@/utils/qciOpenEvent";
+import { QCI_STAGE_PILL, longDate, qciPreOpen, t12 } from "@/utils/qciOpenEvent";
 import { qciApi, type QciEventCard } from "@/utils/qciOpenEventApi";
 import { QUICK_WORK_HREF } from "@/utils/quickWorkApi";
 
@@ -31,7 +31,7 @@ export default function QciOpenEventMine() {
                             <small className="text-xs text-[#6b7c86]">
                                 {r.mine ? "You lead this event" : "You registered"}
                                 {r.eventDate ? ` · ${longDate(r.eventDate)}, ${t12(r.startTime)}` : ""}
-                                {r.stage !== "draft" && r.stage !== "endorse" ? ` · ${r.registered} of ${r.capacity} registered` : ""}
+                                {!qciPreOpen(r.stage) ? ` · ${r.registered} of ${r.capacity} registered` : ""}
                             </small>
                         </div>
                         <div className="flex items-center gap-2">

@@ -5,13 +5,14 @@
  * No imports, so the node:test suite loads it directly.
  */
 
-export type QciStage = "draft" | "endorse" | "open" | "live" | "proof" | "faculty" | "host" | "ciel" | "approved";
+/** "rejected": faculty did not endorse it. Final: registration never opens and it cannot be sent again. */
+export type QciStage = "draft" | "endorse" | "open" | "live" | "proof" | "faculty" | "host" | "ciel" | "approved" | "rejected";
 export type QciAudience = "university" | "any";
 
 export const QCI_MAX = { participants: 500, sdgs: 5 } as const;
 export const QCI_TRACK = ["Create", "Endorse", "Register", "Attend", "Proof", "Faculty", "CIEL PK"] as const;
 export const QCI_ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"] as const;
-export const QCI_TRACK_AT: Record<QciStage, number> = { draft: 0, endorse: 1, open: 2, live: 3, proof: 4, faculty: 5, host: 6, ciel: 6, approved: 7 };
+export const QCI_TRACK_AT: Record<QciStage, number> = { draft: 0, endorse: 1, open: 2, live: 3, proof: 4, faculty: 5, host: 6, ciel: 6, approved: 7, rejected: 1 };
 export const QCI_STAGE_LABEL: Record<QciStage, string> = {
     draft: "Draft",
     endorse: "Waiting for faculty endorsement",
@@ -22,6 +23,7 @@ export const QCI_STAGE_LABEL: Record<QciStage, string> = {
     host: "Waiting for host acknowledgement",
     ciel: "With CIEL PK for final approval",
     approved: "Approved · hours credited",
+    rejected: "Not endorsed by faculty",
 };
 export const QCI_STAGE_PILL: Record<QciStage, string> = {
     draft: "Draft",
@@ -33,6 +35,7 @@ export const QCI_STAGE_PILL: Record<QciStage, string> = {
     host: "Host",
     ciel: "CIEL PK",
     approved: "Approved",
+    rejected: "Rejected",
 };
 
 export const QCI_ACTIVITY_TYPES = [
@@ -253,9 +256,10 @@ export function qciCreateErrors(v: QciEventForm, today: string, leadEmail: strin
     if (v.facultyEmail.trim() && v.facultyEmail.trim().toLowerCase() === String(leadEmail || "").trim().toLowerCase()) {
         e.push("The coordinating faculty email cannot be a participant’s email.");
     }
+    // The lead cannot confirm their own event as its host; the faculty may also be the host contact.
     const host = v.hostEmail.trim().toLowerCase();
-    if (host && [leadEmail, v.facultyEmail].some((x) => String(x || "").trim().toLowerCase() === host)) {
-        e.push("The host email must be the host organisation’s, not yours or the faculty’s.");
+    if (host && String(leadEmail || "").trim().toLowerCase() === host) {
+        e.push("The host email must be the host organisation’s, not yours.");
     }
     return e;
 }
@@ -356,7 +360,9 @@ export const QCI_STATUS_META: Record<QciPersonStatus, [string, "draft" | "ok" | 
     rejected: ["Not credited", "bad"],
 };
 
-export const qciEnded = (stage: QciStage) => !["draft", "endorse", "open", "live"].includes(stage);
+export const qciEnded = (stage: QciStage) => !["draft", "endorse", "open", "live", "rejected"].includes(stage);
+/** Before registration opens (no join code, no roster): draft, waiting for faculty, or rejected. */
+export const qciPreOpen = (stage: QciStage) => stage === "draft" || stage === "endorse" || stage === "rejected";
 
 type AttendanceLike = { checkInAt?: string | null; checkOutAt?: string | null; flags?: string[]; status?: string };
 

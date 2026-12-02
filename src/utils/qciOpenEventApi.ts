@@ -103,6 +103,8 @@ export type QciLeadView = {
 export type QciFacultyView = {
     role: "faculty";
     event: QciEventPublic;
+    /** Faculty's own note when they asked for changes or rejected the event. */
+    facultyNote?: string;
     registered: number;
     roster: QciRosterRow[];
     record?: QciRecord | null;
@@ -251,7 +253,7 @@ export const qciApi = {
     cancel: (id: string) => call<QciJoinView>(`/quick-work/open-events/${encodeURIComponent(id)}/registration/cancel`, { method: "POST" }),
     facultyList: () => call<QciFacultyCard[]>("/faculty/quick-work/open-events"),
     facultyGet: (id: string) => call<QciFacultyView>(`/faculty/quick-work/open-events/${encodeURIComponent(id)}`),
-    endorse: (id: string, b: { action: "endorse" | "return"; note?: string }) =>
+    endorse: (id: string, b: { action: QciEndorseAction; note?: string }) =>
         call<QciFacultyView>(`/faculty/quick-work/open-events/${encodeURIComponent(id)}/endorse`, { method: "POST", body: body(b) }),
     /* phase 2: live check-in */
     startCheckin: (id: string) => call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/checkin/start`, { method: "POST" }),
@@ -310,6 +312,23 @@ async function publicCall<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     return (json?.data ?? json) as T;
 }
+/** Faculty endorsement: endorse (registration opens), return (the lead revises), reject (final). */
+export type QciEndorseAction = "endorse" | "return" | "reject";
+/** The no-sign-in endorsement page: the event while it waits; afterwards only what happened. */
+export type QciEndorseLinkView = {
+    stage: QciStage;
+    outcome: "endorsed" | "returned" | "rejected" | "withdrawn" | null;
+    title: string;
+    eventDate: string;
+    facultyName: string;
+    note: string;
+    event: QciEventPublic | null;
+};
+export const qciEndorseLinkApi = {
+    view: (token: string) => publicCall<QciEndorseLinkView>(`/public/qci/endorse/${encodeURIComponent(token)}`),
+    decide: (token: string, b: { action: QciEndorseAction; note?: string }) =>
+        publicCall<QciEndorseLinkView>(`/public/qci/endorse/${encodeURIComponent(token)}/decide`, { method: "POST", body: JSON.stringify(b) }),
+};
 export const qciHostApi = {
     view: (token: string) => publicCall<QciHostView>(`/public/qci/host/${encodeURIComponent(token)}`),
     confirm: (token: string, code: string) => publicCall<QciHostView>(`/public/qci/host/${encodeURIComponent(token)}/confirm`, { method: "POST", body: JSON.stringify({ code }) }),

@@ -2,15 +2,15 @@
 
 /**
  * QCI open event, coordinating faculty (CIEL_PK_QCI_Open_Event_v4): one decision before registration
- * opens (endorse, or send back with a note), then one review of the event record after the event: the
+ * opens (endorse, ask for changes, or reject, each change or rejection with a note), then one review of the event record after the event: the
  * exceptions the lead resolved and a random sample of auto-verified students.
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { QCI_BLANK_FORM, QCI_STAGE_LABEL, QCI_STAGE_PILL, activityLabel, longDate, t12, winShort, qciWhere } from "@/utils/qciOpenEvent";
-import { QciApiError, qciApi, type QciFacultyCard, type QciFacultyView } from "@/utils/qciOpenEventApi";
+import { QciApiError, qciApi, type QciEndorseAction, type QciFacultyCard, type QciFacultyView } from "@/utils/qciOpenEventApi";
 import { FACULTY_QUICK_WORK_HREF, QUICK_WORK_FACULTY_PENDING_EVENT } from "@/utils/quickWorkApi";
-import { CrowdBlock, Errors, EventCard, Flashcard, Hero, QciShell, ReviewRow, Summary, useToast } from "./QciOpenEventUi";
+import { CrowdBlock, EndorseDecision, Errors, EventCard, Flashcard, Hero, QciShell, ReviewRow, Summary, useToast } from "./QciOpenEventUi";
 import { RecordAfter } from "./QciOpenEventClose";
 import { stringsOf } from "./QciOpenEventLead";
 
@@ -47,17 +47,13 @@ export function QciOpenEventFaculty({ eventId }: { eventId: string }) {
     }
 
     const e = view.event;
-    const decide = async (action: "endorse" | "return") => {
-        if (action === "return" && !note.trim()) {
-            setErrors(["Add a short note so the lead knows what to change."]);
-            return;
-        }
+    const decide = async (action: QciEndorseAction, text: string) => {
         setBusy(true);
         try {
-            setView(await qciApi.endorse(e.id, { action, note: note.trim() || undefined }));
+            setView(await qciApi.endorse(e.id, { action, note: text || undefined }));
             window.dispatchEvent(new CustomEvent(QUICK_WORK_FACULTY_PENDING_EVENT));
             setErrors([]);
-            setToast(action === "endorse" ? "Endorsed. Registration is open." : "Sent back to the lead.");
+            setToast(action === "endorse" ? "Endorsed. Registration is open." : action === "reject" ? "Rejected. The lead has been told why." : "Sent back to the lead for changes.");
             window.dispatchEvent(new Event("ciel:quick-work-faculty-pending"));
         } catch (err) {
             setErrors(err instanceof QciApiError ? err.messages : ["Could not save your decision."]);
@@ -220,20 +216,23 @@ export function QciOpenEventFaculty({ eventId }: { eventId: string }) {
                     step="Step 2 of 7"
                 />
                 <div className="sheet">
-                    <Errors errors={errors} />
                     <EventCard e={e} leadName={e.leadName} />
-                    <label className="l" htmlFor="uiNote" style={{ marginTop: 18 }}>
-                        Note to the lead <span className="opt">(needed only if you send it back)</span>
-                    </label>
-                    <textarea className="in" id="uiNote" maxLength={400} value={note} onChange={(ev) => setNote(ev.target.value)} />
-                    <div className="actbar">
-                        <button type="button" className="btn primary" disabled={busy} onClick={() => void decide("endorse")} data-testid="qci-endorse">
-                            Endorse and open registration
-                        </button>
-                        <button type="button" className="btn" disabled={busy} onClick={() => void decide("return")}>
-                            Send back to lead
-                        </button>
+                    <div style={{ marginTop: 18 }}>
+                        <EndorseDecision busy={busy} errors={errors} onDecide={(action, text) => void decide(action, text)} />
                     </div>
+                </div>
+            </QciShell>
+        );
+    }
+
+    /* ---------- Rejected: final, registration never opened ---------- */
+    if (e.stage === "rejected") {
+        return (
+            <QciShell stage="rejected" title={e.title} sub={`${QCI_STAGE_LABEL.rejected} · viewing as Faculty`} summary={summary} toast={toast} {...back}>
+                <Hero stage="rejected" role="faculty" title="You did not endorse this event" intro="Registration never opened, and the lead cannot send this event again." />
+                <div className="sheet">
+                    {view.facultyNote ? <p className="note warn">Your reason: {view.facultyNote}</p> : null}
+                    <EventCard e={e} leadName={e.leadName} />
                 </div>
             </QciShell>
         );

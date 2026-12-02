@@ -1086,3 +1086,85 @@ export function useToast(): [string, (msg: string) => void] {
     }, [msg]);
     return [msg, setMsg];
 }
+
+export type QciEndorseMode = "" | "return" | "reject";
+
+/**
+ * Faculty's one decision before registration opens, on the dashboard and on the no-sign-in email
+ * page: endorse, ask for changes (the lead revises and sends again), or reject (final). Asking for
+ * changes and rejecting each need a note for the lead.
+ */
+export function EndorseDecision({
+    busy,
+    errors,
+    initialMode = "",
+    onDecide,
+}: {
+    busy: boolean;
+    errors: string[];
+    initialMode?: QciEndorseMode;
+    onDecide: (action: "endorse" | "return" | "reject", note: string) => void;
+}) {
+    const [mode, setMode] = useState<QciEndorseMode>(initialMode);
+    const [note, setNote] = useState("");
+    const [localErr, setLocalErr] = useState("");
+    const pick = (m: QciEndorseMode) => {
+        setMode(m);
+        setLocalErr("");
+    };
+    const send = () => {
+        if (!mode) return;
+        if (!note.trim()) {
+            setLocalErr(mode === "reject" ? "Add a short reason so the lead knows why." : "Add a short note so the lead knows what to change.");
+            return;
+        }
+        onDecide(mode, note.trim());
+    };
+    const shown = localErr ? [localErr, ...errors.filter((e) => e !== localErr)] : errors;
+    return (
+        <div data-testid="qci-endorse-decision">
+            <Errors errors={shown} />
+            {mode ? (
+                <>
+                    <label className="l" htmlFor="uiNote">
+                        {mode === "reject" ? "Reason for the lead" : "What should the lead change?"} <span className="req">*</span>
+                    </label>
+                    <textarea
+                        className="in"
+                        id="uiNote"
+                        autoFocus
+                        maxLength={400}
+                        value={note}
+                        onChange={(ev) => setNote(ev.target.value)}
+                        placeholder={mode === "reject" ? "For example: this is not a university-coordinated activity." : "For example: please move it to a Saturday and add the host email."}
+                    />
+                    <p className="hint">
+                        {mode === "reject"
+                            ? "Rejecting is final: registration never opens and the lead cannot send this event again."
+                            : "The event goes back to the lead as a draft. They edit it and send it to you again."}
+                    </p>
+                    <div className="actbar">
+                        <button type="button" className={`btn${mode === "reject" ? " danger" : " primary"}`} disabled={busy} onClick={send} data-testid={mode === "reject" ? "qci-reject-confirm" : "qci-return-confirm"}>
+                            {busy ? "Saving…" : mode === "reject" ? "Reject the event" : "Send back for changes"}
+                        </button>
+                        <button type="button" className="btn" disabled={busy} onClick={() => pick("")}>
+                            Cancel
+                        </button>
+                    </div>
+                </>
+            ) : (
+                <div className="actbar">
+                    <button type="button" className="btn primary" disabled={busy} onClick={() => onDecide("endorse", "")} data-testid="qci-endorse">
+                        {busy ? "Saving…" : "Endorse and open registration"}
+                    </button>
+                    <button type="button" className="btn" disabled={busy} onClick={() => pick("return")} data-testid="qci-return">
+                        Ask for changes
+                    </button>
+                    <button type="button" className="btn danger" disabled={busy} onClick={() => pick("reject")} data-testid="qci-reject">
+                        Reject
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}
