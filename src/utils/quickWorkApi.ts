@@ -197,17 +197,28 @@ export function hasStoredSession(): boolean {
     }
 }
 
-/** Faculty sidebar badge: logs awaiting this faculty member's review, or null when unavailable. */
+/**
+ * Faculty sidebar badge: quick-work logs awaiting this faculty member's review plus QCI open events
+ * waiting for their endorsement, or null when neither count is available.
+ */
 export async function fetchFacultyQuickWorkPending(): Promise<number | null> {
-    try {
-        const res = await authenticatedFetch("/api/v1/faculty/quick-work/pending-count", {}, { redirectToLogin: false });
-        if (!res || !res.ok) return null;
-        const body = (await res.json().catch(() => null)) as { data?: { pending?: unknown } } | null;
-        const n = Number(body?.data?.pending);
+    const count = (body: { data?: unknown } | null, pick: (d: unknown) => unknown) => {
+        const n = Number(pick(body?.data));
         return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
-    } catch {
-        return null;
-    }
+    };
+    const get = async (path: string) => {
+        try {
+            const res = await authenticatedFetch(path, {}, { redirectToLogin: false });
+            if (!res || !res.ok) return null;
+            return (await res.json().catch(() => null)) as { data?: unknown } | null;
+        } catch {
+            return null;
+        }
+    };
+    const [logs, events] = await Promise.all([get("/api/v1/faculty/quick-work/pending-count"), get("/api/v1/faculty/quick-work/open-events/pending-count")]);
+    const a = count(logs, (d) => (d && typeof d === "object" ? (d as { pending?: unknown }).pending : undefined));
+    const b = count(events, (d) => d);
+    return a == null && b == null ? null : (a ?? 0) + (b ?? 0);
 }
 
 /** What the public certificate check returns: that certificate's own facts only. */

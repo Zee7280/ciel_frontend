@@ -75,7 +75,7 @@ test("routes: the open event sits beside the Quick Impact Log without changing i
     const page = read("src/app/dashboard/student/paths/community-service/quick-work/page.tsx");
     assert.match(page, /if \(log\) return <QuickWorkLogForm logId=\{log\} \/>;/);
     assert.match(page, /if \(event\) return <QciOpenEventLead eventId=\{event\} \/>;/);
-    assert.match(page, /if \(join\) return <QciOpenEventJoin code=\{join\} \/>;/);
+    assert.match(page, /if \(join\) return <QciOpenEventJoin key=\{join\} code=\{join\} liveCode=\{/);
     const short = read("src/app/qci/join/[code]/page.tsx");
     assert.match(short, /redirect\(`\/dashboard\/student\/paths\/community-service\/quick-work\?join=\$\{encodeURIComponent\(clean\)\}`\)/);
     const fac = read("src/app/dashboard/faculty/quick-work/page.tsx");
@@ -96,8 +96,8 @@ test("design screens: create, sent to faculty, registration open, endorse, invit
     assert.match(faculty, /title="Endorse this event\?"/);
     assert.match(faculty, /Endorse and open registration/);
     assert.match(faculty, /Send back to lead/);
-    assert.match(join, /title="You’re invited"/);
-    assert.match(join, /title="You’re registered"/);
+    assert.match(join, /"You’re invited",/);
+    assert.match(join, /"You’re registered",/);
     assert.match(join, /Register for this event/);
     assert.match(join, /Cancel my registration/);
     assert.match(ui, /\["reg", "Registered", registered, 3, -7/);
@@ -107,10 +107,15 @@ test("design screens: create, sent to faculty, registration open, endorse, invit
 });
 
 test("privacy: the roster carries no email or phone; the student's own mobile shows only on their form", () => {
-    assert.doesNotMatch(ui.slice(ui.indexOf("export function Roster")), /email|phone/i);
+    // The roster rows and the person row (the live QR and scan dialogs that follow mention "phone" only as the device).
+    assert.doesNotMatch(ui.slice(ui.indexOf("export function PersonRow"), ui.indexOf("/**\n * The check-in desk QR")), /email|phone/i);
     assert.match(join, /value=\{me\?\.phone \|\| ""\} disabled/);
     const api = read("src/utils/qciOpenEventApi.ts");
-    assert.match(api, /export type QciRosterRow = \{ id: string; name: string; studentId: string; department: string; isLead: boolean; walkIn: boolean; registeredAt: string \};/);
+    // proofUrl: a signed photo link the lead gets only for flagged rows while closing the record.
+    assert.match(api, /export type QciRosterRow = \{ id: string; name: string; studentId: string; department: string; isLead: boolean; walkIn: boolean; registeredAt: string; proofUrl\?: string \} & Partial<QciAttendance>;/);
+    const att = api.slice(api.indexOf("export type QciAttendance"), api.indexOf("export type QciRosterRow"));
+    assert.doesNotMatch(att, /email|phone|lat|lng|distance|deviceHash/i);
+    assert.match(api, /export type QciDeskRow = \{ id: string; name: string; studentId: string; checkedIn: boolean \};/);
 });
 
 test("the design CSS is scoped to .qcio and uses the app's fonts", () => {
@@ -129,3 +134,21 @@ test("a new event autosaves right away (the view is set after the draft is creat
     assert.match(lead, /const created = await qciApi\.create\(\{\}\);\s*setId\(created\.event\.id\);[\s\S]{0,140}setView\(created\);/);
     assert.match(lead, /if \(!dirty \|\| !form \|\| view\?\.event\.stage !== "draft"\) return;/);
 });
+
+test("a blocked send is shown beside the button; faculty mail and notice finish before the reply; badge counts open events", () => {
+    const lead = readFileSync(new URL("../src/components/ciel/community-service/quick-work/open-event/QciOpenEventLead.tsx", import.meta.url), "utf8");
+    const at = (x) => lead.indexOf(x);
+    assert.ok(at('<Errors errors={errors} id="errBoxSend" />') > 0 && at('<Errors errors={errors} id="errBoxSend" />') < at('data-testid="qci-send"'));
+    assert.equal((lead.match(/getElementById\("errBoxSend"\)/g) || []).length, 2);
+    const api = readFileSync(new URL("../src/utils/quickWorkApi.ts", import.meta.url), "utf8");
+    assert.match(api, /"\/api\/v1\/faculty\/quick-work\/open-events\/pending-count"/);
+    const fac = readFileSync(new URL("../src/components/ciel/community-service/quick-work/open-event/QciOpenEventFaculty.tsx", import.meta.url), "utf8");
+    assert.match(fac, /note\.trim\(\) \|\| undefined \}\)\);\s*window\.dispatchEvent\(new CustomEvent\(QUICK_WORK_FACULTY_PENDING_EVENT\)\)/);
+    const backendUrl = new URL("../../ciel_backend/src/quick-work/open-event/qci-open-event.service.ts", import.meta.url);
+    if (existsSync(backendUrl)) {
+        const be = readFileSync(backendUrl, "utf8");
+        assert.doesNotMatch(be, /void this\.(notify|mailService)/);
+        assert.match(be, /await this\.mailService\s*\?\.sendQciOpenEventEndorsementRequest/);
+    }
+});
+

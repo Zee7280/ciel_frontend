@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import QRCode from "react-qr-code";
 import { fraunces } from "@/app/fonts/fraunces";
 import {
     QCI_ROMAN,
@@ -15,15 +16,25 @@ import {
     QCI_STAGE_PILL,
     QCI_TRACK,
     QCI_TRACK_AT,
+    QCI_STATUS_META,
     activityLabel,
     longDate,
     nameTint,
+    qciCheckUrl,
+    qciCrowd,
+    qciEnded,
+    qciFormatHours,
+    qciStatusLabel,
+    qciStatusOf,
+    qciTimeOf,
+    qciWhere,
     sdgStyle,
     t12,
     type QciIconName,
+    type QciPersonStatus,
     type QciStage,
 } from "@/utils/qciOpenEvent";
-import type { QciEventPublic, QciRosterRow } from "@/utils/qciOpenEventApi";
+import { QciApiError, qciApi, type QciAttendance, type QciEventPublic, type QciRecord, type QciReviewRow, type QciRosterRow, type QciStats, type QciTrailLine } from "@/utils/qciOpenEventApi";
 import { QUICK_WORK_HREF } from "@/utils/quickWorkApi";
 import "./qci-open-event.css";
 
@@ -102,9 +113,9 @@ export function Icon({ name }: { name: QciIconName }) {
 /** `--k` / `--kd`: one of the seven stage colours. */
 export const kvars = (n: number) => ({ "--k": `var(--s${n})`, "--kd": `var(--d${n})` }) as CSSProperties;
 
-export type QciRole = "lead" | "faculty" | "student";
-const ROLE_LABEL: Record<QciRole, string> = { lead: "Team lead", faculty: "Faculty", student: "Student" };
-const ROLE_ICON: Record<QciRole, QciIconName> = { lead: "star", faculty: "cap", student: "user" };
+export type QciRole = "lead" | "faculty" | "student" | "ciel";
+const ROLE_LABEL: Record<QciRole, string> = { lead: "Team lead", faculty: "Faculty", student: "Student", ciel: "CIEL PK" };
+const ROLE_ICON: Record<QciRole, QciIconName> = { lead: "star", faculty: "cap", student: "user", ciel: "shield" };
 
 export function Seal({ children }: { children: ReactNode }) {
     return (
@@ -184,10 +195,10 @@ export function Field({
     );
 }
 
-export function Errors({ errors }: { errors: string[] }) {
+export function Errors({ errors, id = "errBox" }: { errors: string[]; id?: string }) {
     if (!errors.length) return null;
     return (
-        <div className="errors" role="alert" id="errBox">
+        <div className="errors" role="alert" id={id}>
             <b>Please check the following:</b>
             <ul>
                 {errors.map((e) => (
@@ -211,7 +222,7 @@ export function SdgList({ list, names }: { list: number[]; names?: boolean }) {
     );
 }
 
-function Row({ k, children }: { k: string; children: ReactNode }) {
+export function Row({ k, children }: { k: string; children: ReactNode }) {
     return (
         <div className="srow">
             <dt>{k}</dt>
@@ -235,7 +246,18 @@ export type QciSummaryInput = {
     joinCode?: string | null;
     capacity: string | number;
     registered?: number;
+    /** Server counts (design): checked in and proof from check-in on; verified and person-hours after the event. */
+    stats?: QciStats | null;
+    /** The record trail, newest first. */
+    trail?: QciTrailLine[] | null;
 };
+
+/** When a trail line happened, in Pakistan time: "Wed, 2 Dec 2026 · 9:05 AM". */
+function trailAt(iso: string) {
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return "";
+    return `${longDate(new Date(d.getTime() + 5 * 3600e3).toISOString().slice(0, 10))} · ${qciTimeOf(iso)}`;
+}
 
 export function Summary({ s }: { s: QciSummaryInput }) {
     const at = ["draft", "endorse", "open", "live", "proof", "faculty", "host", "ciel", "approved"].indexOf(s.stage);
@@ -276,10 +298,48 @@ export function Summary({ s }: { s: QciSummaryInput }) {
                         <span>registered</span>
                     </div>
                 )}
+                {at >= 3 && s.stats ? (
+                    <>
+                        <div className="stat">
+                            <b>{s.stats.checkedIn}</b>
+                            <span>checked in</span>
+                        </div>
+                        <div className="stat">
+                            <b>{s.stats.proofs}</b>
+                            <span>proof received</span>
+                        </div>
+                    </>
+                ) : null}
+                {at >= 4 && s.stats ? (
+                    <>
+                        <div className="stat">
+                            <b>{s.stats.credited}</b>
+                            <span>verified students</span>
+                        </div>
+                        <div className="stat">
+                            <b>{qciFormatHours(s.stats.minutes)} h</b>
+                            <span>person-hours</span>
+                        </div>
+                    </>
+                ) : null}
             </div>
             <p className="hint" style={{ marginTop: 16 }}>
                 Hours count only after faculty approval and CIEL PK final approval.
             </p>
+            {s.trail?.length ? (
+                <details className="trailog" id="trail" data-testid="qci-trail">
+                    <summary>Record trail ({s.trail.length})</summary>
+                    <ol>
+                        {s.trail.map((x, i) => (
+                            <li key={`${x.at}-${i}`}>
+                                <b>{x.who}</b> {x.what}
+                                <br />
+                                {trailAt(x.at)}
+                            </li>
+                        ))}
+                    </ol>
+                </details>
+            ) : null}
         </aside>
     );
 }
@@ -289,7 +349,7 @@ export function EventFacts({ e, leadName }: { e: QciEventPublic; leadName?: stri
         <dl className="fc-body" style={{ margin: 0 }}>
             <Row k="Led by">{[leadName, e.department].filter(Boolean).join(", ")}</Row>
             <Row k="Faculty">{e.facultyName}</Row>
-            {e.host.trim() ? <Row k="Host">{e.host}</Row> : null}
+            {e.host.trim() ? <Row k="Host">{`${e.host}${e.hostConfirms ? " (confirms after the event)" : ""}`}</Row> : null}
             {e.sdgs.length ? (
                 <Row k="SDGs">
                     <SdgList list={e.sdgs} names />
@@ -313,25 +373,42 @@ export function EventCard({ e, leadName }: { e: QciEventPublic; leadName?: strin
                 <p>
                     {longDate(e.eventDate)}, {t12(e.startTime)} to {t12(e.endTime)}
                 </p>
-                <p>{e.online ? "Online event" : e.location}</p>
+                <p>{qciWhere(e)}</p>
             </div>
             <EventFacts e={e} leadName={leadName} />
         </div>
     );
 }
 
-/** The five-stamp volunteer pass. Phase 1 stamps "Registered"; the rest light up in later phases. */
-export function PassCard({ e, name, studentId, registered, walkIn }: { e: QciEventPublic; name: string; studentId: string; registered: boolean; walkIn?: boolean }) {
+/** The five-stamp volunteer pass: registered, checked in, checked out (times), proof, credited. */
+export function PassCard({
+    e,
+    name,
+    studentId,
+    registered,
+    walkIn,
+    att,
+}: {
+    e: QciEventPublic;
+    name: string;
+    studentId: string;
+    registered: boolean;
+    walkIn?: boolean;
+    att?: Partial<QciAttendance> | null;
+}) {
+    const inAt = att?.checkInAt ?? null;
+    const outAt = att?.checkOutAt ?? att?.adjustedOutAt ?? null;
+    const credited = e.stage === "approved" && (att?.creditedMinutes ?? 0) > 0;
     const stamps: Array<[string, string, boolean, number, number, string]> = [
         ["reg", "Registered", registered, 3, -7, registered && walkIn ? "walk-in" : ""],
-        ["in", "Checked in", false, 4, 6, ""],
-        ["out", "Checked out", false, 2, -5, ""],
-        ["proof", "Proof added", false, 5, 8, ""],
-        ["credit", "Credited", false, 7, -6, ""],
+        ["in", "Checked in", Boolean(inAt), 4, 6, inAt ? qciTimeOf(inAt) : ""],
+        ["out", "Checked out", Boolean(outAt), 2, -5, outAt ? qciTimeOf(outAt) : ""],
+        ["proof", "Proof added", Boolean(att?.hasProof), 5, 8, ""],
+        ["credit", "Credited", credited, 7, -6, credited ? `${qciFormatHours(att?.creditedMinutes ?? 0)} h` : ""],
     ];
     const got = stamps.filter((x) => x[2]).length;
     return (
-        <section className="pass" aria-label="Your volunteer pass">
+        <section className="pass" aria-label="Your volunteer pass" data-testid="qci-pass">
             <div className="pass-top">
                 <small>
                     <span>Volunteer pass</span>
@@ -341,7 +418,7 @@ export function PassCard({ e, name, studentId, registered, walkIn }: { e: QciEve
                 <span className="ln">
                     {longDate(e.eventDate)}, {t12(e.startTime)} to {t12(e.endTime)}
                 </span>
-                <span className="ln">{e.online ? "Online event" : e.location}</span>
+                <span className="ln">{qciWhere(e)}</span>
             </div>
             <div className="pass-me">
                 <b>{name}</b>
@@ -350,7 +427,7 @@ export function PassCard({ e, name, studentId, registered, walkIn }: { e: QciEve
             <div className="pass-cut" />
             <ol className="stamps">
                 {stamps.map(([k, l, on, n, r, sub]) => (
-                    <li key={k} className={on ? "on" : ""} style={{ ...kvars(n), ["--r" as string]: `${r}deg` } as CSSProperties}>
+                    <li key={k} className={on ? "on" : ""} data-stamp={k} style={{ ...kvars(n), ["--r" as string]: `${r}deg` } as CSSProperties}>
                         <span className="stamp">
                             <Seal>
                                 <Icon name="tick" />
@@ -366,69 +443,176 @@ export function PassCard({ e, name, studentId, registered, walkIn }: { e: QciEve
     );
 }
 
-/** Registered vs spots left, one dot per seat (registration stage). */
-export function CrowdBlock({ registered, capacity, rows }: { registered: number; capacity: number; rows: QciRosterRow[] }) {
-    const slots = Math.max(0, Math.min(capacity, 500) - registered);
+/** Everyone on the event as dots: seats while registration is open, arrivals while live, outcomes after. */
+export function CrowdBlock({ stage = "open", capacity, rows }: { stage?: QciStage; registered?: number; capacity: number; rows: QciRosterRow[] }) {
+    const c = qciCrowd(rows, stage);
+    let big: [number, string];
+    let items: Array<[string, number, string]>;
+    if (stage === "open" || stage === "endorse" || stage === "draft") {
+        big = [c.total, `of ${capacity} registered`];
+        items = [
+            ["d-open", c.total, "registered"],
+            ["d-slot", Math.max(0, capacity - c.total), "spots left"],
+        ];
+    } else if (stage === "live") {
+        big = [c.attended, `of ${c.total} checked in`];
+        items = [
+            ["d-onsite", c.by.onsite, "on site now"],
+            ["d-left", c.by.left, "checked out"],
+            ["d-reg", c.by.reg, "not arrived"],
+        ];
+    } else {
+        const credited = c.by.verified + c.by.cleared;
+        big = [
+            credited,
+            stage === "approved" ? "students credited" : stage === "proof" ? `ready to credit, of ${c.attended} who attended` : `verified, of ${c.attended} who attended`,
+        ];
+        items = (
+            [
+                ["d-verified", c.by.verified, "auto-verified"],
+                ["d-cleared", c.by.cleared, "cleared by lead"],
+                ["d-flagged", c.by.flagged, "need review"],
+                ["d-noproof", c.by.noproof, stage === "proof" ? "proof pending" : "no proof"],
+                ["d-noshow", c.by.noshow, "no-show"],
+                ["d-rejected", c.by.rejected, "not credited"],
+            ] as Array<[string, number, string]>
+        ).filter((x) => x[1]);
+    }
+    const slots = stage === "open" ? Math.max(0, Math.min(capacity, 500) - c.total) : 0;
+    const cls = (p: QciRosterRow) => (stage === "open" ? "d-open" : `d-${qciStatusOf(p, stage)}`);
     return (
-        <section className="crowd" aria-label="Everyone on this event">
+        <section className="crowd" aria-label="Everyone on this event" data-testid="qci-crowd">
             <p className="big">
-                <b>{registered}</b>
-                <span>of {capacity} registered</span>
+                <b>{big[0]}</b>
+                <span>{big[1]}</span>
             </p>
             <div className="dots" aria-hidden="true">
                 {rows.map((p) => (
-                    <i key={p.id} className={`d-open${p.isLead ? " lead" : ""}`} />
+                    <i key={p.id} className={`${cls(p)}${p.isLead ? " lead" : ""}`} />
                 ))}
                 {Array.from({ length: slots }, (_, i) => (
                     <i key={`s${i}`} className="d-slot" />
                 ))}
             </div>
             <p className="legend">
-                <span>
-                    <i className="d-open" />
-                    <b>{registered}</b> registered
-                </span>
-                <span>
-                    <i className="d-slot" />
-                    <b>{Math.max(0, capacity - registered)}</b> spots left
-                </span>
+                {items.map(([k, n, l]) => (
+                    <span key={k}>
+                        <i className={k} />
+                        <b>{n}</b> {l}
+                    </span>
+                ))}
             </p>
         </section>
     );
 }
 
-export function Roster({ rows }: { rows: QciRosterRow[] }) {
+const ROSTER_FILTERS = (stage: QciStage): Array<[string, string]> =>
+    stage === "open"
+        ? [
+              ["all", "All"],
+              ["marshal", "Marshals"],
+          ]
+        : stage === "live"
+          ? [
+                ["all", "All"],
+                ["onsite", "On site"],
+                ["left", "Checked out"],
+                ["reg", "Not arrived"],
+            ]
+          : [
+                ["all", "All"],
+                ["verified", "Auto-verified"],
+                ["flagged", "Needs review"],
+                ["cleared", "Cleared"],
+                ["noproof", stage === "proof" ? "Proof pending" : "No proof"],
+                ["noshow", "No-show"],
+                ["rejected", "Not credited"],
+            ];
+
+export function PersonRow({ p, stage, actions }: { p: QciRosterRow; stage: QciStage; actions?: ReactNode }) {
+    const st: QciPersonStatus = qciStatusOf(p, stage);
+    const tone = QCI_STATUS_META[st][1];
+    const shownLabel = qciStatusLabel(st, stage);
+    const flags = qciEnded(stage) && p.checkInAt ? (p.flags ?? []) : [];
+    return (
+        <div className="person" data-person={p.id}>
+            <span className="av" style={kvars(nameTint(p.name))}>
+                {p.name.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="who">
+                <b>
+                    {p.name}
+                    {p.isLead ? " (activity lead)" : ""}
+                    {p.marshal ? " (marshal)" : ""}
+                </b>
+                <small>
+                    {p.studentId || "Student ID"}
+                    {p.department ? `, ${p.department}` : ""}
+                </small>
+                {p.checkInAt ? (
+                    <small>
+                        In {qciTimeOf(p.checkInAt)}
+                        {p.checkOutAt ? `, out ${qciTimeOf(p.checkOutAt)}` : p.adjustedOutAt ? `, out ${qciTimeOf(p.adjustedOutAt)} (set by lead)` : ""}
+                    </small>
+                ) : null}
+                {flags.map((f) => (
+                    <span key={f} className="flag">
+                        {f}
+                    </span>
+                ))}
+            </div>
+            <div className="side">
+                {qciEnded(stage) && p.minutes && st !== "rejected" && st !== "noshow" ? (
+                    <span className="hrs">{qciFormatHours(stage === "approved" ? (p.creditedMinutes ?? 0) : p.minutes)} h</span>
+                ) : null}
+                <span className={`pill ${stage === "open" && p.walkIn ? "draft" : tone}`}>{stage === "open" ? (p.walkIn ? "Walk-in" : "Registered") : shownLabel}</span>
+                {actions}
+            </div>
+        </div>
+    );
+}
+
+export function Roster({
+    rows,
+    stage = "open",
+    title = "Roster",
+    actions,
+}: {
+    rows: QciRosterRow[];
+    stage?: QciStage;
+    title?: string;
+    actions?: (p: QciRosterRow) => ReactNode;
+}) {
     const [q, setQ] = useState("");
+    const [filter, setFilter] = useState("all");
     const [shown, setShown] = useState(25);
     const needle = q.trim().toLowerCase();
-    const list = rows.filter((p) => !needle || p.name.toLowerCase().includes(needle) || p.studentId.toLowerCase().includes(needle));
+    const filters = ROSTER_FILTERS(stage);
+    const count = (k: string) => (k === "all" ? rows.length : k === "marshal" ? rows.filter((p) => p.marshal).length : rows.filter((p) => qciStatusOf(p, stage) === k).length);
+    const active = filters.some(([k]) => k === filter) ? filter : "all";
+    const list = rows.filter((p) => {
+        if (active === "marshal" && !p.marshal) return false;
+        if (active !== "all" && active !== "marshal" && qciStatusOf(p, stage) !== active) return false;
+        return !needle || p.name.toLowerCase().includes(needle) || p.studentId.toLowerCase().includes(needle);
+    });
     return (
         <>
             <div className="row-between">
-                <h3>Roster</h3>
+                <h3>{title}</h3>
                 <span className="badge">{rows.length} registered</span>
+            </div>
+            <div className="chips">
+                {filters.map(([k, l]) => (
+                    <button key={k} type="button" className="tpl" aria-pressed={active === k} onClick={() => setFilter(k)}>
+                        {l} {count(k)}
+                    </button>
+                ))}
             </div>
             <input className="in" id="rosterSearch" aria-label="Search the roster" placeholder="Search by name or student ID" value={q} onChange={(e) => setQ(e.target.value)} />
             <div id="rosterList" style={{ marginTop: 8 }}>
                 {!list.length ? <p className="hint">{rows.length ? "No one matches." : "No one has registered yet."}</p> : null}
                 {list.slice(0, shown).map((p) => (
-                    <div key={p.id} className="person">
-                        <span className="av" style={kvars(nameTint(p.name))}>
-                            {p.name.slice(0, 1).toUpperCase()}
-                        </span>
-                        <div className="who">
-                            <b>
-                                {p.name}
-                                {p.isLead ? " (activity lead)" : ""}
-                            </b>
-                            <small>
-                                {p.studentId || "Student ID"}, {p.department}
-                            </small>
-                        </div>
-                        <div className="side">
-                            <span className="pill draft">{p.walkIn ? "Walk-in" : "Registered"}</span>
-                        </div>
-                    </div>
+                    <PersonRow key={p.id} p={p} stage={stage} actions={actions?.(p)} />
                 ))}
                 {list.length > shown ? (
                     <button type="button" className="btn sm" style={{ marginTop: 8 }} onClick={() => setShown((n) => n + 25)}>
@@ -438,6 +622,358 @@ export function Roster({ rows }: { rows: QciRosterRow[] }) {
             </div>
         </>
     );
+}
+
+/**
+ * The check-in desk QR: a link with the live code that changes every 30 seconds (fetched from the
+ * server, never computed here). The phone's camera opens the link and the app records the scan.
+ */
+/**
+ * The live code from the server: one request at a time, the next one only when the code expires
+ * (or 10 s after an error), and nothing after the page closes. Never computed here.
+ */
+function useLiveCode(eventId: string) {
+    const [live, setLive] = useState<{ code: string; until: number } | null>(null);
+    const [left, setLeft] = useState(30);
+    const [error, setError] = useState("");
+    useEffect(() => {
+        let alive = true;
+        let t: number | undefined;
+        const load = (delay: number) => {
+            t = window.setTimeout(() => {
+                qciApi.live(eventId).then(
+                    (r) => {
+                        if (!alive) return;
+                        setLive({ code: r.code, until: Date.now() + r.secondsLeft * 1000 });
+                        setError("");
+                        load(Math.max(1, r.secondsLeft) * 1000 + 200);
+                    },
+                    (err: unknown) => {
+                        if (!alive) return;
+                        setError(err instanceof QciApiError ? err.message : "Could not load the live code.");
+                        load(10_000);
+                    },
+                );
+            }, delay);
+        };
+        load(0);
+        return () => {
+            alive = false;
+            if (t) window.clearTimeout(t);
+        };
+    }, [eventId]);
+    useEffect(() => {
+        if (!live) return;
+        const tick = () => setLeft(Math.max(0, Math.ceil((live.until - Date.now()) / 1000)));
+        const timer = window.setInterval(tick, 500);
+        return () => window.clearInterval(timer);
+    }, [live]);
+    return { live, left, error };
+}
+
+/**
+ * The check-in desk QR: a link with the live code that changes every 30 seconds (fetched from the
+ * server, never computed here). The phone's camera opens the link and the app records the scan.
+ */
+export function LiveQr({ eventId, joinCode, online, radiusMeters, extra }: { eventId: string; joinCode: string; online: boolean; radiusMeters: number; extra?: ReactNode }) {
+    const { live, left, error } = useLiveCode(eventId);
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://cielpk.com";
+    const url = live ? qciCheckUrl(origin, joinCode, live.code) : "";
+    const shown = live ? `${live.code.slice(0, 3)} ${live.code.slice(3)}` : "··· ···";
+    return (
+        <div className="qrwrap" data-testid="qci-live-qr">
+            <div className="qr" id="liveQr" aria-hidden="true">
+                {url ? <QRCode value={url} size={156} style={{ width: "100%", height: "auto" }} /> : null}
+            </div>
+            <div className="qrside">
+                <span className="lbl">{online ? "Live session code" : "Live check-in code"}</span>
+                <div className="code" id="liveCode" data-testid="qci-live-code">
+                    {shown}
+                </div>
+                <p className="count">
+                    <svg className="ring" viewBox="0 0 26 26" aria-hidden="true">
+                        <circle className="bg" cx="13" cy="13" r="10" />
+                        <circle className="fg" cx="13" cy="13" r="10" strokeDasharray="62.83" strokeDashoffset={(62.83 * (1 - left / 30)).toFixed(2)} />
+                    </svg>
+                    <span id="liveCount">New code in {left} s</span>
+                </p>
+                <p className="hint">
+                    The code changes every 30 seconds, so a forwarded screenshot does not work.
+                    {online ? "" : ` Each scan also checks GPS against the venue pin (${radiusMeters} m).`}
+                    {extra}
+                </p>
+                {error ? <p className="note warn">{error}</p> : null}
+            </div>
+        </div>
+    );
+}
+
+/** The exit sign (design): hold it up at the exit so nobody leaves without scanning out. */
+export function ExitSignModal({ eventId, joinCode, online, hoursStop, outCloses, onClose }: { eventId: string; joinCode: string; online: boolean; hoursStop: string; outCloses: string; onClose: () => void }) {
+    const { live, error } = useLiveCode(eventId);
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [onClose]);
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://cielpk.com";
+    const url = live ? qciCheckUrl(origin, joinCode, live.code) : "";
+    return (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" onClick={(e) => e.target === e.currentTarget && onClose()} data-testid="qci-exit-sign">
+            <div className="box">
+                <header>
+                    <h2 id="mTitle">Exit sign</h2>
+                    <button type="button" className="x" onClick={onClose} aria-label="Close">
+                        ×
+                    </button>
+                </header>
+                <div className="sign">
+                    <b>
+                        Leaving?
+                        <br />
+                        {online ? "Check out first." : "Scan out first."}
+                    </b>
+                    <div className="qr" aria-hidden="true">
+                        {url ? <QRCode value={url} size={156} style={{ width: "100%", height: "auto" }} /> : null}
+                    </div>
+                    <div className="code">{live ? `${live.code.slice(0, 3)} ${live.code.slice(3)}` : "··· ···"}</div>
+                    <p>
+                        Hours stop at {hoursStop}. Check-out closes at {outCloses}.
+                    </p>
+                </div>
+                {error ? <p className="note warn">{error}</p> : null}
+                <p className="hint" style={{ marginTop: 12 }}>
+                    Hold this up at the exit or put it on a screen. The code keeps changing.
+                </p>
+                <div style={{ marginTop: 14 }}>
+                    <button type="button" className="btn primary" onClick={onClose} autoFocus>
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/** "You're checked in / out": the stamp and every check the server made. */
+export function ScanResultModal({ kind, at, checks, onClose }: { kind: "in" | "out"; at: string | null; checks: Array<{ ok: boolean; label: string }>; onClose: () => void }) {
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [onClose]);
+    return (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" onClick={(e) => e.target === e.currentTarget && onClose()} data-testid="qci-scan-result">
+            <div className="box narrow">
+                <header>
+                    <h2 id="mTitle">{kind === "in" ? "You’re checked in" : "You’re checked out"}</h2>
+                    <button type="button" className="x" onClick={onClose} aria-label="Close">
+                        ×
+                    </button>
+                </header>
+                <div className="bigstamp" style={kvars(kind === "in" ? 4 : 2)}>
+                    <span className="seal big">
+                        <i />
+                        <em>
+                            <Icon name="tick" />
+                            <b>{qciTimeOf(at)}</b>
+                        </em>
+                    </span>
+                </div>
+                <ul className="checks">
+                    {checks.map((c) => (
+                        <li key={c.label}>
+                            <span className={`ic ${c.ok ? "ok" : "no"}`}>{c.ok ? <Icon name="tick" /> : "!"}</span>
+                            <span>{c.label}</span>
+                        </li>
+                    ))}
+                </ul>
+                <p className="hint" style={{ marginTop: 14 }}>
+                    {kind === "in" ? "Scan again when you leave." : "Now add one photo and a caption as your proof."}
+                </p>
+                <div style={{ marginTop: 16 }}>
+                    <button type="button" className="btn primary" onClick={onClose} autoFocus>
+                        Done
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+export function ConfirmModal({
+    title,
+    children,
+    confirm,
+    cancel,
+    busy,
+    onConfirm,
+    onClose,
+}: {
+    title: string;
+    children: ReactNode;
+    confirm: string;
+    cancel: string;
+    busy?: boolean;
+    onConfirm: () => void;
+    onClose: () => void;
+}) {
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [onClose]);
+    return (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" onClick={(e) => e.target === e.currentTarget && onClose()}>
+            <div className="box narrow">
+                <header>
+                    <h2 id="mTitle">{title}</h2>
+                    <button type="button" className="x" onClick={onClose} aria-label="Close">
+                        ×
+                    </button>
+                </header>
+                <p style={{ fontSize: 13, color: "var(--muted)", margin: 0 }}>{children}</p>
+                <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+                    <button type="button" className="btn" onClick={onClose}>
+                        {cancel}
+                    </button>
+                    <button type="button" className="btn primary" disabled={busy} onClick={onConfirm} data-testid="qci-confirm">
+                        {confirm}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/** The event flashcard (design): KPIs, what we did, verification counts and the event evidence. */
+export function Flashcard({ e, record, leadName, leadStudentId }: { e: QciEventPublic; record: QciRecord; leadName?: string; leadStudentId?: string }) {
+    const k = record.kpis;
+    const by = (x: string) => k.by[x] ?? 0;
+    const fmt = (n: number | null) => (n == null ? "—" : n.toLocaleString("en-US"));
+    return (
+        <div className="fc" data-testid="qci-flashcard">
+            <div className={`fc-head${e.stage === "approved" ? " sealed" : ""}`}>
+                {e.stage === "approved" ? (
+                    <Seal>
+                        <Icon name="tick" />
+                    </Seal>
+                ) : null}
+                <small>{activityLabel(e)}</small>
+                <h3>{e.title}</h3>
+                <p>
+                    {longDate(e.eventDate)}, {t12(e.startTime)} to {t12(e.endTime)}
+                </p>
+                <p>{qciWhere(e)}</p>
+            </div>
+            <div className="fc-kpis">
+                <div>
+                    <b>{qciFormatHours(k.minutes)} h</b>
+                    <span>verified person-hours</span>
+                </div>
+                <div>
+                    <b>{k.credited}</b>
+                    <span>students verified of {k.attended} attended</span>
+                </div>
+                <div>
+                    <b>{fmt(record.peopleReached)}</b>
+                    <span>people reached{record.peopleTarget != null ? ` (target ${fmt(record.peopleTarget)})` : ""}</span>
+                </div>
+            </div>
+            <dl className="fc-body" style={{ margin: 0 }}>
+                <Row k="What we did">{record.summary}</Row>
+                <Row k="SDGs">{e.sdgs.length ? <SdgList list={e.sdgs} names /> : ""}</Row>
+                <Row k="Host">{e.host}</Row>
+                <Row k="Lead">{[leadName || e.leadName, leadStudentId].filter(Boolean).join(", ")}</Row>
+                <Row k="Faculty">{e.facultyName}</Row>
+                <Row k="University">{[e.university, e.department].filter(Boolean).join(", ")}</Row>
+                <Row k="Verification">
+                    {`${by("verified")} auto-verified, ${by("cleared")} cleared by lead, ${by("rejected")} not credited, ${by("noproof")} no proof, ${by("noshow")} no-show`}
+                </Row>
+            </dl>
+            {record.evidence.length ? (
+                <div className="fc-ev">
+                    {record.evidence.map((ev) => (
+                        <div key={ev.url || ev.name}>
+                            {/* eslint-disable-next-line @next/next/no-img-element -- signed S3 links of uploaded evidence */}
+                            <div className="t">{ev.type.startsWith("image/") && ev.url ? <img src={ev.url} alt="" /> : ev.name.split(".").pop()?.toUpperCase()}</div>
+                            {ev.caption}
+                        </div>
+                    ))}
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+/** A student in the faculty review: photo, times, flags, caption, hours and the reject toggle. */
+export function ReviewRow({ p, busy, onToggle }: { p: QciReviewRow; busy?: boolean; onToggle?: (p: QciReviewRow) => void }) {
+    const out = p.checkOutAt || p.adjustedOutAt;
+    const leadRejected = p.leadDecision === "rejected";
+    return (
+        <div className="person top" data-review={p.id}>
+            <span className="av lg" style={kvars(nameTint(p.name))}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- signed S3 links of uploaded evidence */}
+                {p.proofUrl ? <img src={p.proofUrl} alt="" /> : p.name.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="who">
+                <b>
+                    {p.name}
+                    {p.isLead ? " (activity lead)" : ""}
+                </b>
+                <small>{p.studentId || "Student ID"}</small>
+                <small>
+                    In {qciTimeOf(p.checkInAt)}, out {qciTimeOf(out)}
+                    {p.adjustedOutAt && !p.checkOutAt ? " (set by lead)" : ""}
+                </small>
+                {(p.flags ?? []).map((f) => (
+                    <span key={f} className="flag">
+                        {f}
+                    </span>
+                ))}
+                <small>{p.isLead ? "Proof: the event evidence above" : `“${p.proofCaption || ""}”`}</small>
+            </div>
+            <div className="side">
+                {p.facultyRejected || leadRejected ? null : <span className="hrs">{qciFormatHours(p.minutes ?? 0)} h</span>}
+                {p.facultyRejected ? (
+                    <>
+                        <span className="pill bad">Rejected by you</span>
+                        {onToggle ? (
+                            <button type="button" className="rm" disabled={busy} onClick={() => onToggle(p)}>
+                                Undo
+                            </button>
+                        ) : null}
+                    </>
+                ) : leadRejected ? (
+                    <span className="pill bad">Rejected by lead</span>
+                ) : onToggle ? (
+                    <button type="button" className="btn sm danger" disabled={busy} onClick={() => onToggle(p)}>
+                        Reject
+                    </button>
+                ) : null}
+            </div>
+        </div>
+    );
+}
+
+export function TickLi({ ok, children }: { ok: boolean; children: ReactNode }) {
+    return (
+        <li>
+            <span className={`ic${ok ? "" : " no"}`}>{ok ? <Icon name="tick" /> : "!"}</span>
+            <span>{children}</span>
+        </li>
+    );
+}
+
+/** SHA-256 of a file, so the same photo used by two students can be spotted (empty if unavailable). */
+export async function qciFileHash(file: File): Promise<string> {
+    try {
+        const buf = await file.arrayBuffer();
+        const digest = await crypto.subtle.digest("SHA-256", buf);
+        return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+    } catch {
+        return "";
+    }
 }
 
 export function RouteModal({ onClose }: { onClose: () => void }) {

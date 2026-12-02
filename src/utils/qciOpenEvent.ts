@@ -253,6 +253,10 @@ export function qciCreateErrors(v: QciEventForm, today: string, leadEmail: strin
     if (v.facultyEmail.trim() && v.facultyEmail.trim().toLowerCase() === String(leadEmail || "").trim().toLowerCase()) {
         e.push("The coordinating faculty email cannot be a participant’s email.");
     }
+    const host = v.hostEmail.trim().toLowerCase();
+    if (host && [leadEmail, v.facultyEmail].some((x) => String(x || "").trim().toLowerCase() === host)) {
+        e.push("The host email must be the host organisation’s, not yours or the faculty’s.");
+    }
     return e;
 }
 
@@ -333,4 +337,143 @@ export function nameTint(name: string): number {
 
 export function qciJoinUrl(origin: string, code: string): string {
     return `${origin.replace(/\/$/, "")}/qci/join/${encodeURIComponent(code)}`;
+}
+
+/* ---------------- phase 2: live check-in ---------------- */
+
+export type QciPersonStatus = "reg" | "onsite" | "left" | "noshow" | "noproof" | "verified" | "flagged" | "cleared" | "rejected";
+
+/** Design wording and pill colour for each attendance status. */
+export const QCI_STATUS_META: Record<QciPersonStatus, [string, "draft" | "ok" | "wait" | "bad"]> = {
+    reg: ["Registered", "draft"],
+    onsite: ["On site", "ok"],
+    left: ["Checked out", "draft"],
+    noshow: ["No-show", "draft"],
+    noproof: ["No proof", "wait"],
+    verified: ["Auto-verified", "ok"],
+    flagged: ["Needs review", "wait"],
+    cleared: ["Cleared by lead", "ok"],
+    rejected: ["Not credited", "bad"],
+};
+
+export const qciEnded = (stage: QciStage) => !["draft", "endorse", "open", "live"].includes(stage);
+
+type AttendanceLike = { checkInAt?: string | null; checkOutAt?: string | null; flags?: string[]; status?: string };
+
+/** Before the end: registered / on site / checked out. After: the server's status (no-show, proof, flags, decisions). */
+export function qciStatusOf(p: AttendanceLike, stage: QciStage): QciPersonStatus {
+    if (!qciEnded(stage)) return !p.checkInAt ? "reg" : p.checkOutAt ? "left" : "onsite";
+    if (p.status && p.status in QCI_STATUS_META) return p.status as QciPersonStatus;
+    if (!p.checkInAt) return "noshow";
+    return "noproof";
+}
+
+/** Pill wording: "Proof pending" while the proof window is open, "Hours credited" once approved. */
+export function qciStatusLabel(st: QciPersonStatus, stage: QciStage): string {
+    if (st === "noproof" && stage === "proof") return "Proof pending";
+    if (stage === "approved" && (st === "verified" || st === "cleared")) return "Hours credited";
+    return QCI_STATUS_META[st][0];
+}
+
+/** Errors before the lead may submit the record (the server checks the same, in the same words). */
+export function qciCloseErrors(c: {
+    summary: string;
+    evidence: Array<{ caption: string }>;
+    peopleReached: string;
+    peopleTarget: string;
+    flaggedWaiting: number;
+    consent: boolean;
+    honest: boolean;
+}): string[] {
+    const e: string[] = [];
+    if (!c.summary.trim()) e.push("Describe what the group did.");
+    if (!c.evidence.length) e.push("Attach at least one event photo or document.");
+    if (c.evidence.some((x) => !x.caption.trim())) e.push("Add a short caption to each evidence file.");
+    const n = (v: string) => (v.trim() === "" ? null : Number(v));
+    const reached = n(c.peopleReached);
+    const target = n(c.peopleTarget);
+    if (reached !== null && (!Number.isInteger(reached) || reached < 0)) e.push("People reached must be a non-negative whole number.");
+    else if (reached !== null && reached > 10_000_000) e.push("People reached cannot be more than 10,000,000.");
+    if (target !== null && (!Number.isInteger(target) || target < 1)) e.push("People target must be a whole number of 1 or more, or leave it empty.");
+    else if (target !== null && target > 10_000_000) e.push("People target cannot be more than 10,000,000.");
+    if (c.flaggedWaiting) e.push(`Clear or reject every flagged student: ${c.flaggedWaiting} still waiting.`);
+    if (!c.consent || !c.honest) e.push("Confirm evidence consent and the attendance declaration.");
+    return e;
+}
+
+export const QCI_VISIBILITY = ["Faculty, University & CIEL PK only", "Public with consent"] as const;
+export const QCI_CLOSE_MAX = { summary: 1000, caption: 160, evidence: 10 } as const;
+
+export function qciCrowd(rows: AttendanceLike[], stage: QciStage) {
+    const by: Record<QciPersonStatus, number> = { reg: 0, onsite: 0, left: 0, noshow: 0, noproof: 0, verified: 0, flagged: 0, cleared: 0, rejected: 0 };
+    let attended = 0;
+    for (const p of rows) {
+        by[qciStatusOf(p, stage)] += 1;
+        if (p.checkInAt) attended += 1;
+    }
+    return { total: rows.length, attended, by };
+}
+
+/** Clock time in Pakistan for an ISO instant ("9:05 AM"). */
+export function qciTimeOf(iso: string | null | undefined): string {
+    if (!iso) return "";
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return "";
+    const d = new Date(ms + 5 * 3600 * 1000);
+    return t12(d.getUTCHours() * 60 + d.getUTCMinutes());
+}
+
+export const qciFormatHours = (m: number) => (Number.isFinite(m) ? Number((m / 60).toFixed(2)).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "0");
+
+/** A random id this browser keeps for itself, so one phone used for two accounts can be spotted. */
+export function qciDeviceId(): string {
+    const KEY = "ciel_qci_device";
+    try {
+        const have = localStorage.getItem(KEY);
+        if (have && /^[A-Za-z0-9_-]{16,80}$/.test(have)) return have;
+        const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        const bytes = new Uint8Array(24);
+        crypto.getRandomValues(bytes);
+        const id = Array.from(bytes, (b) => abc[b % abc.length]).join("");
+        localStorage.setItem(KEY, id);
+        return id;
+    } catch {
+        return "";
+    }
+}
+
+/** The phone's location for the venue-radius check, or null when refused or unavailable. */
+export function qciLocation(timeoutMs = 9000): Promise<{ lat: number; lng: number } | null> {
+    return new Promise((resolve) => {
+        if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
+        let done = false;
+        const finish = (v: { lat: number; lng: number } | null) => {
+            if (!done) {
+                done = true;
+                resolve(v);
+            }
+        };
+        const t = setTimeout(() => finish(null), timeoutMs + 500);
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                clearTimeout(t);
+                finish({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+            },
+            () => {
+                clearTimeout(t);
+                finish(null);
+            },
+            { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 },
+        );
+    });
+}
+
+/** The link inside the live QR: the phone's camera opens it and the app checks the student in or out. */
+export function qciCheckUrl(origin: string, joinCode: string, liveCode: string): string {
+    return `${origin.replace(/\/+$/, "")}/qci/check/${encodeURIComponent(joinCode)}?c=${encodeURIComponent(liveCode)}`;
+}
+
+/** Where the event happens: the venue, or for an online event the platform the lead named. */
+export function qciWhere(e: { online: boolean; location: string }): string {
+    return e.location?.trim() || (e.online ? "Online event" : "");
 }

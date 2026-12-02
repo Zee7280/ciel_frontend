@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { AlertTriangle, Download, Loader2, Search, Trash2, X } from "lucide-react";
 import { PaginationControls } from "@/components/ui/PaginationControls";
@@ -22,6 +23,7 @@ import {
     QuickWorkStatusPill,
 } from "@/components/ciel/community-service/quick-work/QuickWorkShared";
 import { facultyReminder, revisionReminder } from "@/utils/quickWorkReminders";
+import { QciOpenEventAdmin, QciOpenEventAdminList } from "@/components/ciel/community-service/quick-work/open-event/QciOpenEventAdmin";
 
 const PAGE_SIZE = 20;
 const STATUS_TABS: { value: QuickWorkStatus | ""; label: string }[] = [
@@ -156,7 +158,22 @@ function DeleteLogDialog({ target, onClose, onDeleted }: { target: DeleteTarget;
 }
 
 /** CIEL PK admin oversight of Quick Community Work: every log, stuck reviews, faculty reassignment and export. */
+/** `?event=<id>` opens a QCI open event (read-only CIEL PK view); otherwise the Quick Impact Log queue. */
+function AdminQuickWorkRoute() {
+    const params = useSearchParams();
+    const event = params.get("event");
+    return event ? <QciOpenEventAdmin key={event} eventId={event} /> : <AdminQuickWorkQueue />;
+}
+
 export default function AdminQuickWorkPage() {
+    return (
+        <Suspense fallback={null}>
+            <AdminQuickWorkRoute />
+        </Suspense>
+    );
+}
+
+function AdminQuickWorkQueue() {
     const [filters, setFilters] = useState<AdminQuickWorkFilters>({ status: "", page: 1, limit: PAGE_SIZE });
     // "QCI Approvals / Published" deep-links to a status queue (?status=admin_review).
     useEffect(() => {
@@ -313,6 +330,7 @@ export default function AdminQuickWorkPage() {
                 <Stat label="Sent for review" value={counts ? String(sentForReview) : "—"} />
             </div>
 
+            <QciOpenEventAdminList />
             <div className="rounded-2xl border border-slate-200 bg-white">
                 <div className="flex flex-wrap gap-2 border-b border-slate-100 p-3" role="tablist" aria-label="Status">
                     {STATUS_TABS.map((t) => {

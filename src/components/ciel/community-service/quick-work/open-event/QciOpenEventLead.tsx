@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * QCI open event, team lead (CIEL_PK_QCI_Open_Event_v4): I Create → II Endorse (waiting) → III Register.
- * `?event=new` creates a draft (profile fields filled by the server) and continues at `?event=<id>`.
+ * QCI open event, team lead (CIEL_PK_QCI_Open_Event_v4): I Create → II Endorse (waiting) → III Register
+ * → IV Check-in desk (live QR, marshals, manual check-in, end event). `?event=new` creates a draft
+ * (profile fields filled by the server) and continues at `?event=<id>`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -27,16 +28,20 @@ import {
     qciCreateErrors,
     qciFormFromDraft,
     qciFormToBody,
+    qciCrowd,
     qciJoinUrl,
     sdgStyle,
     t12,
     winLine,
     winShort,
+    windowsOf,
     type QciEventForm,
+    qciWhere,
 } from "@/utils/qciOpenEvent";
 import { QciApiError, qciApi, type QciLeadView } from "@/utils/qciOpenEventApi";
 import { QUICK_WORK_HREF } from "@/utils/quickWorkApi";
-import { CrowdBlock, Errors, EventCard, Field, Hero, Icon, QciShell, Roster, Summary, kvars, useToast } from "./QciOpenEventUi";
+import { ConfirmModal, CrowdBlock, Errors, EventCard, ExitSignModal, Field, Hero, Icon, LiveQr, PersonRow, QciShell, Roster, Summary, kvars, useToast } from "./QciOpenEventUi";
+import { LeadRecordClose, RecordAfter } from "./QciOpenEventClose";
 
 const AUTOSAVE_MS = 1500;
 const stamp = () => new Date().toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -181,7 +186,7 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
         const errs = qciCreateErrors(form, pktToday(), lead.email);
         setErrors(errs);
         if (errs.length) {
-            requestAnimationFrame(() => document.getElementById("errBox")?.scrollIntoView({ block: "center" }));
+            requestAnimationFrame(() => document.getElementById("errBoxSend")?.scrollIntoView({ block: "center" }));
             return;
         }
         setBusy(true);
@@ -194,7 +199,7 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
             window.scrollTo({ top: 0 });
         } catch (e) {
             setErrors(e instanceof QciApiError ? e.messages : ["Could not send the event."]);
-            requestAnimationFrame(() => document.getElementById("errBox")?.scrollIntoView({ block: "center" }));
+            requestAnimationFrame(() => document.getElementById("errBoxSend")?.scrollIntoView({ block: "center" }));
         } finally {
             setBusy(false);
         }
@@ -231,6 +236,46 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
         () => (view?.event.joinCode && typeof window !== "undefined" ? qciJoinUrl(window.location.origin, view.event.joinCode) : ""),
         [view?.event.joinCode],
     );
+
+    const [confirmEnd, setConfirmEnd] = useState(false);
+    const [exitSign, setExitSign] = useState(false);
+    const [desk, setDesk] = useState("");
+    const stageNow = view?.event.stage;
+
+    // While check-in is live, keep the roster and counts current for the desk.
+    useEffect(() => {
+        if (!id || stageNow !== "live") return;
+        const t = window.setInterval(() => {
+            void qciApi
+                .get(id)
+                .then((v) => v.role === "lead" && setView(v))
+                .catch(() => undefined);
+        }, 10000);
+        return () => window.clearInterval(t);
+    }, [id, stageNow]);
+
+    // Before the event day, re-check every minute so "Start check-in" unlocks on time.
+    const [nowMs, setNowMs] = useState(() => Date.now());
+    useEffect(() => {
+        if (stageNow !== "open") return;
+        const t = window.setInterval(() => setNowMs(Date.now()), 30000);
+        return () => window.clearInterval(t);
+    }, [stageNow]);
+
+    const act = async (run: () => Promise<QciLeadView>, ok: string) => {
+        setBusy(true);
+        try {
+            setView(await run());
+            setErrors([]);
+            if (ok) setToast(ok);
+            return true;
+        } catch (e) {
+            setToast(e instanceof QciApiError ? e.message : "Could not save. Try again.");
+            return false;
+        } finally {
+            setBusy(false);
+        }
+    };
 
     const stage = view?.event.stage ?? "draft";
     const titleText = (stage === "draft" ? form?.title : view?.event.title) || "Open event";
@@ -284,7 +329,7 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
             <QciShell
                 stage="draft"
                 title={titleText}
-                sub={`${QCI_STAGE_LABEL.draft} · Team lead`}
+                sub={`${QCI_STAGE_LABEL.draft} · viewing as Team lead`}
                 summary={summary}
                 toast={toast}
                 footer={
@@ -507,8 +552,12 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
                     </p>
                     <p className="note info" style={{ margin: "16px 0 0" }}>
                         <b>Reminders are on by default.</b> Students are reminded the evening before, when check-in opens, before it closes, and before check-out
-                        closes, in the app and by email. You can edit the wording once registration opens.
+                        closes. You can edit the wording once registration opens.
                     </p>
+                    {/* Shown again beside the button: a blocked send must be visible where it was pressed. */}
+                    <div style={{ marginTop: 16 }}>
+                        <Errors errors={errors} id="errBoxSend" />
+                    </div>
                     <div className="actbar">
                         <button type="button" className="btn primary" disabled={busy} onClick={() => void send()} data-testid="qci-send">
                             {busy ? "Sending…" : "Send to faculty for endorsement"}
@@ -530,7 +579,7 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
                 eventDate: e.eventDate,
                 startTime: e.startTime,
                 endTime: e.endTime,
-                location: e.online ? "Online event" : e.location,
+                location: qciWhere(e),
                 checkIn: winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "in"),
                 checkOut: winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "out"),
                 sdgs: e.sdgs,
@@ -538,6 +587,8 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
                 joinCode: e.joinCode,
                 capacity: e.capacity,
                 registered: view.registered,
+                stats: view.stats,
+                trail: view.trail,
             }}
         />
     );
@@ -545,7 +596,7 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
     /* ---------- II · Sent to faculty ---------- */
     if (e.stage === "endorse") {
         return (
-            <QciShell stage="endorse" title={e.title} sub={`${QCI_STAGE_LABEL.endorse} · Team lead`} summary={summary} toast={toast}>
+            <QciShell stage="endorse" title={e.title} sub={`${QCI_STAGE_LABEL.endorse} · viewing as Team lead`} summary={summary} toast={toast}>
                 <Hero stage="endorse" role="lead" title="Sent to faculty" intro={`${e.facultyName} has been asked to endorse this event. Registration opens as soon as they do.`} step="Step 2 of 7" />
                 <div className="sheet">
                     <EventCard e={e} leadName={lead.name || e.leadName} />
@@ -562,8 +613,12 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
     /* ---------- III · Registration open ---------- */
     if (e.stage === "open") {
         const inOpen = winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "in").split(" to ")[0];
+        const unlockMs = e.checkInUnlockAt ? Date.parse(e.checkInUnlockAt) : Number.NaN;
+        const unlocked = Number.isFinite(unlockMs) && nowMs >= unlockMs;
+        const marshals = view.roster.filter((p) => p.marshal).length;
+        const want = Math.max(1, Math.ceil(view.roster.length / 50));
         return (
-            <QciShell stage="open" title={e.title} sub={`${QCI_STAGE_LABEL.open} · Team lead`} summary={summary} toast={toast}>
+            <QciShell stage="open" title={e.title} sub={`${QCI_STAGE_LABEL.open} · viewing as Team lead`} summary={summary} toast={toast}>
                 <Hero stage="open" role="lead" title="Registration is open" intro="Share the link. Students register from their own CIEL account; you do not type anyone in." step="Step 3 of 7" />
                 <div className="sheet">
                     <div className="qrwrap">
@@ -595,32 +650,178 @@ export default function QciOpenEventLead({ eventId }: { eventId: string }) {
                             <p className="hint">{e.audience === "university" ? `Students of ${e.university} only` : "Any CIEL student with the link"}.</p>
                         </div>
                     </div>
-                    <CrowdBlock registered={view.registered} capacity={e.capacity} rows={view.roster} />
+                    <CrowdBlock stage="open" capacity={e.capacity} rows={view.roster} />
+                    <p className="note info">
+                        <b>
+                            {marshals} {marshals === 1 ? "marshal" : "marshals"} appointed, about {want} suggested.
+                        </b>{" "}
+                        Pick them from the roster below, roughly one per 50 students. Marshals can show the live QR and mark students who have no phone.
+                    </p>
                     <div className="actbar flat">
-                        <button type="button" className="btn primary" disabled title="Opens on the event day">
+                        <button
+                            type="button"
+                            className="btn primary"
+                            disabled={busy || !unlocked}
+                            title={unlocked ? undefined : "Opens on the event day"}
+                            onClick={() => void act(() => qciApi.startCheckin(e.id), "Check-in is live. Keep this screen visible.")}
+                            data-testid="qci-start-checkin"
+                        >
                             Start check-in
                         </button>
                         <span className="hint" style={{ margin: 0 }}>
-                            Check-in unlocks when it opens, {inOpen} on the event day.
+                            {unlocked ? "Check-in is open now. Start the desk when you are at the venue." : `Check-in unlocks when it opens, ${inOpen} on the event day.`}
                         </span>
                     </div>
                     <hr />
-                    <Roster rows={view.roster} />
+                    <Roster
+                        rows={view.roster}
+                        stage="open"
+                        actions={(p) =>
+                            p.isLead ? null : (
+                                <>
+                                    <button type="button" className="rm" disabled={busy} onClick={() => void act(() => qciApi.marshal(e.id, p.id, !p.marshal), p.marshal ? `${p.name} is no longer a marshal.` : `${p.name} is now a marshal.`)}>
+                                        {p.marshal ? "Remove marshal" : "Make marshal"}
+                                    </button>
+                                    <button type="button" className="rm" disabled={busy} onClick={() => void act(() => qciApi.removeFromRoster(e.id, p.id), `${p.name} removed from the roster.`)}>
+                                        Remove
+                                    </button>
+                                </>
+                            )
+                        }
+                    />
                 </div>
             </QciShell>
         );
     }
 
-    /* ---------- later stages (next phases) ---------- */
+    /* ---------- IV · Check-in desk ---------- */
+    if (e.stage === "live") {
+        const crowd = qciCrowd(view.roster, "live");
+        const marshals = view.roster.filter((p) => p.marshal).length;
+        const needle = desk.trim().toLowerCase();
+        const hits = needle ? view.roster.filter((p) => !p.checkInAt && (p.name.toLowerCase().includes(needle) || p.studentId.toLowerCase().includes(needle))).slice(0, 5) : [];
+        const stillOn = Math.max(0, crowd.by.onsite - 1);
+        return (
+            <QciShell stage="live" title={e.title} sub={`${QCI_STAGE_LABEL.live} · viewing as Team lead`} summary={summary} toast={toast}>
+                <Hero
+                    stage="live"
+                    role="lead"
+                    title="Check-in desk"
+                    intro={`Keep this screen visible ${e.online ? "in the session" : "at the venue"}. Students scan it when they arrive and again when they leave.`}
+                    step="Step 4 of 7"
+                />
+                <div className="sheet">
+                    <LiveQr
+                        eventId={e.id}
+                        joinCode={e.joinCode || ""}
+                        online={e.online}
+                        radiusMeters={e.radiusMeters}
+                        extra={marshals ? ` Also showing on ${marshals} marshal ${marshals === 1 ? "phone" : "phones"}.` : ""}
+                    />
+                    <CrowdBlock stage="live" capacity={e.capacity} rows={view.roster} />
+                    <p className="hint" style={{ margin: "0 0 12px" }} data-testid="qci-win-line">
+                        {winLine({ ...QCI_BLANK_FORM, ...stringsOf(e) })}
+                    </p>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
+                        <button type="button" className="btn sm" onClick={() => setExitSign(true)} data-testid="qci-exit-sign-open">
+                            Show exit sign
+                        </button>
+                        <button
+                            type="button"
+                            className="btn sm"
+                            disabled={busy}
+                            data-testid="qci-extend-out"
+                            onClick={() =>
+                                void act(
+                                    () => qciApi.extendCheckout(e.id),
+                                    `Check-out now closes at ${t12((windowsOf({ ...QCI_BLANK_FORM, ...stringsOf(e) })?.outClose ?? 0) + 15)}`,
+                                )
+                            }
+                        >
+                            Give 15 more minutes to check out
+                        </button>
+                    </div>
+                    <p className="note info">
+                        <b>Say it on the mic:</b> “Before you leave, open CIEL and {e.online ? "enter the live code" : "scan the QR at the exit"}. It takes five seconds, and your hours depend on it.”
+                    </p>
+                    <h3>No phone or no signal?</h3>
+                    <p className="hint" style={{ margin: "-6px 0 10px" }}>
+                        Find the student and mark them present. Manual entries are flagged for your review.
+                    </p>
+                    <input className="in" id="deskSearch" aria-label="Find a registered student" placeholder="Search registered students by name or ID" value={desk} onChange={(ev) => setDesk(ev.target.value)} />
+                    <div id="deskResults" style={{ marginTop: 8 }}>
+                        {needle && !hits.length ? <p className="hint">No registered student who is still to arrive matches. Walk-ins register by scanning the QR.</p> : null}
+                        {hits.map((p) => (
+                            <PersonRow
+                                key={p.id}
+                                p={p}
+                                stage="live"
+                                actions={
+                                    <button
+                                        type="button"
+                                        className="btn sm"
+                                        disabled={busy}
+                                        onClick={() =>
+                                            void act(async () => {
+                                                const v = await qciApi.present(e.id, p.id);
+                                                setDesk("");
+                                                return v as QciLeadView;
+                                            }, `${p.name} marked present. Flagged for review.`)
+                                        }
+                                    >
+                                        Mark present
+                                    </button>
+                                }
+                            />
+                        ))}
+                    </div>
+                    <div className="actbar">
+                        <button type="button" className="btn primary" disabled={busy} onClick={() => setConfirmEnd(true)} data-testid="qci-end-event">
+                            End event and open proof window
+                        </button>
+                    </div>
+                    <hr />
+                    <Roster rows={view.roster} stage="live" />
+                </div>
+                {exitSign ? (
+                    <ExitSignModal
+                        eventId={e.id}
+                        joinCode={e.joinCode || ""}
+                        online={e.online}
+                        hoursStop={t12(e.endTime)}
+                        outCloses={t12(windowsOf({ ...QCI_BLANK_FORM, ...stringsOf(e) })?.outClose ?? 0)}
+                        onClose={() => setExitSign(false)}
+                    />
+                ) : null}
+                {confirmEnd ? (
+                    <ConfirmModal
+                        title="End the event?"
+                        confirm="End event"
+                        cancel="Keep it open"
+                        busy={busy}
+                        onClose={() => setConfirmEnd(false)}
+                        onConfirm={() =>
+                            void act(() => qciApi.end(e.id), "Event ended. The proof window is open.").then((ok) => {
+                                if (ok) setConfirmEnd(false);
+                            })
+                        }
+                    >
+                        {stillOn > 0 ? `${stillOn} ${stillOn === 1 ? "student" : "students"} still on site without a check-out scan will be flagged for your review. ` : ""}
+                        Check-in closes and the 48-hour proof window opens for everyone who attended.
+                    </ConfirmModal>
+                ) : null}
+            </QciShell>
+        );
+    }
+
+    /* ---------- V · Close the event record; then the record after submission ---------- */
     return (
-        <QciShell stage={e.stage} title={e.title} sub={`${QCI_STAGE_LABEL[e.stage]} · Team lead`} summary={summary} toast={toast}>
-            <Hero stage={e.stage} role="lead" title={QCI_STAGE_LABEL[e.stage]} />
-            <div className="sheet">
-                <EventCard e={e} leadName={lead.name || e.leadName} />
-                <p className="hint" style={{ marginTop: 14 }}>
-                    {t12(e.startTime)} to {t12(e.endTime)}.
-                </p>
-            </div>
+        <QciShell stage={e.stage} title={e.title} sub={`${QCI_STAGE_LABEL[e.stage]} · viewing as Team lead`} summary={summary} toast={toast}>
+            {e.stage === "proof" ? (
+                <LeadRecordClose view={view} setView={setView} setToast={setToast} leadName={lead.name || e.leadName} leadStudentId={e.leadStudentId || ""} />
+            ) : (
+                <RecordAfter view={view} role="lead" leadName={lead.name || e.leadName} leadStudentId={e.leadStudentId || ""} />
+            )}
         </QciShell>
     );
 }
