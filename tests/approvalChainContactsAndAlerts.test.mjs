@@ -15,8 +15,8 @@ test("approval chain boxes carry the reviewer's email and phone for Faculty, Par
     assert.match(card, /email\?: string;\s*phone\?: string;/, "step type has email/phone");
     assert.match(card, /data-ciel-step-email/, "email line rendered in the box");
     assert.match(card, /data-ciel-step-phone/, "phone line rendered in the box");
-    // The faculty supervisor's number is CIEL PK admin only.
-    assert.match(card, /role: "Faculty",[\s\S]*?email: facultyEmail \|\| undefined,[\s\S]*?phone: \(viewer === "admin" && facultyPhone\) \|\| undefined/);
+    // The faculty supervisor's number reaches the opportunity's stakeholders (not a university monitor).
+    assert.match(card, /role: "Faculty",[\s\S]*?email: facultyEmail \|\| undefined,[\s\S]*?phone: \(stakeholderViewer && facultyPhone\) \|\| undefined/);
     assert.match(card, /role: viewer === "ngo" \? "NGO" : "Partner",[\s\S]*?email: partnerEmail \|\| undefined,\s*phone: partnerPhone \|\| undefined/);
     assert.match(card, /role: "CIEL PK",[\s\S]*?email: CIEL_SUPPORT_EMAIL,\s*phone: CIEL_SUPPORT_WHATSAPP_DISPLAY/);
     // Reads the same fields the student "mine" list already returns.
@@ -245,7 +245,7 @@ test("CIEL PK admin: 'WhatsApp <reviewer>' opens a chat with the waiting faculty
     assert.match(card, /pickStr\(row, "partner_contact_phone", "partner_phone"\)/);
 });
 
-test("a faculty supervisor's phone number is shown to CIEL PK admin only", () => {
+test("a faculty supervisor's phone number: approval chain for stakeholders, flashcard for CIEL PK admin only", () => {
     const flash = read("src/app/dashboard/student/create-opportunity/StudentOpportunityFlashcard.tsx");
     const admin = read("src/app/dashboard/admin/approvals/page.tsx");
     // Flashcard: hidden unless the page opts in; only the admin approvals page does.
@@ -262,10 +262,11 @@ test("a faculty supervisor's phone number is shown to CIEL PK admin only", () =>
         "src/components/faculty/FacultyOpportunityDetailBody.tsx",
     ].filter((p) => /showFacultyPhone/.test(read(p)));
     assert.deepEqual(optedIn, [], "no other page shows the faculty number");
-    // Approval chain: the Faculty box carries a phone for the admin viewer only.
-    assert.match(card, /phone: \(viewer === "admin" && facultyPhone\) \|\| undefined/);
-    // Student's own list: the faculty reminder has no WhatsApp number.
-    assert.match(create, /reviewerRole === "faculty"\s*\? null\s*: reviewerRole === "partner"/);
+    // Approval chain: the Faculty box carries a phone for every stakeholder viewer.
+    assert.match(card, /const stakeholderViewer = viewer !== "university";/);
+    assert.match(card, /phone: \(stakeholderViewer && facultyPhone\) \|\| undefined/);
+    // Student's own list: the faculty reminder can WhatsApp the faculty.
+    assert.match(create, /reviewerRole === "faculty"\s*\? op\.faculty_contact_phone\s*: reviewerRole === "partner"/);
 });
 
 test("CIEL PK admin → partner org: the approval request message (admin view only)", () => {

@@ -90,7 +90,7 @@ export function partnerApprovalRequestMessage(input: { recipientName?: string; s
 export function approvalChainMessage(step: Pick<ApprovalCardStep, "role" | "who" | "state">, contact: ApprovalChainContact): string {
     const greeting =
         step.role === "Faculty"
-            ? `Dear ${(step.who || "").trim().split(/\s+/)[0] || "Faculty"}`
+            ? `Dear ${(step.who || "").trim().replace(/\s+/g, " ") || "Faculty"}`
             : step.role === "CIEL PK"
               ? "Hi CIEL PK team"
               : "Hi";
@@ -365,11 +365,16 @@ export function buildOpportunityApprovalModel(
     const blocked = { value: false };
     const steps: ApprovalCardStep[] = [];
 
+    // The opportunity's stakeholders (student, faculty, partner) and CIEL PK see each other's
+    // WhatsApp numbers so they can contact each other; a university monitor does not.
+    const stakeholderViewer = viewer !== "university";
+
     if (studentCreated && !facultyCreated) {
-        // The student's own email / WhatsApp: CIEL PK admin only (asks them to chase a slow reviewer).
+        // The student's email stays CIEL PK admin only (asks them to chase a slow reviewer).
         const studentEmail = viewer === "admin" ? pickStr(row, "student_contact_email") || pickStr(creator, "email") : "";
-        const studentPhone =
-            viewer === "admin" ? formatPhoneDisplay(pickStr(row, "student_contact_phone") || pickStr(creator, "phone")) : "";
+        const studentPhone = stakeholderViewer
+            ? formatPhoneDisplay(pickStr(row, "student_contact_phone") || pickStr(creator, "phone"))
+            : "";
         steps.push({
             role: "Student",
             who: studentName || undefined,
@@ -409,8 +414,7 @@ export function buildOpportunityApprovalModel(
         who: facultyName || undefined,
         state: lineState(facultyLine, cursor, blocked),
         email: facultyEmail || undefined,
-        // A faculty supervisor's number is shown to CIEL PK admin only.
-        phone: (viewer === "admin" && facultyPhone) || undefined,
+        phone: (stakeholderViewer && facultyPhone) || undefined,
     });
 
     if (requiresPartner) {

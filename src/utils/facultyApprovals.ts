@@ -20,6 +20,10 @@ export type FacultyApprovalRow = {
     studentName: string;
     studentId: string;
     studentEmail?: string | null;
+    /** WhatsApp numbers of the opportunity's stakeholders, so they can contact each other. */
+    studentPhone?: string | null;
+    facultyPhone?: string | null;
+    partnerPhone?: string | null;
     submittedDate: string;
     totalHours?: number;
     eisScore?: number;
@@ -129,6 +133,9 @@ export function mapFacultyApprovalBackendRow(raw: unknown): FacultyApprovalRow |
         studentName: pickStr(r, "studentName", "student_name", "creator_name", "student", "submitted_by_name") || "—",
         studentId: pickStr(r, "studentId", "student_id", "creator_id", "creatorId", "student_user_id") || "—",
         studentEmail: pickStr(r, "studentEmail", "student_email", "creator_email", "email") || null,
+        studentPhone: pickStr(r, "studentPhone", "student_contact_phone") || null,
+        facultyPhone: pickStr(r, "facultyPhone", "faculty_contact_phone") || null,
+        partnerPhone: pickStr(r, "partnerPhone", "partner_contact_phone") || null,
         submittedDate: formatSubmitted(r),
         totalHours: pickNum(r, "totalHours", "total_hours", "verified_hours"),
         eisScore: pickNum(r, "eisScore", "eis_score"),

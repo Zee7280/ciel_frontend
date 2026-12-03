@@ -10,8 +10,8 @@ test("reviewer buttons: a phone typed as the contact is never shown as a name; C
     assert.match(card, /return v && !looksLikePhone\(v\) && !v\.includes\("@"\) \? v : "";/);
     assert.match(card, /return personName\(op\.partner_contact_name\) \|\| \(org && !\/\^partner \\\/ ngo\$\/i\.test\(org\) \? org : ""\) \|\| "Partner \/ NGO";/);
     assert.match(card, /: reviewerRole === "admin"\s*\? CIEL_SUPPORT_WHATSAPP_E164/);
-    // Faculty number is CIEL PK admin only: the student still gets WhatsApp (pick the contact) + email.
-    assert.match(card, /reviewerRole === "faculty"\s*\? null/);
+    // The student can WhatsApp the faculty directly; with no number it still opens WhatsApp (pick the contact).
+    assert.match(card, /reviewerRole === "faculty"\s*\? op\.faculty_contact_phone/);
     assert.match(card, /: whatsappShareHref\(whatsappText\)/);
 });
 
