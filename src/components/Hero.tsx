@@ -51,9 +51,9 @@ export default function Hero() {
     const dividendSub = `${fmt(hours)} hrs × PKR ${rate.toLocaleString("en-US", { maximumFractionDigits: 2 })} + PKR ${fmt(outOfPocket)} out-of-pocket`;
 
     const tiles = [
-        { key: "serving", value: peopleServing, label: "People serving", sub: "students on verified reports + quick community work", sparkColor: "#4CC38A", sparkPoints: "0,26 12,24 24,21 36,22 48,15 60,12 72,8 88,4" },
+        { key: "serving", value: peopleServing, label: "People serving", sub: "students on verified reports + quick community work" },
         { key: "hours", value: verifiedHours, label: "Verified hours", sub: "verified reports + quick community work" },
-        { key: "served", value: peopleReached, label: "People in communities served", sub: "summed from reports + quick community work", sparkColor: "#3B55C7", sparkPoints: "0,27 12,25 24,24 36,18 48,17 60,11 72,9 88,3" },
+        { key: "served", value: peopleReached, label: "People in communities served", sub: "summed from reports + quick community work" },
         { key: "resources", value: resourcesDeployed, label: "Resources deployed", sub: "cash amounts from reports", prefix: "PKR " },
     ];
 
@@ -129,9 +129,12 @@ export default function Hero() {
                     >
                         <div className="mb-3.5 flex items-center justify-between gap-3">
                             <h3 className="text-[15px] font-bold text-white sm:text-base">Pakistan&apos;s community impact ledger</h3>
-                            <span className="inline-flex shrink-0 items-center gap-[7px] font-mono text-[11px] tracking-[0.1em] text-ciel-green">
+                            <span
+                                className="inline-flex shrink-0 items-center gap-[7px] font-mono text-[11px] tracking-[0.1em] text-ciel-green"
+                                title="Refreshes automatically about every minute from CIEL PK-verified records"
+                            >
                                 <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-ciel-green" />
-                                LIVE
+                                LIVE · ~1 MIN
                             </span>
                         </div>
 
@@ -144,11 +147,6 @@ export default function Hero() {
                                     </span>
                                     <span className="mt-2 block text-xs font-semibold text-white/65">{m.label}</span>
                                     <span className="mt-0.5 block font-mono text-[10.5px] text-white/40">{m.sub}</span>
-                                    {m.sparkPoints ? (
-                                        <svg className="absolute bottom-2.5 right-3 h-[30px] w-[88px] opacity-90" viewBox="0 0 88 30" preserveAspectRatio="none" aria-hidden>
-                                            <polyline fill="none" stroke={m.sparkColor} strokeWidth="2" points={m.sparkPoints} />
-                                        </svg>
-                                    ) : null}
                                 </div>
                             ))}
                             <div className="col-span-2 rounded-2xl border border-ciel-gold/35 bg-gradient-to-br from-ciel-gold/20 to-ciel-gold/5 p-4">

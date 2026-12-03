@@ -78,28 +78,81 @@ export type PlatformStats = {
     sdgs: SdgImpactStat[];
 };
 
+/** How often an open homepage re-reads the ledger (the edge cache refreshes about as often). */
+export const PLATFORM_STATS_REFRESH_MS = 60_000;
+
+type Listener = (stats: PlatformStats | null, loading: boolean) => void;
+
+/**
+ * One shared copy for every homepage section (hero, strip, map, wheel...): a single request per
+ * refresh, not one per component. Polls only while a section is mounted and the tab is visible.
+ */
+const store: {
+    stats: PlatformStats | null;
+    loading: boolean;
+    listeners: Set<Listener>;
+    timer: ReturnType<typeof setInterval> | null;
+    inFlight: Promise<void> | null;
+} = { stats: null, loading: true, listeners: new Set(), timer: null, inFlight: null };
+
+function emit() {
+    for (const l of store.listeners) l(store.stats, store.loading);
+}
+
+function refreshPlatformStats(): Promise<void> {
+    if (store.inFlight) return store.inFlight;
+    store.inFlight = fetch("/api/v1/public/platform-stats", { headers: { Accept: "application/json" } })
+        .then((res) => res.json())
+        .then((payload) => {
+            if (payload?.data) store.stats = payload.data as PlatformStats;
+        })
+        .catch(() => {})
+        .finally(() => {
+            store.loading = false;
+            store.inFlight = null;
+            emit();
+        });
+    return store.inFlight;
+}
+
+function onVisibility() {
+    if (typeof document !== "undefined" && document.visibilityState === "visible") void refreshPlatformStats();
+}
+
+function startPolling() {
+    if (store.timer) return;
+    store.timer = setInterval(() => {
+        if (typeof document === "undefined" || document.visibilityState === "visible") void refreshPlatformStats();
+    }, PLATFORM_STATS_REFRESH_MS);
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+}
+
+function stopPolling() {
+    if (store.timer) clearInterval(store.timer);
+    store.timer = null;
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+}
+
 /** Fetches the real, backend-computed public impact ledger — same endpoint every homepage stats
- * section reads from, so the hero, the stats strip, and the map never disagree with each other. */
+ * section reads from, so the hero, the stats strip, and the map never disagree with each other.
+ * Re-reads it about every minute while the page is open, so "LIVE" stays true. */
 export function usePlatformStats() {
-    const [stats, setStats] = useState<PlatformStats | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [state, setState] = useState<{ stats: PlatformStats | null; loading: boolean }>(() => ({
+        stats: store.stats,
+        loading: store.stats ? false : store.loading,
+    }));
 
     useEffect(() => {
-        let cancelled = false;
-        fetch("/api/v1/public/platform-stats", { headers: { Accept: "application/json" }, cache: "no-store" })
-            .then((res) => res.json())
-            .then((payload) => {
-                if (cancelled) return;
-                if (payload?.data) setStats(payload.data as PlatformStats);
-            })
-            .catch(() => {})
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
+        const listener: Listener = (stats, loading) => setState({ stats, loading });
+        store.listeners.add(listener);
+        if (!store.stats) void refreshPlatformStats();
+        else listener(store.stats, false);
+        startPolling();
         return () => {
-            cancelled = true;
+            store.listeners.delete(listener);
+            if (!store.listeners.size) stopPolling();
         };
     }, []);
 
-    return { stats, loading };
+    return state;
 }

@@ -1,6 +1,34 @@
 import { filterAttendanceLogsForVerifiedMetrics } from "@/utils/attendanceApprovalEligibility";
 import { summarizeEngagementRedFlags } from "@/lib/summarizeRedFlagDetails";
 
+/** A report claiming this many people served (or more) is flagged for CIEL PK review. */
+export const LARGE_BENEFICIARY_CLAIM = 1000;
+
+function beneficiaryCount(value: unknown): number {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/** The people-served figure the public ledger reads from Section 4 (same order as the backend's
+ * `beneficiariesFromSection4`). */
+export function beneficiaryClaimFromSection4(section4: unknown): number {
+    const s = (section4 && typeof section4 === "object" ? section4 : {}) as {
+        project_summary?: { distinct_total_beneficiaries?: unknown };
+        distinct_total_beneficiaries?: unknown;
+        total_beneficiaries?: unknown;
+        my_beneficiaries?: unknown;
+        activity_blocks?: Array<{ unique_beneficiaries?: unknown; beneficiaries_reached?: unknown }>;
+    };
+    const stored =
+        beneficiaryCount(s.project_summary?.distinct_total_beneficiaries) ||
+        beneficiaryCount(s.distinct_total_beneficiaries) ||
+        beneficiaryCount(s.total_beneficiaries) ||
+        beneficiaryCount(s.my_beneficiaries);
+    if (stored) return stored;
+    const blocks = Array.isArray(s.activity_blocks) ? s.activity_blocks : [];
+    return blocks.reduce((sum, b) => sum + beneficiaryCount(b?.unique_beneficiaries || b?.beneficiaries_reached), 0);
+}
+
 export interface QualityAlert {
     sectionId: string;
     message: string;
@@ -144,6 +172,16 @@ export const checkReportQuality = (report: any): QualityAlert[] => {
             sectionId: 'section4',
             message: 'No core activities logged. Impact cannot be verified without activities.',
             severity: 'error'
+        });
+    }
+
+    // Section 4: a very large "people reached" claim goes straight into the public homepage ledger.
+    const claimed = beneficiaryClaimFromSection4(report.section4);
+    if (claimed >= LARGE_BENEFICIARY_CLAIM) {
+        alerts.push({
+            sectionId: "section4",
+            message: `Large reach claim: ${claimed.toLocaleString("en-US")} people served. Check the attendance sheets, partner letter or other evidence before approving; this number is added to the public "People in communities served" total.`,
+            severity: "warning",
         });
     }
 

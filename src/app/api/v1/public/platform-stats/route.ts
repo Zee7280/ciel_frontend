@@ -102,7 +102,7 @@ const FALLBACK: PlatformStatsPayload = {
         resources_deployed_pkr: 0,
         out_of_pocket_pkr: 0,
         community_dividend_pkr: 0,
-        dividend_hourly_rate_pkr: 192,
+        dividend_hourly_rate_pkr: 192.31,
         partner_organisations: 0,
         verified_projects_all_paths: 0,
         verified_by_path: {
@@ -125,6 +125,13 @@ function normalizeCount(value: unknown, fallback: number, max?: number): number 
     if (!Number.isFinite(numeric)) return fallback;
     const normalized = Math.max(0, Math.floor(numeric));
     return typeof max === "number" ? Math.min(max, normalized) : normalized;
+}
+
+/** A PKR rate keeps its paise (192.31): flooring it made the caption disagree with the dividend. */
+function normalizeRate(value: unknown, fallback: number): number {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric) || numeric <= 0) return fallback;
+    return Math.round(numeric * 100) / 100;
 }
 
 function normalizeVerifiedByPath(value: unknown): NonNullable<PlatformStatsPayload["data"]["verified_by_path"]> | undefined {
@@ -260,7 +267,7 @@ export async function GET() {
             resources_deployed_pkr: normalizeCount(d.resources_deployed_pkr, FALLBACK.data.resources_deployed_pkr ?? 0),
             out_of_pocket_pkr: normalizeCount(d.out_of_pocket_pkr, FALLBACK.data.out_of_pocket_pkr ?? 0),
             community_dividend_pkr: normalizeCount(d.community_dividend_pkr, FALLBACK.data.community_dividend_pkr ?? 0),
-            dividend_hourly_rate_pkr: normalizeCount(d.dividend_hourly_rate_pkr, FALLBACK.data.dividend_hourly_rate_pkr ?? 192),
+            dividend_hourly_rate_pkr: normalizeRate(d.dividend_hourly_rate_pkr, FALLBACK.data.dividend_hourly_rate_pkr ?? 192.31),
             partner_organisations: normalizeCount(d.partner_organisations, FALLBACK.data.partner_organisations ?? 0),
             verified_projects_all_paths: normalizeCount(d.verified_projects_all_paths, FALLBACK.data.verified_projects_all_paths ?? 0),
             verified_by_path: normalizeVerifiedByPath(d.verified_by_path),
@@ -273,6 +280,7 @@ export async function GET() {
         },
     };
 
-    // Anonymous, user-independent: let Vercel's edge serve repeat hits from the visitor's region.
-    return NextResponse.json(normalized, { headers: { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600" } });
+    // Anonymous, user-independent: Vercel's edge serves repeat hits, refreshed about every minute
+    // (the homepage ledger says "LIVE · ~1 min").
+    return NextResponse.json(normalized, { headers: { "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=60" } });
 }
