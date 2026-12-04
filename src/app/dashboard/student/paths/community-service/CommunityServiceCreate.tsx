@@ -505,9 +505,14 @@ export default function CommunityServiceCreate() {
 }
 
 function ProposalCard({ op, tab, highlighted }: { op: MineRow; tab: StatusTab; highlighted?: boolean }) {
+    const router = useRouter();
     const reviewerRole = pendingReviewerRole(op);
     const who = currentReviewer(op);
     const [sendingEmail, setSendingEmail] = useState(false);
+    const [recalling, setRecalling] = useState(false);
+    const [confirmRecall, setConfirmRecall] = useState(false);
+    // The student took it back from the reviewer ("Recall & Edit"): with the student, not a reviewer comment.
+    const recalledByStudent = tab === "action" && /recalled for editing/i.test(op.currently_with || "");
     const editHref = `/dashboard/student/create-opportunity?edit=${encodeURIComponent(op.id)}`;
     const viewHref = `/dashboard/student/browse/${encodeURIComponent(op.id)}`;
     const publicCode = op.public_code || "";
@@ -636,6 +641,34 @@ function ProposalCard({ op, tab, highlighted }: { op: MineRow; tab: StatusTab; h
         }
     };
 
+    // Recall & Edit: only while a reviewer holds it. Review pauses and that reviewer's link stops working.
+    const canRecall = tab === "review" && (reviewerRole === "faculty" || reviewerRole === "partner" || reviewerRole === "admin");
+    const recallAndEdit = async () => {
+        if (recalling || !canRecall) return;
+        setRecalling(true);
+        try {
+            const res = await authenticatedFetch(`/api/v1/student/opportunity/${encodeURIComponent(op.id)}/recall`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({}),
+            });
+            const body = (await res?.json().catch(() => null)) as Record<string, unknown> | null;
+            const raw = body?.message ?? body?.error;
+            const message = Array.isArray(raw) ? raw.filter(Boolean).join(" ") : typeof raw === "string" ? raw : "";
+            if (!res?.ok || body?.success === false) {
+                toast.error(message || "Could not recall this opportunity. Refresh and try again.");
+                return;
+            }
+            toast.success(`Recalled from ${who}. Make your changes and resubmit.`);
+            setConfirmRecall(false);
+            router.push(editHref);
+        } catch {
+            toast.error("Could not recall this opportunity. Check your connection and try again.");
+        } finally {
+            setRecalling(false);
+        }
+    };
+
     const chain = buildOpportunityApprovalModel(
         { ...op, isStudentCreated: true, student_name: "You" },
         "student",
@@ -670,7 +703,14 @@ function ProposalCard({ op, tab, highlighted }: { op: MineRow; tab: StatusTab; h
             : "This opportunity stays here until the current reviewer decides. You will be notified.";
     let tone: "ok" | "wait" | "rev" = reviewerRole === "none" && tab === "review" ? "ok" : "wait";
 
-    if (tab === "action") {
+    if (recalledByStudent) {
+        statusTitle = "Recalled — Editing";
+        statusText = "You recalled this opportunity. Review is paused until you resubmit.";
+        nextTitle = "Edit and resubmit";
+        nextText =
+            "Open the form, make your changes and resubmit. It goes back to the same reviewer. Changing the host organisation, site, scope, dates or hours sends it back to your faculty first.";
+        tone = "rev";
+    } else if (tab === "action") {
         statusTitle = "Revision Required";
         statusText = "A reviewer asked for changes. Update the proposal and resubmit.";
         nextTitle = "Edit only what needs attention";
@@ -762,8 +802,22 @@ function ProposalCard({ op, tab, highlighted }: { op: MineRow; tab: StatusTab; h
                 <div className="flex flex-wrap gap-1.5">
                     {tab === "action" ? (
                         <Link href={editHref} className="rounded-[9px] bg-[#174b43] px-2.5 py-2 text-[10px] font-black text-white">
-                            Review Comments & Edit
+                            {recalledByStudent ? "Edit & Resubmit" : "Review Comments & Edit"}
                         </Link>
+                    ) : null}
+                    {canRecall ? (
+                        <button
+                            type="button"
+                            disabled={recalling}
+                            aria-expanded={confirmRecall}
+                            onClick={() => setConfirmRecall((v) => !v)}
+                            className={
+                                "rounded-[9px] px-2.5 py-2 text-[10px] font-black disabled:opacity-60 " +
+                                (confirmRecall ? "bg-[#a66d11] text-white" : "bg-[#fff3dc] text-[#a66d11]")
+                            }
+                        >
+                            Recall & Edit
+                        </button>
                     ) : null}
                     {tab === "history" && !reportCta ? (
                         <Link href={WORKSPACE_READY} className="rounded-[9px] bg-[#174b43] px-2.5 py-2 text-[10px] font-black text-white">
@@ -811,6 +865,32 @@ function ProposalCard({ op, tab, highlighted }: { op: MineRow; tab: StatusTab; h
                         </Link>
                     ) : null}
                 </div>
+                {canRecall && confirmRecall ? (
+                    <div data-ciel-recall-confirm className="rounded-[13px] border border-[#efddb7] bg-[#fff8e9] px-3 py-2.5 text-[10.5px] text-[#5a4a2a]">
+                        <p className="text-[9px] font-black uppercase tracking-[0.06em] text-[#9d6810]">Recall from {who}?</p>
+                        <p className="mt-1 leading-snug">
+                            {`Review pauses and the link already sent to ${who} stops working. Make your changes and resubmit: it goes back to ${who} with a fresh link. Changing the host organisation, site, scope, dates or hours sends it back to your faculty first; fixing a contact or a typo does not.`}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                disabled={recalling}
+                                onClick={() => void recallAndEdit()}
+                                className="rounded-[9px] bg-[#a66d11] px-2.5 py-2 text-[10px] font-black text-white disabled:opacity-60"
+                            >
+                                {recalling ? "Recalling…" : "Recall & open the form"}
+                            </button>
+                            <button
+                                type="button"
+                                disabled={recalling}
+                                onClick={() => setConfirmRecall(false)}
+                                className="rounded-[9px] bg-[#edf2f3] px-2.5 py-2 text-[10px] font-black text-[#29454f]"
+                            >
+                                Keep it with {who}
+                            </button>
+                        </div>
+                    </div>
+                ) : null}
                 {canRemindReviewer && preview === "email" ? (
                     <div data-ciel-email-preview className="rounded-[13px] border border-[#cfe0f2] bg-[#f4f8fd] px-3 py-2.5 text-[10.5px] text-[#2f4a5a]">
                         <p className="text-[9px] font-black uppercase tracking-[0.06em] text-[#376d9f]">Email preview · goes to</p>

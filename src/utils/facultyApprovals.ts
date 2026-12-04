@@ -6,7 +6,8 @@ export type FacultyApprovalAction = "faculty_review" | "partner_ack";
 
 export type ApprovalHistoryEntry = {
     line: "faculty" | "partner" | "admin";
-    action: "approved" | "rejected" | "revision_requested";
+    /** `recalled`: the student took it back from `line` to edit it (not a reviewer decision). */
+    action: "approved" | "rejected" | "revision_requested" | "recalled";
     actorId?: string | null;
     actorName?: string | null;
     at: string;

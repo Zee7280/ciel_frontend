@@ -38,6 +38,7 @@ import { MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
  * tab's "my own opportunity" pipeline — the Faculty line itself is shown as a real, live stage. */
 function approvalHistoryLabel(entry: ApprovalHistoryEntry): string {
     const line = entry.line === "admin" ? "CIEL PK" : entry.line === "partner" ? "Partner / NGO" : "Faculty";
+    if (entry.action === "recalled") return `Student recalled it from ${line} to edit`;
     const action =
         entry.action === "approved" ? "approved" : entry.action === "rejected" ? "rejected" : "requested revision on";
     return `${line} ${action}`;

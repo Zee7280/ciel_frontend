@@ -67,7 +67,8 @@ function registrationSubmittedMs(row: Record<string, unknown>): number {
 
 type AdminApprovalHistoryEntry = {
     line: "faculty" | "partner" | "admin";
-    action: "approved" | "rejected" | "revision_requested";
+    /** `recalled`: the student took it back from `line` to edit it (not a reviewer decision). */
+    action: "approved" | "rejected" | "revision_requested" | "recalled";
     actorId?: string | null;
     actorName?: string | null;
     at: string;
@@ -85,6 +86,7 @@ function readApprovalHistory(row: Record<string, unknown>): AdminApprovalHistory
 
 function approvalHistoryLabel(entry: AdminApprovalHistoryEntry): string {
     const line = entry.line === "admin" ? "CIEL PK" : entry.line === "partner" ? "Partner / NGO" : "Faculty";
+    if (entry.action === "recalled") return `Student recalled it from ${line} to edit`;
     const action =
         entry.action === "approved" ? "approved" : entry.action === "rejected" ? "rejected" : "requested revision on";
     return `${line} ${action}`;

@@ -40,6 +40,7 @@ import { isOwnedByCurrentPartner } from "@/utils/partnerOpportunityOwnership";
  * a real, live stage rather than skipped. */
 function approvalHistoryLabel(entry: ApprovalHistoryEntry): string {
     const line = entry.line === "admin" ? "CIEL PK" : entry.line === "partner" ? "Partner / NGO" : "Faculty";
+    if (entry.action === "recalled") return `Student recalled it from ${line} to edit`;
     const action =
         entry.action === "approved" ? "approved" : entry.action === "rejected" ? "rejected" : "requested revision on";
     return `${line} ${action}`;
