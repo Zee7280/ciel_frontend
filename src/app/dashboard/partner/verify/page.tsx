@@ -41,6 +41,7 @@ import { isOwnedByCurrentPartner } from "@/utils/partnerOpportunityOwnership";
 function approvalHistoryLabel(entry: ApprovalHistoryEntry): string {
     const line = entry.line === "admin" ? "CIEL PK" : entry.line === "partner" ? "Partner / NGO" : "Faculty";
     if (entry.action === "recalled") return `Student recalled it from ${line} to edit`;
+    if (entry.recordedBy === "admin" && entry.action === "approved") return `CIEL PK approved for ${line} (confirmed off-platform)`;
     const action =
         entry.action === "approved" ? "approved" : entry.action === "rejected" ? "rejected" : "requested revision on";
     return `${line} ${action}`;

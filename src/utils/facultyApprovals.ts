@@ -13,6 +13,8 @@ export type ApprovalHistoryEntry = {
     at: string;
     version: number;
     reason?: string | null;
+    /** `admin`: CIEL PK recorded this decision for `line` (the reviewer confirmed off-platform). */
+    recordedBy?: "admin" | null;
 };
 
 export type FacultyApprovalRow = {

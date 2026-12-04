@@ -74,6 +74,8 @@ type AdminApprovalHistoryEntry = {
     at: string;
     version: number;
     reason?: string | null;
+    /** `admin`: CIEL PK recorded this decision for `line` (the reviewer confirmed off-platform). */
+    recordedBy?: "admin" | null;
 };
 
 function readApprovalHistory(row: Record<string, unknown>): AdminApprovalHistoryEntry[] {
@@ -87,6 +89,7 @@ function readApprovalHistory(row: Record<string, unknown>): AdminApprovalHistory
 function approvalHistoryLabel(entry: AdminApprovalHistoryEntry): string {
     const line = entry.line === "admin" ? "CIEL PK" : entry.line === "partner" ? "Partner / NGO" : "Faculty";
     if (entry.action === "recalled") return `Student recalled it from ${line} to edit`;
+    if (entry.recordedBy === "admin" && entry.action === "approved") return `CIEL PK approved for ${line} (confirmed off-platform)`;
     const action =
         entry.action === "approved" ? "approved" : entry.action === "rejected" ? "rejected" : "requested revision on";
     return `${line} ${action}`;

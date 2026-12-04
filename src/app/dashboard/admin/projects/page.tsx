@@ -52,6 +52,8 @@ type AdminProjectRow = {
     statusKey: string;
     /** Backend says CIEL final approval is available (or derived from the pipeline stage). */
     adminCanApprove: boolean;
+    /** Partner step still open: CIEL PK may approve it for a partner who confirmed off-platform. */
+    adminCanApproveForPartner: boolean;
     locationLabel: string;
     locationKey: string;
     /** Current enrolled / joined volunteers */
@@ -219,6 +221,7 @@ function normalizeAdminProjectRow(raw: Record<string, unknown>): AdminProjectRow
         displayStatus,
         statusKey,
         adminCanApprove,
+        adminCanApproveForPartner: raw.admin_can_approve_for_partner === true,
         locationLabel: pickLocation(raw),
         locationKey: pickLocation(raw).toLowerCase(),
         volunteers,
@@ -1749,6 +1752,7 @@ export default function AdminProjectsPage() {
         | {
               kind:
                   | "approve"
+                  | "approve_for_partner"
                   | "reject"
                   | "revise"
                   | "close"
@@ -1794,6 +1798,13 @@ export default function AdminProjectsPage() {
                 });
                 okMsg = note ? "Opportunity approved. Instructions sent to the creator." : "Opportunity approved";
                 failMsg = "Could not approve opportunity";
+            } else if (kind === "approve_for_partner") {
+                res = await authenticatedFetch(`${base}/approve-for-partner`, {
+                    method: "POST",
+                    body: JSON.stringify({ note: reason }),
+                });
+                okMsg = "Partner step approved. The opportunity now waits for your final CIEL approval.";
+                failMsg = "Could not approve for the partner";
             } else if (kind === "reject" || kind === "revise") {
                 res = await authenticatedFetch(`${base}/${kind}`, {
                     method: "POST",
@@ -2496,6 +2507,16 @@ export default function AdminProjectsPage() {
                                                 Approve
                                             </button>
                                         ) : null}
+                                        {r.adminCanApproveForPartner && reviewable ? (
+                                            <button
+                                                type="button"
+                                                data-ciel-approve-for-partner
+                                                onClick={() => requestWorkflowAction("approve_for_partner", r)}
+                                                className={`${item} text-violet-700 hover:bg-violet-50`}
+                                            >
+                                                Approve for partner
+                                            </button>
+                                        ) : null}
                                         {reviewable ? (
                                             <>
                                                 <button
@@ -2610,6 +2631,7 @@ export default function AdminProjectsPage() {
                 const reports = pickCount(raw, ["reports_count", "report_count", "student_reports_count", "reports"]);
                 const cfg: Record<WorkflowAction["kind"], { title: string; label: string; danger: boolean; reason: boolean; text: string }> = {
                     approve: { title: "Approve opportunity", label: "Approve", danger: false, reason: false, text: "This gives final CIEL approval and publishes the opportunity." },
+                    approve_for_partner: { title: "Approve for the partner", label: "Approve for partner", danger: false, reason: true, text: "Use this only when the partner has confirmed by phone, email or in person but has not clicked their approval link. The partner step is marked approved in your name, with your note kept in the approval history, and the student is told. The opportunity then waits for your final CIEL approval as usual." },
                     reject: { title: "Reject opportunity", label: "Reject", danger: true, reason: true, text: "Rejecting is permanent: the creator can no longer edit this opportunity. The reason is emailed to the creator." },
                     revise: { title: "Request revision", label: "Send for revision", danger: false, reason: true, text: "The creator is asked to update and resubmit. The reason is shared with them." },
                     close: { title: "Close opportunity", label: "Close", danger: false, reason: false, text: "Closing stops new applications and removes the listing from live Explore/Browse. Existing participants are kept." },
@@ -2631,6 +2653,7 @@ export default function AdminProjectsPage() {
                         tone={c.danger ? "danger" : "default"}
                         busy={workflowBusy}
                         requireReason={c.reason}
+                        reasonLabel={wa.kind === "approve_for_partner" ? "How did the partner confirm?" : undefined}
                         requireTyped={wa.kind === "delete" ? wa.title : undefined}
                         onConfirm={runWorkflowAction}
                         onCancel={() => !workflowBusy && setWorkflowAction(null)}
