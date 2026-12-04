@@ -11,10 +11,11 @@ export default function PartnersFooter() {
     const { stats } = usePlatformStats();
     const partnerCount = stats?.partner_organisations ?? 0;
     const citiesLive = stats?.cities_live ?? 0;
+    const sdgsTouched = stats?.sdgs_touched_by_reports ?? 0;
     const footerStats = [
         { value: partnerCount.toLocaleString("en-US"), label: "Partner organisations" },
         { value: citiesLive.toLocaleString("en-US"), label: "Cities across Pakistan" },
-        { value: "100%", label: "Education & social impact" },
+        { value: sdgsTouched.toLocaleString("en-US"), label: "SDGs touched by verified work" },
     ];
     const marqueeLogos = [
         ...HOME_PARTNER_LOGOS.map((p) => ({ src: partnerLogoPublicUrl(p.file), alt: p.alt, key: p.file })),

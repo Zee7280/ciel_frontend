@@ -45,10 +45,11 @@ export default function ImpactSnapshot() {
     const { stats } = usePlatformStats();
     const verifiedHours = stats?.report_verified_hours ?? 0;
     const universities = stats?.universities ?? 0;
+    const rate = stats?.dividend_hourly_rate_pkr ?? 192.31;
 
     const tiles = [
         { value: verifiedHours, label: "Verified hours — live & counting", live: true },
-        { value: universities, label: "Founding university — BNU pilot live", live: false },
+        { value: universities, label: universities === 1 ? "University on CIEL — BNU pilot live" : "Universities on CIEL — BNU pilot first", live: false },
         { value: 4, label: "Impact paths — open for records", live: false },
         { value: 17, label: "SDGs mapped in plain language", live: false },
         { value: 3, label: "Locks per record — student · faculty · partner", live: false },
@@ -64,7 +65,7 @@ export default function ImpactSnapshot() {
                     dark
                     kicker="Live impact — the honest version"
                     title="We publish only what's verified. We're just getting started."
-                    lead="Every number on this page traces to attendance evidence, faculty sign-off, and partner confirmation."
+                    lead="Every number on this page comes from records CIEL PK has verified. People served and resources are as the student team reported them on its verified report."
                 />
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -85,7 +86,7 @@ export default function ImpactSnapshot() {
                     <p className="text-sm leading-relaxed text-white/85 md:text-base">
                         <span aria-hidden>💞 </span>
                         <span className="font-bold text-white">The Community Dividend:</span>{" "}
-                        CIEL values every verified volunteer hour (PKR 192/hr) and every rupee students spend from their own pockets. When the first semester closes, Pakistan will see — to the rupee — how much communities invest in themselves. On CIEL, communities aren&apos;t recipients. They&apos;re investors.
+                        CIEL values every verified volunteer hour (PKR {rate.toLocaleString("en-US", { maximumFractionDigits: 2 })}/hr) and every rupee students spend from their own pockets. When the first semester closes, Pakistan will see — to the rupee — how much communities invest in themselves. On CIEL, communities aren&apos;t recipients. They&apos;re investors.
                     </p>
                 </div>
             </div>

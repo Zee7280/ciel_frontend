@@ -10,6 +10,7 @@ import {
 } from "@/utils/opportunityListing";
 import { HomeHeader, homeBtnGhost, homeBtnPrimary, homeCard, homeSectionWhite, homeWrap } from "@/components/home/HomeChrome";
 import { displayOrganizationName } from "@/utils/displayOrganizationName";
+import { isTestListingTitle } from "@/utils/testListing";
 
 type OppCard = {
     id: string;
@@ -21,6 +22,8 @@ type OppCard = {
     seats: number | null;
     sdgs: number[];
     emoji: string;
+    /** Created by a student team with no partner organisation named on it. */
+    studentLed: boolean;
 };
 
 function pickSdgNumbers(raw: Record<string, unknown>): number[] {
@@ -84,22 +87,27 @@ function emojiFor(sdgs: number[]): string {
 function mapOpportunity(raw: Record<string, unknown>): OppCard | null {
     const id = raw.id != null ? String(raw.id) : "";
     const title = typeof raw.title === "string" ? raw.title.trim() : "";
-    if (!id || !title) return null;
+    if (!id || !title || isTestListingTitle(title)) return null;
+    // Full or closed listings are not something a visitor can join from the homepage.
+    if (raw.is_full === true || raw.applications_open === false) return null;
+    const partnerName = displayOrganizationName(raw.partner_name) || displayOrganizationName(raw.organization_name);
+    const studentLed =
+        !partnerName &&
+        (String(raw.created_by_role || "").toLowerCase() === "student" || /^student opportunity\b/i.test(String(raw.organization_name || "")));
     const sdgs = pickSdgNumbers(raw);
     const mode = modeMenuLabel(normalizeModeBucket(raw.mode));
     return {
         id,
         title,
-        partner:
-            displayOrganizationName(raw.partner_name) ||
-            displayOrganizationName(raw.organization_name) ||
-            "Verified partner",
+        // A listing no partner posted is never labelled as a verified partner.
+        partner: partnerName || (studentLed ? "Student-led" : "Partner organisation"),
         city: pickCity(raw),
         hours: pickHours(raw),
         mode: mode === "Unspecified" ? "" : mode.toLowerCase(),
         seats: computeSeatsRemaining(raw),
         sdgs,
         emoji: emojiFor(sdgs),
+        studentLed,
     };
 }
 
@@ -120,6 +128,8 @@ export default function LiveProjectsShowcase() {
                             row && typeof row === "object" ? mapOpportunity(row as Record<string, unknown>) : null,
                         )
                         .filter((c: OppCard | null): c is OppCard => Boolean(c))
+                        // Partner-posted needs first, then student-led listings (stable order otherwise).
+                        .sort((a: OppCard, b: OppCard) => Number(a.studentLed) - Number(b.studentLed))
                         .slice(0, 6),
                 );
             })
@@ -139,7 +149,7 @@ export default function LiveProjectsShowcase() {
             <div className={homeWrap}>
                 <HomeHeader
                     kicker="Live opportunities"
-                    title="Real needs, posted by partners. Supervised student teams."
+                    title="Real community needs. Supervised student teams."
                     action={
                         <Link href="/projects" className={homeBtnGhost}>
                             Browse all opportunities →

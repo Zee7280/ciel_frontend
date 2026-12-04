@@ -20,7 +20,7 @@ export default function ImpactCalculator() {
     const [hoursEach, setHoursEach] = useState(16);
     const [completePct, setCompletePct] = useState(85);
 
-    const rate = stats?.dividend_hourly_rate_pkr ?? 192;
+    const rate = stats?.dividend_hourly_rate_pkr ?? 192.31;
     const verifiedHours = stats?.report_verified_hours ?? 0;
     const peopleReached = stats?.people_reached ?? 0;
     const peopleServing = stats?.people_serving ?? 0;

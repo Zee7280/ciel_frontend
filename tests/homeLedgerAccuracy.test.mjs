@@ -40,3 +40,42 @@ test("a report claiming 1,000+ people served is flagged on the review page", () 
     // Same Section 4 order the public ledger reads.
     assert.match(q, /distinct_total_beneficiaries\) \|\|[\s\S]*total_beneficiaries\) \|\|[\s\S]*my_beneficiaries\)/);
 });
+
+const testListing = await import(new URL("../src/utils/testListing.ts", import.meta.url).href);
+
+test("CIEL PK test listings are recognised; real projects that mention a test are not", () => {
+    for (const t of ["CIEL PK TEST 2: DO NOT APPLY: SOS Class Transformation", "Test1. Dont Apply (SOS CLASS UPGRADE)", "TEST – Campus Clean-Up and Recycling Drive"]) {
+        assert.equal(testListing.isTestListingTitle(t), true, t);
+    }
+    for (const t of ["Blood Test Awareness Camp", "Testimonials of Lahore elders", "SOS Classroom Learning Environment Transformation Program", "", null]) {
+        assert.equal(testListing.isTestListingTitle(t), false, String(t));
+    }
+});
+
+test("live opportunities: no test or full listings, partner needs first, never 'Verified partner' for a student-led listing", () => {
+    const s = read("components/LiveProjectsShowcase.tsx");
+    assert.match(s, /isTestListingTitle\(title\)/);
+    assert.match(s, /raw\.is_full === true \|\| raw\.applications_open === false/);
+    assert.match(s, /studentLed \? "Student-led" : "Partner organisation"/);
+    assert.doesNotMatch(s, /"Verified partner"/);
+    assert.match(s, /Number\(a\.studentLed\) - Number\(b\.studentLed\)/);
+});
+
+test("spotlight: the community card is the top CIEL PK-approved record, not a hard-coded project", () => {
+    const s = read("components/ShowcaseSpotlight.tsx");
+    assert.doesNotMatch(s, /PILOT PROJECT #1|hours verifying end-to-end/);
+    assert.match(s, /stats\?\.top_community_record/);
+    const route = read("app/api/v1/public/platform-stats/route.ts");
+    assert.match(route, /top_community_record: normalizeTopCommunityRecord\(d\.top_community_record\)/);
+});
+
+test("snapshot and footer: university label follows the count, real rate, no meaningless 100%", () => {
+    const snap = read("components/ImpactSnapshot.tsx");
+    assert.doesNotMatch(snap, /Founding university|PKR 192\/hr/);
+    assert.match(snap, /universities === 1 \? "University on CIEL/);
+    assert.match(snap, /dividend_hourly_rate_pkr \?\? 192\.31/);
+    const footer = read("components/PartnersFooter.tsx");
+    assert.doesNotMatch(footer, /value: "100%"/);
+    assert.match(footer, /sdgs_touched_by_reports/);
+    assert.match(read("components/ImpactCalculator.tsx"), /dividend_hourly_rate_pkr \?\? 192\.31/);
+});

@@ -44,6 +44,15 @@ type SdgImpactStat = {
     items: SdgProjectItem[];
 };
 
+type TopCommunityRecord = {
+    title: string;
+    city: string | null;
+    sdgs: number[];
+    cii: number;
+    badge: string | null;
+    verifiedAt: string;
+};
+
 type PlatformStatsPayload = {
     success: true;
     data: {
@@ -79,6 +88,7 @@ type PlatformStatsPayload = {
         cities?: CityImpactStat[];
         recent_activity?: RecentActivityItem[];
         sdgs?: SdgImpactStat[];
+        top_community_record?: TopCommunityRecord | null;
     };
 };
 
@@ -224,6 +234,22 @@ function normalizeSdgs(value: unknown): SdgImpactStat[] {
     return out;
 }
 
+function normalizeTopCommunityRecord(value: unknown): TopCommunityRecord | null {
+    if (!value || typeof value !== "object") return null;
+    const r = value as Record<string, unknown>;
+    const title = typeof r.title === "string" ? r.title.trim() : "";
+    const cii = Number(r.cii);
+    if (!title || !Number.isFinite(cii) || cii < 0 || cii > 100) return null;
+    return {
+        title,
+        city: typeof r.city === "string" && r.city.trim() ? r.city.trim() : null,
+        sdgs: Array.isArray(r.sdgs) ? r.sdgs.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 17) : [],
+        cii: Math.round(cii),
+        badge: typeof r.badge === "string" && r.badge.trim() ? r.badge.trim() : null,
+        verifiedAt: typeof r.verifiedAt === "string" ? r.verifiedAt : "",
+    };
+}
+
 /** Public homepage stats. Proxies to backend when configured; otherwise returns safe defaults. */
 export async function GET() {
     const result = await fetchBackendPublicJson<PlatformStatsPayload>("platform-stats", {
@@ -277,6 +303,7 @@ export async function GET() {
             cities: normalizeCities(d.cities),
             recent_activity: normalizeRecentActivity(d.recent_activity),
             sdgs: normalizeSdgs(d.sdgs),
+            top_community_record: normalizeTopCommunityRecord(d.top_community_record),
         },
     };
 

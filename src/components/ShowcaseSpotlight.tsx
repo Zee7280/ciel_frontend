@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { HomeHeader, homeSectionWhite, homeWrap } from "@/components/home/HomeChrome";
+import { usePlatformStats, type TopCommunityRecord } from "@/utils/usePlatformStats";
 
 interface SpotlightTag {
     label: string;
@@ -23,17 +24,12 @@ interface SpotlightCard {
 
 const CARDS: SpotlightCard[] = [
     {
-        id: "sos-classroom-learning-environment",
+        id: "waiting-first-community",
         emoji: "🏫",
         banner: "from-blue-50 to-indigo-100",
-        title: "SOS Classroom Learning Environment Transformation",
-        description: "The founding community-service project — live now at BNU, hours verifying end-to-end.",
-        live: true,
-        tags: [
-            { label: "COMMUNITY · LIVE", className: "bg-blue-50 text-blue-700" },
-            { label: "SDG 4", className: "bg-rose-600 text-white" },
-            { label: "✓ PILOT PROJECT #1", className: "bg-emerald-50 text-emerald-700" },
-        ],
+        title: "This spot is waiting for the top community record",
+        description: "The Community Service record with the highest CIEL PK-approved CII is showcased here.",
+        tags: [{ label: "COMMUNITY SERVICE", className: "bg-blue-50 text-blue-700" }],
     },
     {
         id: "waiting-first-fyp",
@@ -62,11 +58,26 @@ const CARDS: SpotlightCard[] = [
 type SpotlightVenture = { id: string; venture_name: string; stage: string | null; university: string | null; sdgs: number[]; badge_level: string | null; rank: number | null; featured: boolean };
 type SpotlightFyp = { id: string; project_title: string; university: string | null; route: string | null; sdgs: number[]; badge_level: string | null; rank: number | null; of: number | null };
 
-/** Replaces the two "waiting" cards with the first real spotlighted venture / top-ranked FYP once they exist. */
-function liveCards(ventures: SpotlightVenture[], fyps: SpotlightFyp[]): SpotlightCard[] {
+/** Replaces the "waiting" cards with real records once they exist: the Community Service record with
+ * the highest CIEL PK-approved CII, the top-ranked FYP and the spotlighted venture. */
+function liveCards(ventures: SpotlightVenture[], fyps: SpotlightFyp[], community: TopCommunityRecord | null): SpotlightCard[] {
     const fyp = fyps[0];
     const venture = ventures[0];
     return CARDS.map((card) => {
+        if (card.id === "waiting-first-community" && community) {
+            return {
+                ...card,
+                id: "top-community-record",
+                title: community.title,
+                description: [community.city, `CII ${community.cii} / 100, approved by CIEL PK`].filter(Boolean).join(" · "),
+                live: true,
+                tags: [
+                    { label: "COMMUNITY SERVICE · VERIFIED", className: "bg-blue-50 text-blue-700" },
+                    ...(community.badge ? [{ label: community.badge.toUpperCase(), className: "bg-amber-50 text-amber-700" }] : []),
+                    ...community.sdgs.slice(0, 2).map((n) => ({ label: `SDG ${n}`, className: "bg-rose-600 text-white" })),
+                ],
+            };
+        }
         if (card.id === "waiting-first-fyp" && fyp) {
             return {
                 ...card,
@@ -102,7 +113,10 @@ function liveCards(ventures: SpotlightVenture[], fyps: SpotlightFyp[]): Spotligh
 }
 
 export default function ShowcaseSpotlight() {
-    const [cards, setCards] = useState<SpotlightCard[]>(CARDS);
+    const { stats } = usePlatformStats();
+    const community = stats?.top_community_record ?? null;
+    const [paths, setPaths] = useState<{ ventures: SpotlightVenture[]; fyps: SpotlightFyp[] }>({ ventures: [], fyps: [] });
+    const cards = liveCards(paths.ventures, paths.fyps, community);
     useEffect(() => {
         let cancelled = false;
         fetch("/api/v1/public/paths/spotlight", { headers: { Accept: "application/json" }, cache: "no-store" })
@@ -111,7 +125,7 @@ export default function ShowcaseSpotlight() {
                 if (cancelled || !json) return;
                 const ventures = Array.isArray(json.ventures) ? json.ventures : [];
                 const fyps = Array.isArray(json.fyps) ? json.fyps : [];
-                if (ventures.length || fyps.length) setCards(liveCards(ventures, fyps));
+                setPaths({ ventures, fyps });
             })
             .catch(() => undefined);
         return () => {
@@ -125,7 +139,7 @@ export default function ShowcaseSpotlight() {
                     align="center"
                     kicker="Best projects showcase — season one opens now"
                     title="The first showcased projects set the bar for everyone after"
-                    lead="Faculty-approved, evidence-backed, selected by review. The pilot's first project is live — the other spots are waiting to be earned."
+                    lead="Faculty-approved, evidence-backed, selected by review. Each card is the top verified record on its path; an empty spot is waiting to be earned."
                 />
 
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">

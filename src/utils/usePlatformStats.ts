@@ -43,6 +43,16 @@ export type SdgImpactStat = {
     items: SdgProjectItem[];
 };
 
+/** The verified Community Service record with the highest CIEL PK-approved CII (no personal data). */
+export type TopCommunityRecord = {
+    title: string;
+    city: string | null;
+    sdgs: number[];
+    cii: number;
+    badge: string | null;
+    verifiedAt: string;
+};
+
 export type PlatformStats = {
     contributors: number;
     impact_hours: number | null;
@@ -76,6 +86,7 @@ export type PlatformStats = {
     cities: CityImpactStat[];
     recent_activity: RecentActivityItem[];
     sdgs: SdgImpactStat[];
+    top_community_record?: TopCommunityRecord | null;
 };
 
 /** How often an open homepage re-reads the ledger (the edge cache refreshes about as often). */
