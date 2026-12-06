@@ -1,0 +1,350 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+    Activity,
+    Banknote,
+    Clock,
+    Gauge,
+    Handshake,
+    Loader2,
+    Package,
+    RefreshCw,
+    Users,
+} from "lucide-react";
+import { authenticatedFetch } from "@/utils/api";
+
+type InKind = { type: string; unit: string; quantity: number; entries: number; projects: number };
+type ActivityRow = { activity: string; projects: number; hours: number; peopleServed: number };
+
+type ImpactSummary = {
+    generated_at: string;
+    hours: { verified: number; engagement: number };
+    partner_organisations: { count: number; names: string[] };
+    people_served: number;
+    people_serving: number;
+    cash: { deployed_pkr: number; out_of_pocket_pkr: number };
+    volunteer_time_value_pkr: number;
+    dividend_hourly_rate_pkr: number;
+    in_kind_resources: InKind[];
+    activities: ActivityRow[];
+    verified_records: number;
+    verified_by_path: Record<string, number>;
+    universities: number;
+    cities: {
+        name: string;
+        verified_hours: number;
+        people_served: number;
+        people_serving: number;
+        cash_pkr: number;
+        verified_reports: number;
+    }[];
+};
+
+const REFRESH_MS = 60_000;
+const nf = new Intl.NumberFormat("en-PK");
+const n = (v: number | null | undefined) => nf.format(Math.round(Number(v) || 0));
+const pkr = (v: number | null | undefined) => `PKR ${n(v)}`;
+const qty = (v: number) => (Number.isInteger(v) ? nf.format(v) : nf.format(Math.round(v * 100) / 100));
+
+function timeLabel(iso: string | null): string {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime())
+        ? ""
+        : d.toLocaleTimeString("en-PK", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function StatCard({
+    icon: Icon,
+    label,
+    value,
+    note,
+}: {
+    icon: typeof Clock;
+    label: string;
+    value: string;
+    note?: string;
+}) {
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" data-ciel-impact-card={label}>
+            <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
+                <Icon className="h-4 w-4 text-teal-600" />
+                {label}
+            </div>
+            <div className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{value}</div>
+            {note ? <p className="mt-1 text-xs leading-relaxed text-slate-500">{note}</p> : null}
+        </div>
+    );
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+    return (
+        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+            {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+            <div className="mt-4">{children}</div>
+        </section>
+    );
+}
+
+const th = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500";
+const thNum = "px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-500";
+const td = "px-3 py-2 text-sm text-slate-700";
+const tdNum = "px-3 py-2 text-right text-sm tabular-nums text-slate-700";
+
+export default function AdminImpactSummaryPage() {
+    const [data, setData] = useState<ImpactSummary | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const inFlight = useRef(false);
+
+    const load = useCallback(async (manual = false) => {
+        if (inFlight.current) return;
+        inFlight.current = true;
+        if (manual) setRefreshing(true);
+        try {
+            const res = await authenticatedFetch("/api/v1/admin/impact-summary", { cache: "no-store" });
+            if (!res?.ok) throw new Error(res?.status === 403 ? "Only CIEL PK admins can see this page." : "Could not load the impact summary.");
+            const body = (await res.json()) as { data?: ImpactSummary };
+            if (!body?.data) throw new Error("Could not load the impact summary.");
+            setData(body.data);
+            setError(null);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Could not load the impact summary.");
+        } finally {
+            inFlight.current = false;
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void load();
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === "visible") void load();
+        }, REFRESH_MS);
+        const onVisible = () => {
+            if (document.visibilityState === "visible") void load();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+    }, [load]);
+
+    const totalInKindEntries = data?.in_kind_resources.reduce((a, r) => a + r.entries, 0) ?? 0;
+    const namedActivities = data?.activities.filter((a) => a.activity !== "Not specified") ?? [];
+
+    return (
+        <div className="min-w-0 max-w-full p-4 sm:p-8">
+            <div className="mb-8 flex flex-col gap-4 border-b border-slate-200/80 pb-8 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start gap-4">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-slate-900 text-white shadow-lg">
+                        <Gauge className="h-7 w-7" />
+                    </div>
+                    <div>
+                        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Impact summary</h1>
+                        <p className="mt-1 max-w-2xl text-sm text-slate-500 sm:text-base">
+                            Live totals from every CIEL PK-verified community service record. Test listings, test
+                            organisations and filler partner names are left out. Same figures as the public homepage.
+                        </p>
+                    </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                    {data ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-slate-500" data-ciel-impact-updated>
+                            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                            Live · updated {timeLabel(data.generated_at)}
+                        </span>
+                    ) : null}
+                    <button
+                        type="button"
+                        onClick={() => void load(true)}
+                        disabled={refreshing || loading}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-60"
+                        data-ciel-impact-refresh
+                    >
+                        <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+                        Refresh
+                    </button>
+                </div>
+            </div>
+
+            {loading && !data ? (
+                <div className="flex items-center gap-2 text-sm text-slate-500">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Loading the latest figures…
+                </div>
+            ) : null}
+            {error ? (
+                <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    {error}
+                    {data ? " Showing the last figures loaded." : ""}
+                </div>
+            ) : null}
+
+            {data ? (
+                <>
+                    <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        <StatCard
+                            icon={Clock}
+                            label="No. of hours"
+                            value={n(data.hours.verified)}
+                            note={`Verified hours on approved reports. All approved attendance: ${n(data.hours.engagement)} hours.`}
+                        />
+                        <StatCard
+                            icon={Handshake}
+                            label="No. of partner organizations"
+                            value={n(data.partner_organisations.count)}
+                            note="Distinct partners named on verified work (listed below)."
+                        />
+                        <StatCard
+                            icon={Users}
+                            label="People served in community"
+                            value={n(data.people_served)}
+                            note={`As written on verified reports. ${n(data.people_serving)} students served.`}
+                        />
+                        <StatCard
+                            icon={Banknote}
+                            label="Resources in cash"
+                            value={pkr(data.cash.deployed_pkr)}
+                            note={`Students' own money: ${pkr(data.cash.out_of_pocket_pkr)}. Volunteer time worth ${pkr(data.volunteer_time_value_pkr)} (at PKR ${data.dividend_hourly_rate_pkr}/hour).`}
+                        />
+                        <StatCard
+                            icon={Package}
+                            label="Other kinds of resources deployed"
+                            value={`${n(data.in_kind_resources.length)} kinds`}
+                            note={`${n(totalInKindEntries)} non-cash entries: materials, food, kits, venue, transport and more (below).`}
+                        />
+                        <StatCard
+                            icon={Activity}
+                            label="Kind of activities conducted"
+                            value={`${n(namedActivities.length)} kinds`}
+                            note={
+                                namedActivities.length
+                                    ? `Most common: ${namedActivities
+                                          .slice(0, 3)
+                                          .map((a) => a.activity)
+                                          .join(", ")}.`
+                                    : "No activity kinds recorded yet."
+                            }
+                        />
+                    </div>
+
+                    <Section
+                        title="Other kinds of resources deployed"
+                        hint="Non-cash resources from Section 6 of verified reports. A team's copies of one report are counted once."
+                    >
+                        {data.in_kind_resources.length ? (
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-slate-100" data-ciel-impact-inkind>
+                                    <thead>
+                                        <tr>
+                                            <th className={th}>Resource</th>
+                                            <th className={thNum}>Quantity</th>
+                                            <th className={th}>Unit</th>
+                                            <th className={thNum}>Projects</th>
+                                            <th className={thNum}>Entries</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {data.in_kind_resources.map((r) => (
+                                            <tr key={`${r.type}|${r.unit}`}>
+                                                <td className={td}>{r.type}</td>
+                                                <td className={tdNum}>{r.quantity > 0 ? qty(r.quantity) : "—"}</td>
+                                                <td className={td}>{r.unit || "—"}</td>
+                                                <td className={tdNum}>{n(r.projects)}</td>
+                                                <td className={tdNum}>{n(r.entries)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : (
+                            <p className="text-sm text-slate-500">No non-cash resources on verified reports yet.</p>
+                        )}
+                    </Section>
+
+                    <Section
+                        title="Kind of activities conducted"
+                        hint="From the activities on each verified report and approved Quick Community Work. A project with several kinds of activity counts under each, so the rows add up to more than the totals."
+                    >
+                        {data.activities.length ? (
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-slate-100" data-ciel-impact-activities>
+                                    <thead>
+                                        <tr>
+                                            <th className={th}>Activity</th>
+                                            <th className={thNum}>Projects</th>
+                                            <th className={thNum}>Hours</th>
+                                            <th className={thNum}>People served</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {data.activities.map((a) => (
+                                            <tr key={a.activity}>
+                                                <td className={td}>{a.activity}</td>
+                                                <td className={tdNum}>{n(a.projects)}</td>
+                                                <td className={tdNum}>{n(a.hours)}</td>
+                                                <td className={tdNum}>{n(a.peopleServed)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : (
+                            <p className="text-sm text-slate-500">No activities recorded yet.</p>
+                        )}
+                    </Section>
+
+                    <Section
+                        title={`Partner organizations (${n(data.partner_organisations.count)})`}
+                        hint="One name per partner however it was typed."
+                    >
+                        <div className="flex flex-wrap gap-2" data-ciel-impact-partners>
+                            {data.partner_organisations.names.map((name) => (
+                                <span
+                                    key={name}
+                                    className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-700"
+                                >
+                                    {name}
+                                </span>
+                            ))}
+                        </div>
+                    </Section>
+
+                    <Section title="By city" hint="Records without a city are in the totals but not in this table.">
+                        <div className="overflow-x-auto">
+                            <table className="min-w-full divide-y divide-slate-100">
+                                <thead>
+                                    <tr>
+                                        <th className={th}>City</th>
+                                        <th className={thNum}>Hours</th>
+                                        <th className={thNum}>People served</th>
+                                        <th className={thNum}>Students</th>
+                                        <th className={thNum}>Cash (PKR)</th>
+                                        <th className={thNum}>Records</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {data.cities.map((c) => (
+                                        <tr key={c.name}>
+                                            <td className={td}>{c.name}</td>
+                                            <td className={tdNum}>{n(c.verified_hours)}</td>
+                                            <td className={tdNum}>{n(c.people_served)}</td>
+                                            <td className={tdNum}>{n(c.people_serving)}</td>
+                                            <td className={tdNum}>{n(c.cash_pkr)}</td>
+                                            <td className={tdNum}>{n(c.verified_reports)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Section>
+                </>
+            ) : null}
+        </div>
+    );
+}

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { clearPathSessionCache } from "@/utils/student-path-session-cache";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, type ComponentType } from "react";
-import { LayoutDashboard, Users, Settings, PieChart, LogOut, FileText, Building2, CheckCircle, Briefcase, FileBarChart, ShieldAlert, BarChart3, History, Bell, User, MessageSquare, CreditCard, ClipboardList, CalendarClock, LifeBuoy, Link2, Globe2, PlayCircle, Mail, Archive, ChevronsLeft, ChevronsRight, Compass, HelpCircle, BookOpen, X, Tent, GraduationCap, Rocket, Leaf, Search, type LucideProps } from "lucide-react";
+import { LayoutDashboard, Users, Settings, PieChart, LogOut, FileText, Building2, CheckCircle, Briefcase, FileBarChart, ShieldAlert, BarChart3, History, Bell, User, MessageSquare, CreditCard, ClipboardList, CalendarClock, LifeBuoy, Link2, Globe2, PlayCircle, Mail, Archive, ChevronsLeft, ChevronsRight, Compass, HelpCircle, BookOpen, X, Tent, GraduationCap, Rocket, Leaf, Search, Gauge, type LucideProps } from "lucide-react";
 import clsx from "clsx";
 import { authenticatedFetch, isTokenValid } from "@/utils/api";
 import {
@@ -793,6 +793,7 @@ export default function Sidebar() {
                 items: withCounts([
                     { label: "All projects", href: "/dashboard/admin/projects", icon: Briefcase },
                     { label: "Path submissions", href: "/dashboard/admin/path-submissions", icon: BookOpen },
+                    { label: "Impact summary", href: "/dashboard/admin/impact-summary", icon: Gauge },
                     { label: "Community service reporting", href: "/dashboard/admin/cs-reporting", icon: FileBarChart },
                     { label: "Project evidence export", href: "/dashboard/admin/project-evidence", icon: Archive },
                     { label: "Reports & moderation", href: "/dashboard/admin/reports", icon: ShieldAlert },

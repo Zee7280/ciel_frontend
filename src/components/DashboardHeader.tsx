@@ -133,6 +133,7 @@ function adminPageKicker(pathname: string, searchParams: { get(name: string): st
     if (p.startsWith("/dashboard/admin/settings")) return "Settings";
     if (p.startsWith("/dashboard/admin/faculty-university-scope")) return "Faculty ↔ University scope";
     if (p.startsWith("/dashboard/admin/project-evidence")) return "Project evidence export";
+    if (p.startsWith("/dashboard/admin/impact-summary")) return "Impact summary";
     if (p.startsWith("/dashboard/admin/cs-reporting")) return "Community service reporting";
     if (p.startsWith("/dashboard/admin/report-supervision")) return "Report supervision";
     if (p.startsWith("/dashboard/admin/tutorials")) return "Platform tutorial";
