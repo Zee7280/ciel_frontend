@@ -1,10 +1,12 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
     Activity,
     Banknote,
     Clock,
+    Download,
     Gauge,
     Handshake,
     Loader2,
@@ -20,7 +22,13 @@ type ActivityRow = { activity: string; projects: number; hours: number; peopleSe
 type ImpactSummary = {
     generated_at: string;
     hours: { verified: number; engagement: number };
-    partner_organisations: { count: number; names: string[] };
+    partner_organisations: {
+        count: number;
+        names: string[];
+        distinct_count?: number;
+        distinct?: { name: string; variants: string[] }[];
+        left_out?: string[];
+    };
     people_served: number;
     people_serving: number;
     cash: { deployed_pkr: number; out_of_pocket_pkr: number };
@@ -230,6 +238,10 @@ export default function AdminImpactSummaryPage() {
     }, [load]);
 
     const totalInKindEntries = data?.in_kind_resources.reduce((a, r) => a + r.entries, 0) ?? 0;
+    const partnerList =
+        data?.partner_organisations.distinct ?? data?.partner_organisations.names.map((name) => ({ name, variants: [] as string[] })) ?? [];
+    const partnerCount = data?.partner_organisations.distinct_count ?? data?.partner_organisations.count ?? 0;
+    const leftOut = data?.partner_organisations.left_out ?? [];
     const namedActivities = data?.activities.filter((a) => a.activity !== "Not specified") ?? [];
 
     return (
@@ -264,6 +276,16 @@ export default function AdminImpactSummaryPage() {
                         <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
                         Refresh
                     </button>
+                    <Link
+                        href="/dashboard/admin/impact-summary/report?print=1"
+                        target="_blank"
+                        rel="noopener"
+                        className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
+                        data-ciel-impact-download
+                    >
+                        <Download className="h-4 w-4" />
+                        Download PDF
+                    </Link>
                 </div>
             </div>
 
@@ -291,8 +313,12 @@ export default function AdminImpactSummaryPage() {
                         <StatCard
                             icon={Handshake}
                             label="No. of partner organizations"
-                            value={n(data.partner_organisations.count)}
-                            note="Distinct partners named on verified work (listed below)."
+                            value={n(partnerCount)}
+                            note={
+                                partnerCount !== data.partner_organisations.count
+                                    ? `Distinct organizations on verified work. ${n(data.partner_organisations.count)} names are recorded (the homepage count); duplicate spellings are merged here.`
+                                    : "Distinct partners named on verified work (listed below)."
+                            }
                         />
                         <StatCard
                             icon={Users}
@@ -371,16 +397,22 @@ export default function AdminImpactSummaryPage() {
                     </Section>
 
                     <Section
-                        title={`Partner organizations (${n(data.partner_organisations.count)})`}
-                        hint="One name per partner however it was typed."
+                        title={`Partner organizations (${n(partnerCount)})`}
+                        hint={
+                            partnerList.some((p) => p.variants.length) || leftOut.length
+                                ? `Other spellings of the same organization are shown in brackets.${leftOut.length ? ` Not counted (lists of people, not an organization): ${leftOut.join("; ")}.` : ""}`
+                                : "One name per partner however it was typed."
+                        }
                     >
                         <div className="flex flex-wrap gap-2" data-ciel-impact-partners>
-                            {data.partner_organisations.names.map((name) => (
+                            {partnerList.map((p) => (
                                 <span
-                                    key={name}
+                                    key={p.name}
                                     className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-700"
+                                    title={p.variants.length ? `Also written: ${p.variants.join(", ")}` : undefined}
                                 >
-                                    {name}
+                                    {p.name}
+                                    {p.variants.length ? <span className="text-slate-400"> ({p.variants.join(", ")})</span> : null}
                                 </span>
                             ))}
                         </div>
