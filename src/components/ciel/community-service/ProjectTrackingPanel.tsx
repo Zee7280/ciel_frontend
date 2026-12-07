@@ -20,6 +20,7 @@ export default function ProjectTrackingPanel({
     onViewFlashcard,
     emptyText,
     tracking,
+    filter,
 }: {
     role: ProjectTrackingRole;
     roleLabel: string;
@@ -29,11 +30,15 @@ export default function ProjectTrackingPanel({
     emptyText: string;
     /** Rows already loaded by the hub (so the tab count and the list come from one request). */
     tracking?: LinkedProjects;
+    /** The hub's Faculty / Date / search filters. */
+    filter?: (row: FacultyCsReportRow) => boolean;
 }) {
     const own = useLinkedProjects(role, { enabled: !tracking });
-    const { active, loading, remindNow, remindingId } = tracking ?? own;
+    const { active: all, loading, remindNow, remindingId } = tracking ?? own;
+    const active = filter ? all.filter(filter) : all;
     if (loading) return <p className="text-sm text-slate-500">Loading live progress…</p>;
-    if (!active.length) return <EmptyPanel title="No project in progress" text={emptyText} />;
+    if (!all.length) return <EmptyPanel title="No project in progress" text={emptyText} />;
+    if (!active.length) return <EmptyPanel title="No match" text="No student / team in progress matches these filters." />;
     return (
         <div className="grid grid-cols-1 gap-4">
             <p className="text-[11px] font-semibold text-[#7a919a]">

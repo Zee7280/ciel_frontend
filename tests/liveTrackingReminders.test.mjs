@@ -50,7 +50,7 @@ test("every stakeholder hub shows live tracking from the same rows", () => {
     }
     assert.match(
         read("src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx"),
-        /\{ id: "tracking", label: "Live progress", count: linkedProjects\.active\.length \}/,
+        /\{ id: "tracking", label: "Live progress", count: linkedProjects\.active\.filter\(filterTracking\)\.length \}/,
     );
     // Partner and NGO show the faculty-style view: the Active tab IS the live view (old ?tab=tracking → Active).
     for (const file of [

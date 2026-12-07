@@ -76,6 +76,10 @@ export function mapTrackingRow(item: Record<string, unknown>): FacultyCsReportRo
         last_reminder_at: pickStr(item, "last_reminder_at") || null,
         last_reminder_channel: pickStr(item, "last_reminder_channel") || null,
         reminders_sent: num(item.reminders_sent) ?? 0,
+        student_programme: pickStr(item, "student_programme") ?? null,
+        student_faculty: pickStr(item, "student_faculty") ?? null,
+        started_at: pickStr(item, "started_at") ?? null,
+        student_whatsapp: pickStr(item, "student_whatsapp") ?? null,
     };
 }
 

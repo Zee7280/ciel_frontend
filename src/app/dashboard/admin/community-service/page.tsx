@@ -27,6 +27,9 @@ import CommunityFlashCard from "@/components/ciel/community-service/CommunityFla
 import CommunityQueueCard from "@/components/ciel/community-service/CommunityQueueCard";
 import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
 import ProjectTrackingPanel from "@/components/ciel/community-service/ProjectTrackingPanel";
+import ProjectFiltersBar from "@/components/ciel/community-service/ProjectFiltersBar";
+import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWhatsAppRemind";
+import { EMPTY_PROJECT_FILTERS, matchesProjectFilters, type ProjectFilterState } from "@/utils/projectFilters";
 import { projectReportHref } from "@/components/ciel/community-service/ProjectMonitorCard";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import CommunityCiiBreakdownModal from "@/components/ciel/community-service/CommunityCiiBreakdownModal";
@@ -397,6 +400,7 @@ export function AdminCommunityServiceHub() {
     }, [searchKey]);
     const [innerTab, setInnerTab] = useState("");
     const [query, setQuery] = useState("");
+    const [projectFilters, setProjectFilters] = useState<ProjectFilterState>(EMPTY_PROJECT_FILTERS);
     const [cards, setCards] = useState<CommunityAwardCard[]>([]);
     const [pipeline, setPipeline] = useState<CommunityPipelineRow[]>([]);
     const [reportRows, setReportRows] = useState<Array<FacultyCsReportRow & { admin_status?: string | null }>>([]);
@@ -596,7 +600,9 @@ export function AdminCommunityServiceHub() {
     const projectTab = (PROJECT_TABS.includes(innerTab as ProjectTab) ? innerTab : "approval") as ProjectTab;
     const reportTab = ["pending", "rev", "done", "rejected"].includes(innerTab) ? innerTab : "pending";
     const q = query.trim().toLowerCase();
-    const filterProject = (row: CommunityPipelineRow) => {
+    // Search + the Faculty / Date filters, for report rows and live tracking rows alike.
+    const filterProject = (row: Pick<CommunityPipelineRow, "project_title" | "student_name" | "organization_name"> & Parameters<typeof matchesProjectFilters>[0]) => {
+        if (!matchesProjectFilters(row, projectFilters)) return false;
         if (!q) return true;
         const hay = `${row.project_title} ${row.student_name} ${row.organization_name || ""}`.toLowerCase();
         return hay.includes(q);
@@ -918,6 +924,26 @@ export function AdminCommunityServiceHub() {
                         placeholder="Search project / student / partner…"
                         className="mb-3 w-full rounded-[10px] border border-[#dde5ea] bg-white px-2.5 py-2 text-[11px]"
                     />
+                    {projectTab !== "approval" ? (
+                        <ProjectFiltersBar
+                            rows={pipeline}
+                            value={projectFilters}
+                            onChange={setProjectFilters}
+                            {...(() => {
+                                const base =
+                                    projectTab === "progress"
+                                        ? draftRows
+                                        : projectTab === "active"
+                                          ? inPipe
+                                          : projectTab === "verified"
+                                            ? liveRows
+                                            : projectTab === "closed"
+                                              ? closedReports
+                                              : null;
+                                return base ? { shown: base.filter(filterProject).length, total: base.length } : {};
+                            })()}
+                        />
+                    ) : null}
                     <HubTabs
                         tabs={[
                             { id: "approval", label: "In approval", count: approvalOpps.filter(filterOpp).length },
@@ -936,6 +962,7 @@ export function AdminCommunityServiceHub() {
                         <ProjectTrackingPanel
                             role="admin"
                             roleLabel="CIEL PK"
+                            filter={filterProject}
                             reportHrefFor={(r) => projectReportHref(r, "/dashboard/admin/reports/verify")}
                             emptyText="Every student on a CIEL-approved project appears here with live hours and report progress."
                         />
@@ -977,6 +1004,8 @@ export function AdminCommunityServiceHub() {
                                         progressPct={r.progress_pct ?? 0}
                                         sectionsComplete={r.sections_complete}
                                         sectionsTotal={r.sections_total}
+                                        meta={r.student_faculty && r.student_faculty !== "Not specified" ? r.student_faculty : undefined}
+                                        action={<StudentWhatsAppRemind row={r} from="CIEL PK" />}
                                     />
                                 ))}
                             </div>

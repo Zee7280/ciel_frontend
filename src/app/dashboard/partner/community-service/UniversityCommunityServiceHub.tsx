@@ -14,6 +14,10 @@ import CommunityFlashCard from "@/components/ciel/community-service/CommunityFla
 import QuickImpactPartnerWall from "@/components/ciel/community-service/quick-work/QuickImpactPartnerWall";
 import CommunityQueueCard from "@/components/ciel/community-service/CommunityQueueCard";
 import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
+import ProjectFiltersBar from "@/components/ciel/community-service/ProjectFiltersBar";
+import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWhatsAppRemind";
+import { EMPTY_PROJECT_FILTERS, matchesProjectFilters, type ProjectFilterState } from "@/utils/projectFilters";
+import type { FacultyCsReportRow } from "@/app/dashboard/faculty/community-service/useFacultyCommunityServiceData";
 import ProjectTrackingPanel from "@/components/ciel/community-service/ProjectTrackingPanel";
 import { useLinkedProjects } from "@/hooks/useLinkedProjects";
 import { projectReportHref } from "@/components/ciel/community-service/ProjectMonitorCard";
@@ -312,6 +316,7 @@ export default function UniversityCommunityServiceHub() {
     const [deptFilter, setDeptFilter] = useState("");
     const [facFilter, setFacFilter] = useState("");
     const [query, setQuery] = useState("");
+    const [projectFilters, setProjectFilters] = useState<ProjectFilterState>(EMPTY_PROJECT_FILTERS);
     const [allocEmail, setAllocEmail] = useState("");
     const [allocOpen, setAllocOpen] = useState(false);
     const [allocBusy, setAllocBusy] = useState(false);
@@ -377,8 +382,18 @@ export default function UniversityCommunityServiceHub() {
     }, [pipeline, deckCards]);
 
     const filterProject = (row: UniPipelineRow) => {
+        if (!matchesProjectFilters(row, projectFilters)) return false;
         if (deptFilter && (row.department || "") !== deptFilter) return false;
         if (facFilter && (row.faculty_name || "") !== facFilter) return false;
+        if (query) {
+            const hay = `${row.project_title} ${row.student_name} ${row.organization_name || ""}`.toLowerCase();
+            if (!hay.includes(query.toLowerCase())) return false;
+        }
+        return true;
+    };
+    // Live progress rows: the same Faculty / Date filters and search (no department / supervisor on them).
+    const filterTracking = (row: FacultyCsReportRow) => {
+        if (!matchesProjectFilters(row, projectFilters)) return false;
         if (query) {
             const hay = `${row.project_title} ${row.student_name} ${row.organization_name || ""}`.toLowerCase();
             if (!hay.includes(query.toLowerCase())) return false;
@@ -790,7 +805,7 @@ export default function UniversityCommunityServiceHub() {
                             ))}
                         </select>
                         <select value={facFilter} onChange={(e) => setFacFilter(e.target.value)} className="rounded-[10px] border border-[#dde5ea] bg-white px-2.5 py-2 text-[11px]">
-                            <option value="">All faculty</option>
+                            <option value="">All supervisors</option>
                             {facultyNames.map((d) => (
                                 <option key={d}>{d}</option>
                             ))}
@@ -868,13 +883,20 @@ export default function UniversityCommunityServiceHub() {
                         )
                     ) : (
                     <>
+                    {["progress", "tracking", "active", "verified", "closed"].includes(projectTab) ? (
+                        <ProjectFiltersBar
+                            rows={[...pipeline, ...linkedProjects.active]}
+                            value={projectFilters}
+                            onChange={setProjectFilters}
+                        />
+                    ) : null}
                     <HubTabs
                         tabs={[
                             { id: "drafts", label: "Drafts", count: draftOpps.filter(filterOpp).length },
                             { id: "faculty", label: "Pending Faculty", count: approvalOpps.filter(isPendingFacultyRow).filter(filterOpp).length },
                             { id: "approval", label: "In approval", count: approvalOpps.filter(filterOpp).length },
                             { id: "progress", label: "In progress", count: draftRows.filter(filterProject).length },
-                            { id: "tracking", label: "Live progress", count: linkedProjects.active.length },
+                            { id: "tracking", label: "Live progress", count: linkedProjects.active.filter(filterTracking).length },
                             { id: "active", label: "Active reports", count: waiting.filter(filterProject).length },
                             { id: "verified", label: "Verified", count: liveRows.filter(filterProject).length },
                             { id: "closed", label: "Closed", count: closedReports.filter(filterProject).length },
@@ -889,6 +911,7 @@ export default function UniversityCommunityServiceHub() {
                             role="partner"
                             roleLabel="your university"
                             tracking={linkedProjects}
+                            filter={filterTracking}
                             reportHrefFor={(r) => {
                                 const base = projectReportHref(r, "/dashboard/partner/verify");
                                 return base ? `${base}?package=1` : undefined;
@@ -911,6 +934,8 @@ export default function UniversityCommunityServiceHub() {
                                         progressPct={row.progress_pct ?? 0}
                                         sectionsComplete={row.sections_complete}
                                         sectionsTotal={row.sections_total}
+                                        meta={row.student_faculty && row.student_faculty !== "Not specified" ? row.student_faculty : undefined}
+                                        action={<StudentWhatsAppRemind row={row} from={orgName || "your university"} />}
                                     />
                                 ))}
                             </div>

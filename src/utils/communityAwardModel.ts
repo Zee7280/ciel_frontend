@@ -236,6 +236,15 @@ export type CommunityPipelineRow = {
     progress_pct?: number;
     sections_complete?: number;
     sections_total?: number;
+    /** Projects filters + WhatsApp reminder (newer backends). */
+    student_programme?: string | null;
+    student_faculty?: string | null;
+    started_at?: string | null;
+    last_activity_at?: string;
+    /** CIEL PK admin rows only: wa.me digits for the student. */
+    student_whatsapp?: string | null;
+    report_submitted_at?: string;
+    required_hours?: number;
 };
 
 function pickStr(item: Record<string, unknown>, ...keys: string[]): string | undefined {
@@ -276,6 +285,13 @@ export function mapCommunityPipelineRow(item: Record<string, unknown>): Communit
         progress_pct: typeof item.progress_pct === "number" ? item.progress_pct : undefined,
         sections_complete: typeof item.sections_complete === "number" ? item.sections_complete : undefined,
         sections_total: typeof item.sections_total === "number" ? item.sections_total : undefined,
+        student_programme: pickStr(item, "student_programme") ?? null,
+        student_faculty: pickStr(item, "student_faculty") ?? null,
+        started_at: pickStr(item, "started_at", "created_at", "createdAt") ?? null,
+        last_activity_at: pickStr(item, "last_activity_at", "last_edited_at", "updated_at", "updatedAt"),
+        student_whatsapp: pickStr(item, "student_whatsapp") ?? null,
+        report_submitted_at: pickStr(item, "report_submitted_at"),
+        required_hours: typeof item.required_hours === "number" ? item.required_hours : undefined,
     };
 }
 

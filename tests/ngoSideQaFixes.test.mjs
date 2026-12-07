@@ -39,7 +39,10 @@ test("project cards show who the Email and WhatsApp reminders reach, separately;
     const card = read("src/components/ciel/community-service/ProjectMonitorCard.tsx");
     assert.match(card, /data-testid="monitor-remind-recipients"/);
     assert.match(card, /✉ Email:<\/span> <span className="break-all">\{remindTo\.split\(","\)\.join\(", "\)\}<\/span>/);
-    assert.match(card, /💬 WhatsApp:<\/span> opens your WhatsApp with the reminder ready/);
+    // Partner / faculty / university rows never carry the number: pick the chat. CIEL PK rows open it directly.
+    assert.match(card, /💬 WhatsApp:<\/span>/);
+    assert.match(card, /"opens your WhatsApp with the reminder ready; choose the student’s chat\."/);
+    assert.match(card, /"opens the student’s WhatsApp chat with the reminder ready\."/);
 });
 
 test("Verify Work: the chain gets the full row (names) and the request dialog shows one readable stage", () => {

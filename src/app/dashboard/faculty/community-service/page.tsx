@@ -29,6 +29,9 @@ import { FACULTY_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSec
 import CommunityAwardAnalytics from "@/components/ciel/community-service/CommunityAwardAnalytics";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
+import ProjectFiltersBar from "@/components/ciel/community-service/ProjectFiltersBar";
+import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWhatsAppRemind";
+import { EMPTY_PROJECT_FILTERS, matchesProjectFilters, type ProjectFilterState } from "@/utils/projectFilters";
 import CommunityQueueCard from "@/components/ciel/community-service/CommunityQueueCard";
 import OpportunityApprovalCard, {
     approvalActionClass,
@@ -334,6 +337,7 @@ function FacultyCommunityServiceHub() {
     const [department, setDepartment] = useState("");
     const [helpOpen, setHelpOpen] = useState(false);
     const [innerTab, setInnerTab] = useState("");
+    const [projectFilters, setProjectFilters] = useState<ProjectFilterState>(EMPTY_PROJECT_FILTERS);
 
     useEffect(() => {
         const user = readStoredCurrentUser();
@@ -963,12 +967,36 @@ function FacultyCommunityServiceHub() {
                         subtitle="Connected stakeholders see completion, last activity and member hours. Reminders are system-generated and logged."
                     />
                     <UserGuideBanner {...FACULTY_CS_GUIDES.projects} />
+                    {(() => {
+                        const keep = <T extends Parameters<typeof matchesProjectFilters>[0]>(list: T[]) =>
+                            list.filter((row) => matchesProjectFilters(row, projectFilters));
+                        const fActive = keep(activeProjects);
+                        const fDraft = keep(draftRows);
+                        const fLive = keep(projectLiveRows);
+                        const fAll = keep(projectRows);
+                        const [shown, total] =
+                            projectTab === "progress"
+                                ? [fDraft.length, draftRows.length]
+                                : projectTab === "verified"
+                                  ? [fLive.length, projectLiveRows.length]
+                                  : projectTab === "all"
+                                    ? [fAll.length, projectRows.length]
+                                    : [fActive.length, activeProjects.length];
+                        return (
+                            <>
+                    <ProjectFiltersBar
+                        rows={[...projectRows, ...draftRows]}
+                        value={projectFilters}
+                        onChange={setProjectFilters}
+                        shown={shown}
+                        total={total}
+                    />
                     <HubTabs
                         tabs={[
-                            { id: "active", label: "Active", count: activeProjects.length },
-                            { id: "progress", label: "In progress", count: draftRows.length },
-                            { id: "verified", label: "Verified", count: projectLiveRows.length },
-                            { id: "all", label: "All", count: projectRows.length },
+                            { id: "active", label: "Active", count: fActive.length },
+                            { id: "progress", label: "In progress", count: fDraft.length },
+                            { id: "verified", label: "Verified", count: fLive.length },
+                            { id: "all", label: "All", count: fAll.length },
                         ]}
                         active={projectTab}
                         onChange={setHubTab}
@@ -976,11 +1004,11 @@ function FacultyCommunityServiceHub() {
                     {loading ? (
                         <p className="text-sm text-slate-500">Loading projects…</p>
                     ) : projectTab === "progress" ? (
-                        draftRows.length === 0 ? (
+                        fDraft.length === 0 ? (
                             <EmptyPanel title="Nothing in progress" text="Reports your students have started but not submitted appear here with how much is filled. A report opens for you only after the student submits it." />
                         ) : (
                             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                                {draftRows.map((row) => (
+                                {fDraft.map((row) => (
                                     <ReportProgressCard
                                         key={row.id}
                                         title={row.project_title}
@@ -990,18 +1018,15 @@ function FacultyCommunityServiceHub() {
                                         progressPct={row.progress_pct}
                                         sectionsComplete={row.sections_complete}
                                         sectionsTotal={row.sections_total}
+                                        meta={row.student_faculty && row.student_faculty !== "Not specified" ? row.student_faculty : undefined}
+                                        action={<StudentWhatsAppRemind row={row} from="your faculty supervisor" />}
                                     />
                                 ))}
                             </div>
                         )
                     ) : (
                         (() => {
-                            const list =
-                                projectTab === "verified"
-                                    ? projectLiveRows
-                                    : projectTab === "all"
-                                      ? projectRows
-                                      : activeProjects;
+                            const list = projectTab === "verified" ? fLive : projectTab === "all" ? fAll : fActive;
                             if (!list.length) {
                                 return <EmptyPanel title="Nothing here" text="Approved engagements appear here once students are assigned." />;
                             }
@@ -1023,6 +1048,9 @@ function FacultyCommunityServiceHub() {
                             );
                         })()
                     )}
+                            </>
+                        );
+                    })()}
                     <p className="mt-4 text-[11px] text-[#7a919a]">
                         Monitoring does not expose raw private student phone numbers.{" "}
                         <Link href={HOURS} className="font-extrabold text-[#0e7d74] hover:underline">

@@ -7,6 +7,8 @@ import { isFacultyCommunityLiveCard, normalizeReviewStatus } from "@/utils/revie
 import { REPORT_PACKAGE_LOCK_MESSAGE, isReportPackageReleased } from "@/utils/reportPackageRelease";
 import { formatDisplayId } from "@/utils/displayIds";
 import { displayOrganizationName } from "@/utils/displayOrganizationName";
+import type { ReminderRow } from "@/utils/projectFilters";
+import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWhatsAppRemind";
 
 function personInitials(name: string): string {
     return name
@@ -19,7 +21,18 @@ function personInitials(name: string): string {
 }
 
 /** Reviewer's own Email / WhatsApp nudge (opens their mail app / WhatsApp with the text ready). */
-export function RemindButtons({ email, title, roleLabel }: { email?: string | null; title: string; roleLabel: string }) {
+export function RemindButtons({
+    email,
+    title,
+    roleLabel,
+    whatsappRow,
+}: {
+    email?: string | null;
+    title: string;
+    roleLabel: string;
+    /** The project row: WhatsApp then says where the report stands (and opens the student's chat for CIEL PK). */
+    whatsappRow?: ReminderRow & { student_whatsapp?: string | null };
+}) {
     const to = email && email.includes("@") ? email : "";
     const subject = `Community Service reminder — ${title}`;
     const body = `A reminder from ${roleLabel} about “${title}”. Please continue the pending Community Service step in your signed-in CIEL PK dashboard.`;
@@ -28,9 +41,13 @@ export function RemindButtons({ email, title, roleLabel }: { email?: string | nu
             <a href={mailtoHref(to, subject, body)} className="rounded-[10px] bg-[#edf4fb] px-3 py-2 text-[12px] font-black text-[#376d9f]">
                 ✉ Remind
             </a>
-            <a href={whatsappShareHref(body)} className="rounded-[10px] bg-[#e8f8ee] px-3 py-2 text-[12px] font-black text-[#1f7a46]">
-                WhatsApp
-            </a>
+            {whatsappRow ? (
+                <StudentWhatsAppRemind row={whatsappRow} from={roleLabel} className="py-2 text-[12px]" />
+            ) : (
+                <a href={whatsappShareHref(body)} className="rounded-[10px] bg-[#e8f8ee] px-3 py-2 text-[12px] font-black text-[#1f7a46]">
+                    WhatsApp
+                </a>
+            )}
         </>
     );
 }
@@ -237,6 +254,14 @@ export default function ProjectMonitorCard({
                             <span className="min-w-0 break-words">{org}</span>
                         </>
                     ) : null}
+                    {row.student_faculty && row.student_faculty !== "Not specified" ? (
+                        <>
+                            <span aria-hidden className="text-[#b9c4ca]">•</span>
+                            <span className="min-w-0 break-words" data-ciel-row-faculty>
+                                {row.student_faculty}
+                            </span>
+                        </>
+                    ) : null}
                 </div>
                 <div className="mt-2.5 flex flex-wrap gap-2">
                     {team ? (
@@ -330,7 +355,7 @@ export default function ProjectMonitorCard({
                                     {remind.busy ? "Sending…" : "Remind now"}
                                 </button>
                             ) : null}
-                            {remind ? <RemindButtons email={remindTo} title={row.project_title} roleLabel={remind.roleLabel} /> : null}
+                            {remind ? <RemindButtons email={remindTo} title={row.project_title} roleLabel={remind.roleLabel} whatsappRow={row} /> : null}
                         </>
                     )}
                     {!live && !reportHref && remind && remindTo ? (
@@ -338,7 +363,10 @@ export default function ProjectMonitorCard({
                         <p className="w-full text-[10.5px] leading-snug text-[#5b6d76]" data-testid="monitor-remind-recipients">
                             <span className="font-bold">✉ Email:</span> <span className="break-all">{remindTo.split(",").join(", ")}</span>
                             <br />
-                            <span className="font-bold">💬 WhatsApp:</span> opens your WhatsApp with the reminder ready; choose the student&apos;s chat.
+                            <span className="font-bold">💬 WhatsApp:</span>{" "}
+                            {String(row.student_whatsapp || "").replace(/\D/g, "").length >= 10
+                                ? "opens the student’s WhatsApp chat with the reminder ready."
+                                : "opens your WhatsApp with the reminder ready; choose the student’s chat."}
                         </p>
                     ) : null}
                     {reportOpenHref ? (

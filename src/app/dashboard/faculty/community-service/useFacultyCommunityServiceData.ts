@@ -73,6 +73,12 @@ export type FacultyCsReportRow = {
     last_reminder_at?: string | null;
     last_reminder_channel?: string | null;
     reminders_sent?: number;
+    /** Projects filters + WhatsApp reminder (newer backends). */
+    student_programme?: string | null;
+    student_faculty?: string | null;
+    started_at?: string | null;
+    /** CIEL PK admin rows only: wa.me digits for the student. */
+    student_whatsapp?: string | null;
 };
 
 export type FacultyCsMineRow = {
@@ -109,6 +115,9 @@ export type FacultyCsDraftProgressRow = {
     sections_complete?: number;
     sections_total?: number;
     updated_at?: string;
+    student_programme?: string | null;
+    student_faculty?: string | null;
+    started_at?: string | null;
 };
 
 export function isFacultyCsReportRevision(row: FacultyCsReportRow): boolean {
@@ -201,6 +210,9 @@ export function useFacultyCommunityServiceData() {
                             sections_complete: typeof item.sections_complete === "number" ? item.sections_complete : undefined,
                             sections_total: typeof item.sections_total === "number" ? item.sections_total : undefined,
                             updated_at: pickStr(item, "updated_at"),
+                            student_programme: pickStr(item, "student_programme") ?? null,
+                            student_faculty: pickStr(item, "student_faculty") ?? null,
+                            started_at: pickStr(item, "started_at") ?? null,
                         }))
                         .filter((row: FacultyCsDraftProgressRow) => Boolean(row.id)),
                 );

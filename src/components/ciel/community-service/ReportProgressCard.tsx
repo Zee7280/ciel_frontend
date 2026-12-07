@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 
 /**
@@ -16,6 +17,8 @@ export default function ReportProgressCard({
     sectionsTotal = 10,
     hours,
     href,
+    meta: extraMeta,
+    action,
 }: {
     title: string;
     student: string;
@@ -26,9 +29,13 @@ export default function ReportProgressCard({
     hours?: number;
     /** Admin only. Omit for a locked (non-clickable) card. */
     href?: string;
+    /** Extra detail after student · hours · partner (e.g. the student's faculty). */
+    meta?: string;
+    /** Buttons under the card (e.g. the WhatsApp reminder), outside the report link. */
+    action?: ReactNode;
 }) {
     const pct = Math.max(0, Math.min(100, Math.round(progressPct || 0)));
-    const meta = [student, hours ? `${hours} hrs` : "", org].filter(Boolean).join(" · ");
+    const meta = [student, hours ? `${hours} hrs` : "", org, extraMeta].filter(Boolean).join(" · ");
     const body = (
         <>
             <div className="flex items-start justify-between gap-2">
@@ -56,13 +63,25 @@ export default function ReportProgressCard({
         </>
     );
     const cls = "block rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
+    const footer = action ? <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">{action}</div> : null;
+    if (href && footer) {
+        return (
+            <div className={cls + " transition hover:border-[#0e7d74] hover:shadow-md"}>
+                <Link href={href} className="block">
+                    {body}
+                </Link>
+                {footer}
+            </div>
+        );
+    }
     return href ? (
         <Link href={href} className={cls + " transition hover:-translate-y-0.5 hover:border-[#0e7d74] hover:shadow-md"}>
             {body}
         </Link>
     ) : (
-        <div className={cls + " opacity-95"} aria-disabled="true">
+        <div className={cls + " opacity-95"} aria-disabled={footer ? undefined : "true"}>
             {body}
+            {footer}
         </div>
     );
 }
