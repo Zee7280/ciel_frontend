@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { authenticatedFetch } from "@/utils/api";
 
-type InKind = { type: string; unit: string; quantity: number; entries: number; projects: number };
+type InKind = { type: string; unit: string; quantity: number; entries: number; projects: number; items?: string[] };
 type ActivityRow = { activity: string; projects: number; hours: number; peopleServed: number };
 
 type ImpactSummary = {
@@ -92,6 +92,34 @@ const th = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide te
 const thNum = "px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-500";
 const td = "px-3 py-2 text-sm text-slate-700";
 const tdNum = "px-3 py-2 text-right text-sm tabular-nums text-slate-700";
+
+const MATERIALS_SHOWN = 4;
+
+/** Which material it was, as the students described it: the first few, the rest one click away. */
+function MaterialList({ items }: { items: string[] }) {
+    if (!items.length) return null;
+    const shown = items.slice(0, MATERIALS_SHOWN);
+    const rest = items.slice(MATERIALS_SHOWN);
+    const list = (xs: string[]) =>
+        xs.map((item, i) => (
+            <li key={i} className="before:mr-1.5 before:text-slate-300 before:content-['•']">
+                {item}
+            </li>
+        ));
+    return (
+        <div className="mt-1 text-xs leading-5 text-slate-500" data-ciel-impact-materials>
+            <ul>{list(shown)}</ul>
+            {rest.length ? (
+                <details className="mt-0.5">
+                    <summary className="cursor-pointer select-none font-medium text-teal-700 hover:underline">
+                        {rest.length} more
+                    </summary>
+                    <ul>{list(rest)}</ul>
+                </details>
+            ) : null}
+        </div>
+    );
+}
 
 export default function AdminImpactSummaryPage() {
     const [data, setData] = useState<ImpactSummary | null>(null);
@@ -235,7 +263,7 @@ export default function AdminImpactSummaryPage() {
 
                     <Section
                         title="Other kinds of resources deployed"
-                        hint="Non-cash resources from Section 6 of verified reports. A team's copies of one report are counted once."
+                        hint="Non-cash resources from Section 6 of verified reports, with what was given in the students' own words. A team's copies of one report are counted once."
                     >
                         {data.in_kind_resources.length ? (
                             <div className="overflow-x-auto">
@@ -251,8 +279,11 @@ export default function AdminImpactSummaryPage() {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {data.in_kind_resources.map((r) => (
-                                            <tr key={`${r.type}|${r.unit}`}>
-                                                <td className={td}>{r.type}</td>
+                                            <tr key={`${r.type}|${r.unit}`} className="align-top">
+                                                <td className={`${td} max-w-xl`}>
+                                                    <span className="font-medium text-slate-800">{r.type}</span>
+                                                    <MaterialList items={r.items ?? []} />
+                                                </td>
                                                 <td className={tdNum}>{r.quantity > 0 ? qty(r.quantity) : "—"}</td>
                                                 <td className={td}>{r.unit || "—"}</td>
                                                 <td className={tdNum}>{n(r.projects)}</td>
