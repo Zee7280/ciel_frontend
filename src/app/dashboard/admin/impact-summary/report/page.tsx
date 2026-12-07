@@ -6,10 +6,13 @@ import { ArrowLeft, Download, Loader2 } from "lucide-react";
 import { authenticatedFetch } from "@/utils/api";
 import {
     activitiesForReport,
+    facultiesForReport,
     inKindByCategory,
+    programmesLine,
     reportDate,
     reportFileName,
     type ReportActivityRow,
+    type ReportFacultyRow,
     type ReportInKindRow,
 } from "../reportModel";
 
@@ -30,6 +33,7 @@ type Summary = {
     dividend_hourly_rate_pkr: number;
     in_kind_resources: ReportInKindRow[];
     activities: ReportActivityRow[];
+    faculties?: ReportFacultyRow[];
     verified_records: number;
     verified_by_path: Record<string, number>;
     cities: { name: string; verified_hours: number }[];
@@ -176,6 +180,7 @@ export default function ImpactSummaryReportPage() {
     const leftOut = partners.left_out ?? [];
     const inKind = inKindByCategory(data.in_kind_resources);
     const acts = activitiesForReport(data.activities);
+    const fac = facultiesForReport(data.faculties);
     const vp = data.verified_by_path ?? {};
     const verifiedProjects = Object.values(vp).reduce((a, b) => a + (Number(b) || 0), 0);
     const sdgCount = data.sdgs?.length ?? 0;
@@ -307,7 +312,8 @@ export default function ImpactSummaryReportPage() {
                         {vp.startup_business ? `, Startup / Business ${n(vp.startup_business)}` : ""}.
                         {data.cities.length
                             ? ` Cities: ${data.cities.map((c) => `${c.name} (${n(c.verified_hours)} h)`).join(", ")}.`
-                            : ""}{" "}
+                            : ""}
+                        {fac.named ? ` Students from ${n(fac.named)} ${fac.named === 1 ? "faculty" : "faculties"} (Annex C).` : ""}{" "}
                         Value of volunteer time: PKR {n(data.volunteer_time_value_pkr)} (at PKR {data.dividend_hourly_rate_pkr}/hour).
                     </p>
 
@@ -410,8 +416,64 @@ export default function ImpactSummaryReportPage() {
                         with several activity types is counted under each.
                     </p>
 
+                    {fac.rows.length ? (
+                        <>
+                            <h2>Annex C · Faculty-wise contribution</h2>
+                            <table className="sm" data-ciel-report-faculties>
+                                <thead>
+                                    <tr>
+                                        <th style={{ width: "46%" }}>Faculty</th>
+                                        <th className="r">Students</th>
+                                        <th className="r">Projects</th>
+                                        <th className="r">Hours</th>
+                                        <th className="r">People served</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {fac.rows.map((f) => (
+                                        <tr key={f.faculty}>
+                                            <td>
+                                                {f.faculty}
+                                                {f.programmes.length ? <span className="eg">{programmesLine(f.programmes, 3)}</span> : null}
+                                            </td>
+                                            <td className="r">{n(f.students)}</td>
+                                            <td className="r">{n(f.projects)}</td>
+                                            <td className="r">{n(f.hours)}</td>
+                                            <td className="r">{n(f.peopleServed)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td>
+                                            <b>Total</b>
+                                        </td>
+                                        <td className="r">
+                                            <b>{n(fac.rows.reduce((a, f) => a + f.students, 0))}</b>
+                                        </td>
+                                        <td />
+                                        <td className="r">
+                                            <b>{n(fac.totalHours)}</b>
+                                        </td>
+                                        <td className="r">
+                                            <b>{n(fac.rows.reduce((a, f) => a + f.peopleServed, 0))}</b>
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                            <p className="foot">
+                                Faculty is taken from each student&apos;s degree programme on CIEL PK. A team with students from several
+                                faculties counts as a project under each; its hours and people served are shared by the number of students
+                                from each faculty.
+                                {fac.unassignedHours > 0
+                                    ? ` “Not specified” covers students with no programme on record and team members who are not CIEL PK accounts.`
+                                    : ""}
+                            </p>
+                        </>
+                    ) : null}
+
                     <div className="keep">
-                        <h2>Annex C · Partner organizations ({n(distinctCount)})</h2>
+                        <h2>Annex {fac.rows.length ? "D" : "C"} · Partner organizations ({n(distinctCount)})</h2>
                         <ol className="partners" data-ciel-report-partners>
                             {distinct.map((p) => (
                                 <li key={p.name}>{p.name}</li>

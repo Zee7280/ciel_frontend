@@ -15,6 +15,7 @@ import {
     Users,
 } from "lucide-react";
 import { authenticatedFetch } from "@/utils/api";
+import { programmesLine, type ReportFacultyRow } from "./reportModel";
 
 type InKind = { type: string; unit: string; quantity: number; entries: number; projects: number; items?: string[] };
 type ActivityRow = { activity: string; projects: number; hours: number; peopleServed: number };
@@ -36,6 +37,8 @@ type ImpactSummary = {
     dividend_hourly_rate_pkr: number;
     in_kind_resources: InKind[];
     activities: ActivityRow[];
+    /** Older backends do not send this yet. */
+    faculties?: ReportFacultyRow[];
     verified_records: number;
     verified_by_path: Record<string, number>;
     universities: number;
@@ -416,6 +419,47 @@ export default function AdminImpactSummaryPage() {
                                 </span>
                             ))}
                         </div>
+                    </Section>
+
+                    <Section
+                        title="By faculty"
+                        hint="From each student’s programme at signup. A team with students from several faculties counts as a project under each; its hours and people served are shared by how many students each faculty has, so those columns add up to the totals."
+                    >
+                        {data.faculties?.length ? (
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-slate-100" data-ciel-impact-faculties>
+                                    <thead>
+                                        <tr>
+                                            <th className={th}>Faculty</th>
+                                            <th className={thNum}>Students</th>
+                                            <th className={thNum}>Projects</th>
+                                            <th className={thNum}>Hours</th>
+                                            <th className={thNum}>People served</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {data.faculties.map((f) => (
+                                            <tr key={f.faculty}>
+                                                <td className={td}>
+                                                    <span className="font-medium">{f.faculty}</span>
+                                                    {f.programmes.length ? (
+                                                        <span className="mt-0.5 block truncate text-xs text-slate-500" title={programmesLine(f.programmes, 50)}>
+                                                            {programmesLine(f.programmes)}
+                                                        </span>
+                                                    ) : null}
+                                                </td>
+                                                <td className={tdNum}>{n(f.students)}</td>
+                                                <td className={tdNum}>{n(f.projects)}</td>
+                                                <td className={tdNum}>{n(f.hours)}</td>
+                                                <td className={tdNum}>{n(f.peopleServed)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : (
+                            <p className="text-sm text-slate-500">No faculty-wise figures yet.</p>
+                        )}
                     </Section>
 
                     <Section title="By city" hint="Records without a city are in the totals but not in this table.">

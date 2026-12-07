@@ -12,6 +12,14 @@ export type ReportInKindRow = {
     items?: string[];
 };
 export type ReportActivityRow = { activity: string; projects: number; hours: number; peopleServed: number };
+export type ReportFacultyRow = {
+    faculty: string;
+    students: number;
+    projects: number;
+    hours: number;
+    peopleServed: number;
+    programmes: { name: string; students: number }[];
+};
 
 export type InKindCategory = {
     category: string;
@@ -138,4 +146,23 @@ export function reportFileName(iso: string): string {
         .replace(/\./g, "")
         .split(" ");
     return `CIEL-PK-Impact-Summary-${parts.join("-")}`;
+}
+
+/** "Computer Science (12), Software Engineering (3) +2 more" — the largest programmes in a faculty. */
+export function programmesLine(programmes: ReadonlyArray<{ name: string; students: number }>, max = 4): string {
+    const shown = programmes.slice(0, max).map((p) => `${p.name} (${num(p.students)})`);
+    const more = programmes.length - shown.length;
+    return shown.join(", ") + (more > 0 ? ` +${more} more` : "");
+}
+
+/** Faculties with recorded work, and whether any work is not linked to a programme. */
+export function facultiesForReport(rows: ReadonlyArray<ReportFacultyRow> | null | undefined) {
+    const all = [...(rows ?? [])];
+    const unassigned = all.filter((r) => r.faculty === "Not specified");
+    return {
+        rows: all,
+        named: all.filter((r) => r.faculty !== "Not specified" && r.faculty !== "Other programmes").length,
+        unassignedHours: unassigned.reduce((a, r) => a + r.hours, 0),
+        totalHours: all.reduce((a, r) => a + r.hours, 0),
+    };
 }

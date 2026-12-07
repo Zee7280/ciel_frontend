@@ -6,7 +6,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
     activitiesForReport,
+    facultiesForReport,
     inKindByCategory,
+    programmesLine,
     isCountUnit,
     isPkrUnit,
     reportDate,
@@ -94,6 +96,23 @@ test("activities: top ten named kinds, the rest by name, uncategorised counted a
     assert.equal(a.uncategorisedProjects, 12);
 });
 
+test("faculties: programmes in one short line, unassigned hours and named faculties counted", () => {
+    const rows = [
+        { faculty: "Computer & Information Technology", students: 14, projects: 9, hours: 700, peopleServed: 900,
+          programmes: [{ name: "Computer Science", students: 9 }, { name: "Software Engineering", students: 3 }, { name: "Artificial Intelligence", students: 1 }, { name: "Data Science", students: 1 }, { name: "Cyber Security", students: 1 }] },
+        { faculty: "Other programmes", students: 1, projects: 1, hours: 10, peopleServed: 5, programmes: [{ name: "Basket weaving", students: 1 }] },
+        { faculty: "Not specified", students: 4, projects: 3, hours: 90, peopleServed: 40, programmes: [] },
+    ];
+    assert.equal(programmesLine(rows[0].programmes), "Computer Science (9), Software Engineering (3), Artificial Intelligence (1), Data Science (1) +1 more");
+    assert.equal(programmesLine(rows[0].programmes, 1), "Computer Science (9) +4 more");
+    assert.equal(programmesLine([]), "");
+    const f = facultiesForReport(rows);
+    assert.equal(f.named, 1);
+    assert.equal(f.unassignedHours, 90);
+    assert.equal(f.totalHours, 800);
+    assert.deepEqual(facultiesForReport(undefined), { rows: [], named: 0, unassignedHours: 0, totalHours: 0 });
+});
+
 test("report date and file name are in Pakistan time", () => {
     assert.equal(reportDate("2026-12-06T20:30:00Z"), "7 December 2026");
     assert.equal(reportFileName("2026-12-06T20:30:00Z"), "CIEL-PK-Impact-Summary-7-Dec-2026");
@@ -109,6 +128,8 @@ test("the report page loads the live admin summary and prints as A4 without the 
     assert.match(reportSrc, /get\("print"\) !== "1"/, "auto-opens the save dialog only from Download PDF");
     assert.match(reportSrc, /document\.title = reportFileName\(data\.generated_at\)/);
     assert.match(reportSrc, /src="\/iel-pk-logo\.png"/);
+    assert.match(reportSrc, /Annex C · Faculty-wise contribution/);
+    assert.match(reportSrc, /data-ciel-report-faculties/);
     for (const label of [
         "No. of hours",
         "No. of partner organizations",
@@ -123,5 +144,7 @@ test("the report page loads the live admin summary and prints as A4 without the 
 test("the Impact summary page links to the report and counts distinct organizations", () => {
     assert.match(pageSrc, /href="\/dashboard\/admin\/impact-summary\/report\?print=1"/);
     assert.match(pageSrc, /Download PDF/);
+    assert.match(pageSrc, /title="By faculty"/);
+    assert.match(pageSrc, /data-ciel-impact-faculties/);
     assert.match(pageSrc, /data\?\.partner_organisations\.distinct_count \?\? data\?\.partner_organisations\.count/);
 });
