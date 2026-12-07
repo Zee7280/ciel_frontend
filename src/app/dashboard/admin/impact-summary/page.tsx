@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
     Activity,
     Banknote,
@@ -93,30 +93,96 @@ const thNum = "px-3 py-2 text-right text-xs font-semibold uppercase tracking-wid
 const td = "px-3 py-2 text-sm text-slate-700";
 const tdNum = "px-3 py-2 text-right text-sm tabular-nums text-slate-700";
 
-const MATERIALS_SHOWN = 4;
-
-/** Which material it was, as the students described it: the first few, the rest one click away. */
-function MaterialList({ items }: { items: string[] }) {
-    if (!items.length) return null;
-    const shown = items.slice(0, MATERIALS_SHOWN);
-    const rest = items.slice(MATERIALS_SHOWN);
-    const list = (xs: string[]) =>
-        xs.map((item, i) => (
-            <li key={i} className="before:mr-1.5 before:text-slate-300 before:content-['•']">
-                {item}
-            </li>
-        ));
+/**
+ * Non-cash resources, one row per category and unit. What was given (the students' short notes)
+ * stays folded away so the table stays compact; "What was given (N)" opens it across the full width.
+ */
+function InKindTable({ rows }: { rows: InKind[] }) {
+    const [open, setOpen] = useState<Set<string>>(() => new Set());
+    const toggle = (key: string) =>
+        setOpen((prev) => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
     return (
-        <div className="mt-1 text-xs leading-5 text-slate-500" data-ciel-impact-materials>
-            <ul>{list(shown)}</ul>
-            {rest.length ? (
-                <details className="mt-0.5">
-                    <summary className="cursor-pointer select-none font-medium text-teal-700 hover:underline">
-                        {rest.length} more
-                    </summary>
-                    <ul>{list(rest)}</ul>
-                </details>
-            ) : null}
+        <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] table-fixed divide-y divide-slate-100" data-ciel-impact-inkind>
+                <colgroup>
+                    <col className="w-[46%]" />
+                    <col className="w-[13%]" />
+                    <col className="w-[17%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[12%]" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th className={th}>Resource</th>
+                        <th className={thNum}>Quantity</th>
+                        <th className={th}>Unit</th>
+                        <th className={thNum}>Projects</th>
+                        <th className={thNum}>Entries</th>
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                    {rows.map((r) => {
+                        const key = `${r.type}|${r.unit}`;
+                        const items = r.items ?? [];
+                        const isOpen = open.has(key);
+                        return (
+                            <Fragment key={key}>
+                                <tr className="align-top">
+                                    <td className={td}>
+                                        <div className="line-clamp-2 font-medium text-slate-800" title={r.type}>
+                                            {r.type}
+                                        </div>
+                                        {items.length ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => toggle(key)}
+                                                aria-expanded={isOpen}
+                                                className="mt-0.5 text-xs font-medium text-teal-700 hover:underline"
+                                                data-ciel-impact-materials-toggle
+                                            >
+                                                {isOpen ? "Hide details" : `What was given (${items.length})`}
+                                            </button>
+                                        ) : null}
+                                    </td>
+                                    <td className={tdNum}>{r.quantity > 0 ? qty(r.quantity) : "—"}</td>
+                                    <td className={td}>
+                                        <div className="truncate" title={r.unit || undefined}>
+                                            {r.unit || "—"}
+                                        </div>
+                                    </td>
+                                    <td className={tdNum}>{n(r.projects)}</td>
+                                    <td className={tdNum}>{n(r.entries)}</td>
+                                </tr>
+                                {isOpen && items.length ? (
+                                    <tr>
+                                        <td colSpan={5} className="bg-slate-50 px-3 pb-3 pt-1">
+                                            <ul
+                                                className="grid gap-x-6 gap-y-1 text-xs leading-5 text-slate-600 sm:grid-cols-2"
+                                                data-ciel-impact-materials
+                                            >
+                                                {items.map((item, i) => (
+                                                    <li
+                                                        key={i}
+                                                        className="line-clamp-2 before:mr-1.5 before:text-teal-600 before:content-['•']"
+                                                        title={item}
+                                                    >
+                                                        {item}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </td>
+                                    </tr>
+                                ) : null}
+                            </Fragment>
+                        );
+                    })}
+                </tbody>
+            </table>
         </div>
     );
 }
@@ -263,36 +329,10 @@ export default function AdminImpactSummaryPage() {
 
                     <Section
                         title="Other kinds of resources deployed"
-                        hint="Non-cash resources from Section 6 of verified reports, with what was given in the students' own words. A team's copies of one report are counted once."
+                        hint="Non-cash resources from Section 6 of verified reports. Open “What was given” for the students’ own short notes. A team’s copies of one report are counted once."
                     >
                         {data.in_kind_resources.length ? (
-                            <div className="overflow-x-auto">
-                                <table className="min-w-full divide-y divide-slate-100" data-ciel-impact-inkind>
-                                    <thead>
-                                        <tr>
-                                            <th className={th}>Resource</th>
-                                            <th className={thNum}>Quantity</th>
-                                            <th className={th}>Unit</th>
-                                            <th className={thNum}>Projects</th>
-                                            <th className={thNum}>Entries</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                        {data.in_kind_resources.map((r) => (
-                                            <tr key={`${r.type}|${r.unit}`} className="align-top">
-                                                <td className={`${td} max-w-xl`}>
-                                                    <span className="font-medium text-slate-800">{r.type}</span>
-                                                    <MaterialList items={r.items ?? []} />
-                                                </td>
-                                                <td className={tdNum}>{r.quantity > 0 ? qty(r.quantity) : "—"}</td>
-                                                <td className={td}>{r.unit || "—"}</td>
-                                                <td className={tdNum}>{n(r.projects)}</td>
-                                                <td className={tdNum}>{n(r.entries)}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                            <InKindTable rows={data.in_kind_resources} />
                         ) : (
                             <p className="text-sm text-slate-500">No non-cash resources on verified reports yet.</p>
                         )}
