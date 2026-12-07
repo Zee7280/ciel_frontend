@@ -94,31 +94,120 @@ export type ReminderRow = {
 };
 
 /**
- * The WhatsApp reminder a reviewer sends a student who has not finished: where the report stands
- * and what to do next. `from` names the sender ("CIEL PK", "your faculty supervisor", the university).
+ * CIEL PK's standard WhatsApp message to students, wording approved by CIEL PK. Each copy is
+ * addressed to the student and opens with where their own report stands.
  */
-export function studentReminderText(row: ReminderRow, from: string): string {
-    const first = String(row.student_name || "").trim().split(/\s+/)[0] || "";
-    const title = String(row.project_title || "").trim() || "your Community Service project";
+export const CIEL_STUDENT_REMINDER_STEPS = [
+    "✅ Add all group members in Section 1 and complete their personal and academic information.",
+    "✅ Complete your fieldwork and record your service hours.",
+    "✅ Add all schools, organizations or institutions where you conduct fieldwork under Partnerships.",
+    "✅ Record every resource contribution — cash, in-kind, equipment, skills or even discounts — with contributor details and evidence. Even a contribution of PKR 100 or a shopkeeper’s discount counts! Give contributors due credit so CIEL PK can acknowledge them through appreciation certificates.",
+    "✅ Complete all report sections, upload evidence and submit on time.",
+] as const;
+
+/** Who sends the WhatsApp reminder; each sends its own approved message. */
+export type ReminderSender = {
+    kind: "ciel" | "faculty" | "university";
+    /** University name for its header; for "ciel", a partner / NGO that shares CIEL PK's message. */
+    name?: string;
+};
+
+/** A dashboard's reminder label ("CIEL PK", "your faculty supervisor", "your university", …) → sender. */
+export function reminderSenderFromLabel(label: string): ReminderSender {
+    const l = label.trim();
+    if (!l || /^ciel\s*pk$/i.test(l)) return { kind: "ciel" };
+    if (/faculty|supervisor/i.test(l)) return { kind: "faculty" };
+    if (/^your university$/i.test(l)) return { kind: "university" };
+    // Partner / NGO dashboards share CIEL PK's message.
+    return { kind: "ciel", name: l };
+}
+
+/** "report 70% complete (7 of 10 sections), 10 of 16 service hours recorded" — this student's standing. */
+export function reportStanding(row: ReminderRow): string {
     const total = row.sections_total && row.sections_total > 0 ? row.sections_total : 10;
     const done = typeof row.sections_complete === "number" ? row.sections_complete : null;
     const pct = Math.max(0, Math.min(100, Math.round(Number(row.progress_pct) || 0)));
-    const status =
+    const report =
         done === null && pct === 0
-            ? "You have not started the report yet."
+            ? "report not started yet"
             : done !== null
-              ? `Your report is ${pct}% complete (${done} of ${total} sections done).`
-              : `Your report is ${pct}% complete.`;
+              ? `report ${pct}% complete (${done} of ${total} sections)`
+              : `report ${pct}% complete`;
     const hours = Number(row.hours) || 0;
     const required = Number(row.required_hours) || 0;
-    const hoursLine = required > 0 && hours < required ? ` Hours logged: ${Math.round(hours * 10) / 10} of ${required}.` : "";
+    const hoursPart = required > 0 && hours < required ? `, ${Math.round(hours * 10) / 10} of ${required} service hours recorded` : "";
+    return `${report}${hoursPart}`;
+}
+
+/**
+ * The WhatsApp reminder to a student who has not finished: the sender's approved message (CIEL PK,
+ * faculty supervisor or university), addressed to the student by name, with the project title and
+ * where their report stands.
+ */
+export function studentReminderText(row: ReminderRow, from: string | ReminderSender): string {
+    const sender = typeof from === "string" ? reminderSenderFromLabel(from) : from;
+    const first = String(row.student_name || "").trim().split(/\s+/)[0] || "";
+    const dear = `Dear ${first || "Student"},`;
+    const title = String(row.project_title || "").trim();
+    const named = title ? `, ${title}` : "";
+    const standing = reportStanding(row);
+
+    if (sender.kind === "faculty") {
+        return [
+            "Message on Behalf of University",
+            "",
+            dear,
+            "",
+            `Congratulations on initiating your community engagement opportunity${named}!`,
+            "",
+            `Where you stand: ${standing}.`,
+            "",
+            "You are now just a few steps away from completing your journey. Please prioritize completing your fieldwork and submitting your report on CIEL PK with all supporting evidence at the earliest.",
+            "",
+            "Do not wait until the deadline. Let your report reflect the dedication, effort and meaningful change you have created.",
+            "",
+            "Finish strong and make your efforts count!",
+            "",
+            "Best wishes,",
+            "Your Faculty Supervisor",
+        ].join("\n");
+    }
+
+    if (sender.kind === "university") {
+        const uni = sender.name?.trim();
+        return [
+            `On behalf of ${uni || "the University"}`,
+            "",
+            dear,
+            "",
+            `Your community engagement initiative${named}, is an important part of our University’s collective contribution to society.`,
+            "",
+            `Where you stand: ${standing}.`,
+            "",
+            "We encourage you to complete your fieldwork and submit your community engagement report on CIEL PK at the earliest.",
+            "",
+            "Every completed report enables us to measure, recognize and celebrate the impact our students are creating.",
+            "",
+            "Don’t delay. Your contribution matters, and your achievement is our collective pride!",
+            "",
+            "University Administration",
+        ].join("\n");
+    }
+
+    const sharedBy = sender.name?.trim();
     return [
-        `Assalam-o-Alaikum${first ? ` ${first}` : ""},`,
+        "Message on behalf of CIEL PK",
         "",
-        `A reminder from ${from} about your Community Service project “${title}”. ${status}${hoursLine}`,
+        dear,
         "",
-        "Please log in to cielpk.com and complete and submit your report so it can be reviewed and verified.",
+        `Your project${title ? ` “${title}”` : ""}: ${standing}.`,
         "",
-        "Thank you.",
+        "You are just a few steps away from completing your community engagement journey!",
+        "",
+        ...CIEL_STUDENT_REMINDER_STEPS.flatMap((step) => [step, ""]),
+        "Don’t delay! No contribution is too small. Every effort counts towards creating a national impact. 🇵🇰",
+        "",
+        "Team CIEL PK",
+        ...(sharedBy ? [`(Shared by ${sharedBy})`] : []),
     ].join("\n");
 }

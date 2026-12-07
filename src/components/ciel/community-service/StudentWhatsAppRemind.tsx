@@ -1,7 +1,7 @@
 "use client";
 
 import { openWhatsApp } from "@/utils/reminderLinks";
-import { studentReminderText, type ReminderRow } from "@/utils/projectFilters";
+import { studentReminderText, type ReminderRow, type ReminderSender } from "@/utils/projectFilters";
 
 /**
  * WhatsApp reminder to a student who has not finished their report, with where the report stands.
@@ -14,8 +14,8 @@ export default function StudentWhatsAppRemind({
     className = "",
 }: {
     row: ReminderRow & { student_whatsapp?: string | null };
-    /** Who the reminder is from: "CIEL PK", "your faculty supervisor", the university's name. */
-    from: string;
+    /** Who the reminder is from: a dashboard label ("CIEL PK", "your faculty supervisor", "your university") or a sender. */
+    from: string | ReminderSender;
     className?: string;
 }) {
     const digits = String(row.student_whatsapp || "").replace(/\D/g, "");

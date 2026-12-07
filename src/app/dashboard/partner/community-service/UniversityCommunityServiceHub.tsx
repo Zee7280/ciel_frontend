@@ -935,7 +935,7 @@ export default function UniversityCommunityServiceHub() {
                                         sectionsComplete={row.sections_complete}
                                         sectionsTotal={row.sections_total}
                                         meta={row.student_faculty && row.student_faculty !== "Not specified" ? row.student_faculty : undefined}
-                                        action={<StudentWhatsAppRemind row={row} from={orgName || "your university"} />}
+                                        action={<StudentWhatsAppRemind row={row} from={{ kind: "university", name: orgName || undefined }} />}
                                     />
                                 ))}
                             </div>
