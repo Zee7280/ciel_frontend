@@ -20,10 +20,20 @@ import { programmesLine, type ReportFacultyRow } from "./reportModel";
 type InKind = { type: string; unit: string; quantity: number; entries: number; projects: number; items?: string[] };
 type ActivityRow = { activity: string; projects: number; hours: number; peopleServed: number };
 
+type SupervisorRow = {
+    key: string;
+    supervisor: string;
+    email: string | null;
+    students: number;
+    projects: number;
+    hours: number;
+    peopleServed: number;
+};
+
 type ImpactSummary = {
     generated_at: string;
     /** Older backends do not send this (always every faculty). */
-    scope?: { faculty: string | null };
+    scope?: { faculty: string | null; supervisor?: { key: string; name: string } | null };
     /** engagement is null in a faculty view (attendance is not split by faculty). */
     hours: { verified: number; engagement: number | null };
     partner_organisations: {
@@ -42,6 +52,8 @@ type ImpactSummary = {
     activities: ActivityRow[];
     /** Older backends do not send this yet. */
     faculties?: ReportFacultyRow[];
+    /** Faculty supervisors (teachers) on record; key "u:<id>", "e:<email>", "n:<name>" or "none". */
+    supervisors?: SupervisorRow[];
     verified_records: number;
     verified_by_path: Record<string, number>;
     universities: number;
@@ -57,8 +69,19 @@ type ImpactSummary = {
 
 const REFRESH_MS = 60_000;
 
-function impactSummaryUrl(faculty: string): string {
-    return `/api/v1/admin/impact-summary${faculty ? `?faculty=${encodeURIComponent(faculty)}` : ""}`;
+type ImpactFilters = { faculty: string; supervisor: string };
+
+/** "?faculty=…&supervisor=…" for the chosen filters ("" when none). */
+function filterQuery(f: ImpactFilters): string {
+    const q = new URLSearchParams();
+    if (f.faculty) q.set("faculty", f.faculty);
+    if (f.supervisor) q.set("supervisor", f.supervisor);
+    const s = q.toString();
+    return s ? `?${s}` : "";
+}
+
+function impactSummaryUrl(f: ImpactFilters): string {
+    return `/api/v1/admin/impact-summary${filterQuery(f)}`;
 }
 const nf = new Intl.NumberFormat("en-PK");
 const n = (v: number | null | undefined) => nf.format(Math.round(Number(v) || 0));
@@ -211,14 +234,18 @@ export default function AdminImpactSummaryPage() {
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const inFlight = useRef(false);
-    // Faculty filter ("" = every faculty), kept in the URL so the view and its PDF can be shared.
-    const [faculty, setFaculty] = useState("");
-    const facultyRef = useRef("");
+    // Faculty (department / school) and faculty-supervisor filters ("" = all), kept in the URL so
+    // the view and its PDF can be shared.
+    const [filters, setFilters] = useState<ImpactFilters>({ faculty: "", supervisor: "" });
+    const filtersRef = useRef<ImpactFilters>({ faculty: "", supervisor: "" });
     const [facultyReady, setFacultyReady] = useState(false);
+    const faculty = filters.faculty;
+    const supervisor = filters.supervisor;
     useEffect(() => {
-        const f = new URLSearchParams(window.location.search).get("faculty")?.trim() || "";
-        facultyRef.current = f;
-        setFaculty(f);
+        const q = new URLSearchParams(window.location.search);
+        const f = { faculty: q.get("faculty")?.trim() || "", supervisor: q.get("supervisor")?.trim() || "" };
+        filtersRef.current = f;
+        setFilters(f);
         setFacultyReady(true);
     }, []);
 
@@ -226,14 +253,14 @@ export default function AdminImpactSummaryPage() {
         if (inFlight.current && !force) return;
         inFlight.current = true;
         if (manual) setRefreshing(true);
-        const wanted = facultyRef.current;
+        const wanted = filtersRef.current;
         try {
             const res = await authenticatedFetch(impactSummaryUrl(wanted), { cache: "no-store" });
             if (!res?.ok) throw new Error(res?.status === 403 ? "Only CIEL PK admins can see this page." : "Could not load the impact summary.");
             const body = (await res.json()) as { data?: ImpactSummary };
             if (!body?.data) throw new Error("Could not load the impact summary.");
             // The filter changed while this was loading: a newer request is on its way.
-            if (wanted !== facultyRef.current) return;
+            if (wanted !== filtersRef.current) return;
             setData(body.data);
             setError(null);
         } catch (e) {
@@ -245,16 +272,21 @@ export default function AdminImpactSummaryPage() {
         }
     }, []);
 
-    const chooseFaculty = (next: string) => {
-        facultyRef.current = next;
-        setFaculty(next);
+    const chooseFilters = (patch: Partial<ImpactFilters>) => {
+        const next = { ...filtersRef.current, ...patch };
+        filtersRef.current = next;
+        setFilters(next);
         const url = new URL(window.location.href);
-        if (next) url.searchParams.set("faculty", next);
-        else url.searchParams.delete("faculty");
+        for (const k of ["faculty", "supervisor"] as const) {
+            if (next[k]) url.searchParams.set(k, next[k]);
+            else url.searchParams.delete(k);
+        }
         window.history.replaceState(null, "", url.toString());
         setRefreshing(true);
         void load(true, true);
     };
+    const chooseFaculty = (next: string) => chooseFilters({ faculty: next });
+    const chooseSupervisor = (next: string) => chooseFilters({ supervisor: next });
 
     useEffect(() => {
         if (!facultyReady) return;
@@ -280,6 +312,12 @@ export default function AdminImpactSummaryPage() {
     const namedActivities = data?.activities.filter((a) => a.activity !== "Not specified") ?? [];
     const scopedFaculty = data?.scope?.faculty || "";
     const facultyChoices = (data?.faculties ?? []).map((f) => f.faculty);
+    const scopedSupervisor = data?.scope?.supervisor ?? null;
+    const supervisorRows = data?.supervisors ?? [];
+    // Two supervisors with one name: tell them apart by email.
+    const supervisorLabel = (r: SupervisorRow) =>
+        r.email && supervisorRows.filter((x) => x.supervisor === r.supervisor).length > 1 ? `${r.supervisor} (${r.email})` : r.supervisor;
+    const filtered = Boolean(scopedFaculty || scopedSupervisor);
 
     return (
         <div className="min-w-0 max-w-full p-4 sm:p-8">
@@ -293,7 +331,7 @@ export default function AdminImpactSummaryPage() {
                         <p className="mt-1 max-w-2xl text-sm text-slate-500 sm:text-base">
                             Live totals from every CIEL PK-verified community service record. Test listings, test
                             organisations and filler partner names are left out.
-                            {scopedFaculty ? " Choose “All faculties” for the homepage figures." : " Same figures as the public homepage."}
+                            {filtered ? " Clear the filters for the homepage figures." : " Same figures as the public homepage."}
                         </p>
                     </div>
                 </div>
@@ -315,6 +353,25 @@ export default function AdminImpactSummaryPage() {
                             {faculty && !facultyChoices.includes(faculty) ? <option value={faculty}>{faculty}</option> : null}
                         </select>
                     </label>
+                    <label className="inline-flex items-center gap-2 text-sm text-slate-600">
+                        <span className="font-medium">Faculty supervisor</span>
+                        <select
+                            value={supervisor}
+                            onChange={(e) => chooseSupervisor(e.target.value)}
+                            className="max-w-[260px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm"
+                            data-ciel-impact-supervisor-filter
+                        >
+                            <option value="">All supervisors</option>
+                            {supervisorRows.map((r) => (
+                                <option key={r.key} value={r.key}>
+                                    {supervisorLabel(r)}
+                                </option>
+                            ))}
+                            {supervisor && !supervisorRows.some((r) => r.key === supervisor) ? (
+                                <option value={supervisor}>{scopedSupervisor?.name || "Selected supervisor"}</option>
+                            ) : null}
+                        </select>
+                    </label>
                     {data ? (
                         <span className="inline-flex items-center gap-1.5 text-xs text-slate-500" data-ciel-impact-updated>
                             <span className="h-2 w-2 rounded-full bg-emerald-500" />
@@ -332,7 +389,7 @@ export default function AdminImpactSummaryPage() {
                         Refresh
                     </button>
                     <Link
-                        href={`/dashboard/admin/impact-summary/report?print=1${faculty ? `&faculty=${encodeURIComponent(faculty)}` : ""}`}
+                        href={`/dashboard/admin/impact-summary/report${filterQuery(filters) ? `${filterQuery(filters)}&print=1` : "?print=1"}`}
                         target="_blank"
                         rel="noopener"
                         className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
@@ -358,21 +415,35 @@ export default function AdminImpactSummaryPage() {
 
             {data ? (
                 <>
-                    {scopedFaculty ? (
+                    {filtered ? (
                         <div
                             className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900"
                             data-ciel-impact-faculty-banner
                         >
                             <span>
-                                <b>{scopedFaculty}</b> only: every figure below counts this faculty&apos;s students. A team with
-                                students from several faculties counts by its share of students from this faculty.
+                                {scopedFaculty ? (
+                                    <>
+                                        <b>{scopedFaculty}</b> students
+                                    </>
+                                ) : null}
+                                {scopedFaculty && scopedSupervisor ? " supervised by " : null}
+                                {scopedSupervisor ? (
+                                    <>
+                                        {scopedFaculty ? null : "Projects supervised by "}
+                                        <b>{scopedSupervisor.name}</b>
+                                    </>
+                                ) : null}{" "}
+                                only: every figure below is for this selection.
+                                {scopedFaculty
+                                    ? " A team with students from several faculties counts by its share of students from this faculty."
+                                    : ""}
                             </span>
                             <button
                                 type="button"
-                                onClick={() => chooseFaculty("")}
+                                onClick={() => chooseFilters({ faculty: "", supervisor: "" })}
                                 className="rounded-lg border border-teal-300 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
                             >
-                                Show all faculties
+                                Show everything
                             </button>
                         </div>
                     ) : null}
@@ -547,6 +618,56 @@ export default function AdminImpactSummaryPage() {
                             </div>
                         ) : (
                             <p className="text-sm text-slate-500">No faculty-wise figures yet.</p>
+                        )}
+                    </Section>
+
+                    <Section
+                        title="By faculty supervisor"
+                        hint="The faculty member on record for each verified report (the reviewing faculty, the listing’s faculty or the supervisor named on the report). Click a name to see every figure for their projects."
+                    >
+                        {supervisorRows.length ? (
+                            <div className="overflow-x-auto">
+                                <table className="w-full min-w-[620px] table-fixed divide-y divide-slate-100" data-ciel-impact-supervisors>
+                                    <colgroup>
+                                        <col style={{ width: "52%" }} />
+                                        <col style={{ width: "12%" }} />
+                                        <col style={{ width: "12%" }} />
+                                        <col style={{ width: "12%" }} />
+                                        <col style={{ width: "12%" }} />
+                                    </colgroup>
+                                    <thead>
+                                        <tr>
+                                            <th className={th}>Faculty supervisor</th>
+                                            <th className={thNum}>Students</th>
+                                            <th className={thNum}>Projects</th>
+                                            <th className={thNum}>Hours</th>
+                                            <th className={thNum}>People served</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {supervisorRows.map((r) => (
+                                            <tr key={r.key} className={r.key === scopedSupervisor?.key ? "bg-teal-50" : undefined}>
+                                                <td className={td + " min-w-0"}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => chooseSupervisor(r.key === scopedSupervisor?.key ? "" : r.key)}
+                                                        className="text-left font-medium text-teal-800 hover:underline"
+                                                        title={r.key === scopedSupervisor?.key ? "Show all supervisors" : `Show ${r.supervisor} only`}
+                                                    >
+                                                        {supervisorLabel(r)}
+                                                    </button>
+                                                </td>
+                                                <td className={tdNum}>{n(r.students)}</td>
+                                                <td className={tdNum}>{n(r.projects)}</td>
+                                                <td className={tdNum}>{n(r.hours)}</td>
+                                                <td className={tdNum}>{n(r.peopleServed)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : (
+                            <p className="text-sm text-slate-500">No supervisor figures yet.</p>
                         )}
                     </Section>
 

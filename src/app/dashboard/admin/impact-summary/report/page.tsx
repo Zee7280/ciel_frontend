@@ -18,7 +18,7 @@ import {
 
 type Summary = {
     generated_at: string;
-    scope?: { faculty: string | null };
+    scope?: { faculty: string | null; supervisor?: { key: string; name: string } | null };
     hours: { verified: number; engagement: number | null };
     partner_organisations: {
         count: number;
@@ -118,10 +118,15 @@ export default function ImpactSummaryReportPage() {
         let cancelled = false;
         void (async () => {
             try {
-                // Opened from a faculty view: the report is for that faculty only.
-                const faculty = new URLSearchParams(window.location.search).get("faculty")?.trim() || "";
+                // Opened from a filtered view: the report is for that faculty and / or supervisor only.
+                const here = new URLSearchParams(window.location.search);
+                const q = new URLSearchParams();
+                for (const k of ["faculty", "supervisor"]) {
+                    const v = here.get(k)?.trim();
+                    if (v) q.set(k, v);
+                }
                 const res = await authenticatedFetch(
-                    `/api/v1/admin/impact-summary${faculty ? `?faculty=${encodeURIComponent(faculty)}` : ""}`,
+                    `/api/v1/admin/impact-summary${q.toString() ? `?${q.toString()}` : ""}`,
                     { cache: "no-store" },
                 );
                 if (!res?.ok)
@@ -141,7 +146,10 @@ export default function ImpactSummaryReportPage() {
     const savePdf = useCallback(() => {
         if (!data) return;
         const previous = document.title;
-        document.title = reportFileName(data.generated_at, data.scope?.faculty);
+        document.title = reportFileName(
+            data.generated_at,
+            [data.scope?.faculty, data.scope?.supervisor?.name].filter(Boolean).join(" "),
+        );
         const restore = () => {
             document.title = previous;
             window.removeEventListener("afterprint", restore);
@@ -188,6 +196,9 @@ export default function ImpactSummaryReportPage() {
     const acts = activitiesForReport(data.activities);
     const fac = facultiesForReport(data.faculties);
     const scoped = data.scope?.faculty || "";
+    const supervisorName = data.scope?.supervisor?.name || "";
+    const anyScope = Boolean(scoped || supervisorName);
+    const scopeLabel = [scoped, supervisorName ? `Supervisor: ${supervisorName}` : ""].filter(Boolean).join(" · ");
     const scopedRow = scoped ? (data.faculties ?? []).find((f) => f.faculty === scoped) : undefined;
     const vp = data.verified_by_path ?? {};
     const verifiedProjects = Object.values(vp).reduce((a, b) => a + (Number(b) || 0), 0);
@@ -226,7 +237,7 @@ export default function ImpactSummaryReportPage() {
 
     return (
         <div className="min-w-0 p-3 sm:p-6 print:p-0">
-            <style>{reportCss(`CIEL PK · Community Impact Summary${scoped ? ` · ${scoped}` : ""} · ${date}`)}</style>
+            <style>{reportCss(`CIEL PK · Community Impact Summary${scopeLabel ? ` · ${scopeLabel}` : ""} · ${date}`)}</style>
 
             <div className="mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-3 print:hidden">
                 <Link
@@ -264,11 +275,12 @@ export default function ImpactSummaryReportPage() {
                         </div>
                     </header>
 
-                    <div className="subj">Community Impact Summary{scoped ? ` · ${scoped}` : ""}</div>
+                    <div className="subj">Community Impact Summary{scopeLabel ? ` · ${scopeLabel}` : ""}</div>
                     <p className="intro">
                         Verified student community engagement recorded on the CIEL PK platform. Only CIEL PK-verified reports and
                         approved Quick Community Work are counted. Test entries are excluded, and team submissions of one project
                         are counted once.
+                        {supervisorName ? ` Figures are for projects supervised by ${supervisorName}${scoped ? "" : " only"}.` : ""}
                         {scoped
                             ? ` Figures are for students of ${scoped} only; a team with students from several faculties is counted by its share of students from this faculty.`
                             : ""}
@@ -304,7 +316,7 @@ export default function ImpactSummaryReportPage() {
                         </div>
                         <div>
                             <b>{n(verifiedProjects)}</b>
-                            <span>{scoped ? "verified Community Service projects" : "verified projects across all paths"}</span>
+                            <span>{anyScope ? "verified Community Service projects" : "verified projects across all paths"}</span>
                         </div>
                         <div>
                             <b>{n(data.people_serving)}</b>
@@ -322,11 +334,13 @@ export default function ImpactSummaryReportPage() {
                     <p className="foot">
                         {scoped
                             ? `Programmes: ${scopedRow?.programmes.length ? programmesLine(scopedRow.programmes, 6) : "not recorded"}.`
-                            : `Verified projects: Community Service ${n(vp.community_service)}, Course Project ${n(vp.course_project)}, FYP / Thesis ${n(vp.fyp_thesis)}${vp.startup_business ? `, Startup / Business ${n(vp.startup_business)}` : ""}.`}
+                            : anyScope
+                              ? ""
+                              : `Verified projects: Community Service ${n(vp.community_service)}, Course Project ${n(vp.course_project)}, FYP / Thesis ${n(vp.fyp_thesis)}${vp.startup_business ? `, Startup / Business ${n(vp.startup_business)}` : ""}.`}
                         {data.cities.length
                             ? ` Cities: ${data.cities.map((c) => `${c.name} (${n(c.verified_hours)} h)`).join(", ")}.`
                             : ""}
-                        {fac.named && !scoped ? ` Students from ${n(fac.named)} ${fac.named === 1 ? "faculty" : "faculties"} (Annex C).` : ""}{" "}
+                        {fac.named && !anyScope ? ` Students from ${n(fac.named)} ${fac.named === 1 ? "faculty" : "faculties"} (Annex C).` : ""}{" "}
                         Value of volunteer time: PKR {n(data.volunteer_time_value_pkr)} (at PKR {data.dividend_hourly_rate_pkr}/hour).
                     </p>
 
@@ -460,7 +474,7 @@ export default function ImpactSummaryReportPage() {
                             </table>
                         </>
                     ) : null}
-                    {!scoped && fac.rows.length ? (
+                    {!anyScope && fac.rows.length ? (
                         <>
                             <h2>Annex C · Faculty-wise contribution</h2>
                             <table className="sm" data-ciel-report-faculties>
@@ -517,7 +531,7 @@ export default function ImpactSummaryReportPage() {
                     ) : null}
 
                     <div className="keep">
-                        <h2>{`Annex ${(scoped ? scopedRow?.programmes.length : fac.rows.length) ? "D" : "C"} · Partner organizations (${n(distinctCount)})`}</h2>
+                        <h2>{`Annex ${(scoped ? scopedRow?.programmes.length : !anyScope && fac.rows.length) ? "D" : "C"} · Partner organizations (${n(distinctCount)})`}</h2>
                         <ol className="partners" data-ciel-report-partners>
                             {distinct.map((p) => (
                                 <li key={p.name}>{p.name}</li>
