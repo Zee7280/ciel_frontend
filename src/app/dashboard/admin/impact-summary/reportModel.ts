@@ -137,15 +137,22 @@ export function reportDate(iso: string): string {
     return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Karachi" }).format(d);
 }
 
-/** File name the browser offers when saving: "CIEL-PK-Impact-Summary-7-Dec-2026". */
-export function reportFileName(iso: string): string {
+/**
+ * File name the browser offers when saving: "CIEL-PK-Impact-Summary-7-Dec-2026", or with a faculty
+ * "CIEL-PK-Impact-Summary-Computer-Information-Technology-7-Dec-2026".
+ */
+export function reportFileName(iso: string, faculty?: string | null): string {
+    const slug = String(faculty ?? "")
+        .replace(/[^A-Za-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+    const base = `CIEL-PK-Impact-Summary${slug ? `-${slug}` : ""}`;
     const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return "CIEL-PK-Impact-Summary";
+    if (Number.isNaN(d.getTime())) return base;
     const parts = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" })
         .format(d)
         .replace(/\./g, "")
         .split(" ");
-    return `CIEL-PK-Impact-Summary-${parts.join("-")}`;
+    return `${base}-${parts.join("-")}`;
 }
 
 /** "Computer Science (12), Software Engineering (3) +2 more" — the largest programmes in a faculty. */

@@ -117,16 +117,21 @@ test("report date and file name are in Pakistan time", () => {
     assert.equal(reportDate("2026-12-06T20:30:00Z"), "7 December 2026");
     assert.equal(reportFileName("2026-12-06T20:30:00Z"), "CIEL-PK-Impact-Summary-7-Dec-2026");
     assert.equal(reportDate("nope"), "");
+    assert.equal(
+        reportFileName("2026-12-06T20:30:00Z", "Computer & Information Technology"),
+        "CIEL-PK-Impact-Summary-Computer-Information-Technology-7-Dec-2026",
+    );
+    assert.equal(reportFileName("2026-12-06T20:30:00Z", ""), "CIEL-PK-Impact-Summary-7-Dec-2026");
 });
 
 test("the report page loads the live admin summary and prints as A4 without the dashboard chrome", () => {
-    assert.match(reportSrc, /authenticatedFetch\("\/api\/v1\/admin\/impact-summary", \{ cache: "no-store" \}\)/);
+    assert.match(reportSrc, /`\/api\/v1\/admin\/impact-summary\$\{faculty \? `\?faculty=\$\{encodeURIComponent\(faculty\)\}` : ""\}`,\s*\{ cache: "no-store" \}/);
     assert.match(reportSrc, /Only CIEL PK admins can open this report\./);
     assert.match(reportSrc, /@page \{ size: A4;/);
     assert.match(reportSrc, /counter\(page\) " of " counter\(pages\)/);
     assert.match(reportSrc, /print:hidden/, "the toolbar is not printed");
     assert.match(reportSrc, /get\("print"\) !== "1"/, "auto-opens the save dialog only from Download PDF");
-    assert.match(reportSrc, /document\.title = reportFileName\(data\.generated_at\)/);
+    assert.match(reportSrc, /document\.title = reportFileName\(data\.generated_at, data\.scope\?\.faculty\)/);
     assert.match(reportSrc, /src="\/iel-pk-logo\.png"/);
     assert.match(reportSrc, /Annex C · Faculty-wise contribution/);
     assert.match(reportSrc, /data-ciel-report-faculties/);
@@ -142,9 +147,22 @@ test("the report page loads the live admin summary and prints as A4 without the 
 });
 
 test("the Impact summary page links to the report and counts distinct organizations", () => {
-    assert.match(pageSrc, /href="\/dashboard\/admin\/impact-summary\/report\?print=1"/);
+    assert.match(pageSrc, /href=\{`\/dashboard\/admin\/impact-summary\/report\?print=1/);
     assert.match(pageSrc, /Download PDF/);
     assert.match(pageSrc, /title="By faculty"/);
     assert.match(pageSrc, /data-ciel-impact-faculties/);
     assert.match(pageSrc, /data\?\.partner_organisations\.distinct_count \?\? data\?\.partner_organisations\.count/);
+});
+
+test("faculty filter: the summary and its PDF read ?faculty= and show that faculty only", () => {
+    assert.match(pageSrc, /data-ciel-impact-faculty-filter/);
+    assert.match(pageSrc, /\/api\/v1\/admin\/impact-summary\$\{faculty \? `\?faculty=\$\{encodeURIComponent\(faculty\)\}` : ""\}/);
+    assert.match(pageSrc, /report\?print=1\$\{faculty \? `&faculty=\$\{encodeURIComponent\(faculty\)\}` : ""\}/, "Download PDF keeps the faculty");
+    assert.match(pageSrc, /data-ciel-impact-faculty-banner/);
+    assert.match(pageSrc, /if \(wanted !== facultyRef\.current\) return;/, "a slow answer for an older choice is dropped");
+    assert.match(pageSrc, /table-fixed/, "the By faculty table keeps every column on screen");
+    assert.match(reportSrc, /get\("faculty"\)/);
+    assert.match(reportSrc, /reportFileName\(data\.generated_at, data\.scope\?\.faculty\)/);
+    assert.match(reportSrc, /Annex C · Programmes in \{scoped\}/);
+    assert.match(reportSrc, /verified Community Service projects/);
 });

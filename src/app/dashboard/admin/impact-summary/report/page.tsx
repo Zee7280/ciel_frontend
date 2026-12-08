@@ -18,7 +18,8 @@ import {
 
 type Summary = {
     generated_at: string;
-    hours: { verified: number; engagement: number };
+    scope?: { faculty: string | null };
+    hours: { verified: number; engagement: number | null };
     partner_organisations: {
         count: number;
         names: string[];
@@ -117,7 +118,12 @@ export default function ImpactSummaryReportPage() {
         let cancelled = false;
         void (async () => {
             try {
-                const res = await authenticatedFetch("/api/v1/admin/impact-summary", { cache: "no-store" });
+                // Opened from a faculty view: the report is for that faculty only.
+                const faculty = new URLSearchParams(window.location.search).get("faculty")?.trim() || "";
+                const res = await authenticatedFetch(
+                    `/api/v1/admin/impact-summary${faculty ? `?faculty=${encodeURIComponent(faculty)}` : ""}`,
+                    { cache: "no-store" },
+                );
                 if (!res?.ok)
                     throw new Error(res?.status === 403 ? "Only CIEL PK admins can open this report." : "Could not load the figures.");
                 const body = (await res.json().catch(() => null)) as { data?: Summary } | null;
@@ -135,7 +141,7 @@ export default function ImpactSummaryReportPage() {
     const savePdf = useCallback(() => {
         if (!data) return;
         const previous = document.title;
-        document.title = reportFileName(data.generated_at);
+        document.title = reportFileName(data.generated_at, data.scope?.faculty);
         const restore = () => {
             document.title = previous;
             window.removeEventListener("afterprint", restore);
@@ -181,6 +187,8 @@ export default function ImpactSummaryReportPage() {
     const inKind = inKindByCategory(data.in_kind_resources);
     const acts = activitiesForReport(data.activities);
     const fac = facultiesForReport(data.faculties);
+    const scoped = data.scope?.faculty || "";
+    const scopedRow = scoped ? (data.faculties ?? []).find((f) => f.faculty === scoped) : undefined;
     const vp = data.verified_by_path ?? {};
     const verifiedProjects = Object.values(vp).reduce((a, b) => a + (Number(b) || 0), 0);
     const sdgCount = data.sdgs?.length ?? 0;
@@ -192,13 +200,15 @@ export default function ImpactSummaryReportPage() {
             "No. of hours",
             n(data.hours.verified),
             `Verified service hours on CIEL PK-approved reports${
-                data.hours.engagement > data.hours.verified ? ` (all approved attendance: ${n(data.hours.engagement)} hours)` : ""
+                data.hours.engagement != null && data.hours.engagement > data.hours.verified
+                    ? ` (all approved attendance: ${n(data.hours.engagement)} hours)`
+                    : ""
             }`,
         ],
         [
             "No. of partner organizations",
             n(distinctCount),
-            `Distinct organizations on verified work (${n(partners.count)} names recorded${merged > 0 ? "; duplicate spellings merged" : ""})`,
+            `Distinct organizations on verified work (${n(partners.count)} ${partners.count === 1 ? "name" : "names"} recorded${merged > 0 ? "; duplicate spellings merged" : ""})`,
         ],
         ["People served in community", n(data.people_served), `Beneficiaries reported on verified records; served by ${n(data.people_serving)} students`],
         ["Resources in cash", `PKR ${n(data.cash.deployed_pkr)}`, `Cash deployed on verified projects; student out-of-pocket: PKR ${n(data.cash.out_of_pocket_pkr)}`],
@@ -216,7 +226,7 @@ export default function ImpactSummaryReportPage() {
 
     return (
         <div className="min-w-0 p-3 sm:p-6 print:p-0">
-            <style>{reportCss(`CIEL PK · Community Impact Summary · ${date}`)}</style>
+            <style>{reportCss(`CIEL PK · Community Impact Summary${scoped ? ` · ${scoped}` : ""} · ${date}`)}</style>
 
             <div className="mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-3 print:hidden">
                 <Link
@@ -254,11 +264,14 @@ export default function ImpactSummaryReportPage() {
                         </div>
                     </header>
 
-                    <div className="subj">Community Impact Summary</div>
+                    <div className="subj">Community Impact Summary{scoped ? ` · ${scoped}` : ""}</div>
                     <p className="intro">
                         Verified student community engagement recorded on the CIEL PK platform. Only CIEL PK-verified reports and
                         approved Quick Community Work are counted. Test entries are excluded, and team submissions of one project
                         are counted once.
+                        {scoped
+                            ? ` Figures are for students of ${scoped} only; a team with students from several faculties is counted by its share of students from this faculty.`
+                            : ""}
                     </p>
 
                     <h2>Key indicators</h2>
@@ -291,7 +304,7 @@ export default function ImpactSummaryReportPage() {
                         </div>
                         <div>
                             <b>{n(verifiedProjects)}</b>
-                            <span>verified projects across all paths</span>
+                            <span>{scoped ? "verified Community Service projects" : "verified projects across all paths"}</span>
                         </div>
                         <div>
                             <b>{n(data.people_serving)}</b>
@@ -307,13 +320,13 @@ export default function ImpactSummaryReportPage() {
                         </div>
                     </div>
                     <p className="foot">
-                        Verified projects: Community Service {n(vp.community_service)}, Course Project {n(vp.course_project)}, FYP /
-                        Thesis {n(vp.fyp_thesis)}
-                        {vp.startup_business ? `, Startup / Business ${n(vp.startup_business)}` : ""}.
+                        {scoped
+                            ? `Programmes: ${scopedRow?.programmes.length ? programmesLine(scopedRow.programmes, 6) : "not recorded"}.`
+                            : `Verified projects: Community Service ${n(vp.community_service)}, Course Project ${n(vp.course_project)}, FYP / Thesis ${n(vp.fyp_thesis)}${vp.startup_business ? `, Startup / Business ${n(vp.startup_business)}` : ""}.`}
                         {data.cities.length
                             ? ` Cities: ${data.cities.map((c) => `${c.name} (${n(c.verified_hours)} h)`).join(", ")}.`
                             : ""}
-                        {fac.named ? ` Students from ${n(fac.named)} ${fac.named === 1 ? "faculty" : "faculties"} (Annex C).` : ""}{" "}
+                        {fac.named && !scoped ? ` Students from ${n(fac.named)} ${fac.named === 1 ? "faculty" : "faculties"} (Annex C).` : ""}{" "}
                         Value of volunteer time: PKR {n(data.volunteer_time_value_pkr)} (at PKR {data.dividend_hourly_rate_pkr}/hour).
                     </p>
 
@@ -416,7 +429,38 @@ export default function ImpactSummaryReportPage() {
                         with several activity types is counted under each.
                     </p>
 
-                    {fac.rows.length ? (
+                    {scoped && scopedRow?.programmes.length ? (
+                        <>
+                            <h2>Annex C · Programmes in {scoped}</h2>
+                            <table className="sm" data-ciel-report-programmes>
+                                <thead>
+                                    <tr>
+                                        <th>Programme</th>
+                                        <th className="r">Students</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {scopedRow.programmes.map((p) => (
+                                        <tr key={p.name}>
+                                            <td>{p.name}</td>
+                                            <td className="r">{n(p.students)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td>
+                                            <b>Total</b>
+                                        </td>
+                                        <td className="r">
+                                            <b>{n(scopedRow.students)}</b>
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </>
+                    ) : null}
+                    {!scoped && fac.rows.length ? (
                         <>
                             <h2>Annex C · Faculty-wise contribution</h2>
                             <table className="sm" data-ciel-report-faculties>
@@ -473,7 +517,7 @@ export default function ImpactSummaryReportPage() {
                     ) : null}
 
                     <div className="keep">
-                        <h2>Annex {fac.rows.length ? "D" : "C"} · Partner organizations ({n(distinctCount)})</h2>
+                        <h2>{`Annex ${(scoped ? scopedRow?.programmes.length : fac.rows.length) ? "D" : "C"} · Partner organizations (${n(distinctCount)})`}</h2>
                         <ol className="partners" data-ciel-report-partners>
                             {distinct.map((p) => (
                                 <li key={p.name}>{p.name}</li>
