@@ -11,7 +11,10 @@ import {
 test("classifies marketplace paths from opportunity types", () => {
     assert.equal(classifyBrowsePath(["Community Service"]), "community_service");
     assert.equal(classifyBrowsePath(["Course Project"]), "coursework");
-    assert.equal(classifyBrowsePath(["Research"]), "fyp");
+    assert.equal(classifyBrowsePath(["Research"]), "community_service");
+    assert.equal(classifyBrowsePath(["Research / Survey Support"]), "community_service");
+    assert.equal(classifyBrowsePath(["Research / Survey Support"], "fyp"), "community_service", "types win over an old backend path_key");
+    assert.equal(classifyBrowsePath(["Final Year Project (FYP)"]), "fyp");
     assert.equal(classifyBrowsePath(["Startup"]), "startup");
     assert.equal(classifyBrowsePath([], "fyp"), "fyp");
 });

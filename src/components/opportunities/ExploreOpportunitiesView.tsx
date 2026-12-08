@@ -197,7 +197,8 @@ function mapPublicOpportunity(raw: Record<string, unknown>): ExploreProject {
         department: str(raw.department) || null,
         partner_name: str(raw.partner_name) || org,
         path_key,
-        path_label: str(raw.path_label) || BROWSE_PATH_BY_KEY[path_key].shortLabel,
+        // From the listing's own path (an older backend's path_label could still say FYP / Research).
+        path_label: BROWSE_PATH_BY_KEY[path_key].shortLabel,
         cover_url: str(raw.cover_url) || null,
         is_full:
             typeof raw.is_full === "boolean"
@@ -315,8 +316,12 @@ export default function ExploreOpportunitiesView({ variant = "public" }: { varia
         fetchProjects();
     }, [reloadNonce]);
 
+    // The Community Service marketplace: Community Service listings only (never FYP, coursework or startup).
     const visibleCatalog = useMemo(
-        () => projects.filter((project) => project.applyBlockedReason !== "opportunity_hidden"),
+        () =>
+            projects.filter(
+                (project) => project.applyBlockedReason !== "opportunity_hidden" && project.path_key === "community_service",
+            ),
         [projects],
     );
 

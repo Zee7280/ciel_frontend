@@ -75,12 +75,16 @@ function typesBlob(types: unknown): string {
 }
 
 export function classifyBrowsePath(types: unknown, fallback?: unknown): BrowsePathKey {
-    if (fallback === "community_service" || fallback === "coursework" || fallback === "fyp" || fallback === "startup") {
+    const blob = typesBlob(types);
+    // The listing's own types decide; the backend's path_key is only used when there are none (older
+    // backends labelled "Research" Community Service listings as FYP).
+    if (!blob && (fallback === "community_service" || fallback === "coursework" || fallback === "fyp" || fallback === "startup")) {
         return fallback;
     }
-    const blob = typesBlob(types);
     if (/(course.?work|course.?project|sustainability-linked)/.test(blob)) return "coursework";
-    if (/\b(fyp|thesis|research)\b/.test(blob)) return "fyp";
+    // Only an explicit FYP / thesis type. "Research" and "Research / Survey Support" are Community
+    // Service activity types (student, faculty and partner create forms), not Final Year Projects.
+    if (/\b(fyp|thesis)\b|final year project/.test(blob)) return "fyp";
     if (/(startup|venture|enterprise)/.test(blob)) return "startup";
     return "community_service";
 }

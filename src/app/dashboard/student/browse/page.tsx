@@ -326,7 +326,8 @@ function normalizeOpportunity(op: BrowseOpportunity): BrowseOpportunity {
         seatsRemaining,
         seatsApproved,
         path_key,
-        path_label: typeof raw.path_label === "string" && raw.path_label.trim() ? raw.path_label : undefined,
+        // Derived from path_key above (an older backend's path_label could still say FYP / Research).
+        path_label: BROWSE_PATH_BY_KEY[path_key].shortLabel,
         cover_url: typeof raw.cover_url === "string" ? raw.cover_url : null,
         department: typeof raw.department === "string" && raw.department.trim() ? raw.department : null,
         partner_name: typeof raw.partner_name === "string" && raw.partner_name.trim() ? raw.partner_name : orgName || null,

@@ -112,6 +112,15 @@ function computeSessionHours(startTime: string, endTime: string): number | null 
     return Math.round(((end - start) / 60) * 100) / 100;
 }
 
+/** 0.75 → "45 min"; 1.5 → "1 h 30 min"; 2 → "2 h". Sessions can be any length in minutes. */
+export function formatSessionDuration(hours: number): string {
+    const total = Math.round(hours * 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    if (!h) return `${m} min`;
+    return m ? `${h} h ${m} min` : `${h} h`;
+}
+
 const labelClass =
     "text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7a919a]";
 
@@ -480,7 +489,7 @@ export default function AttendanceForm({
 
             {sessionHours != null ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6f6f4] px-3 py-1 text-xs font-extrabold text-[#0e7d74]">
-                    ⏱️ = {sessionHours} hours this session
+                    ⏱️ = {formatSessionDuration(sessionHours)} this session ({sessionHours} h)
                 </span>
             ) : formData.startTime && formData.endTime ? (
                 <p className="text-xs text-amber-600">End time must be after start time.</p>
