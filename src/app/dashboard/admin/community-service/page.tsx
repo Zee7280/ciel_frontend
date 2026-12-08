@@ -29,6 +29,7 @@ import ReportProgressCard from "@/components/ciel/community-service/ReportProgre
 import ProjectTrackingPanel from "@/components/ciel/community-service/ProjectTrackingPanel";
 import ProjectFiltersBar from "@/components/ciel/community-service/ProjectFiltersBar";
 import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWhatsAppRemind";
+import ImpactWallShareActions from "@/components/ciel/community-service/ImpactWallShareActions";
 import { EMPTY_PROJECT_FILTERS, matchesProjectFilters, type ProjectFilterState } from "@/utils/projectFilters";
 import { projectReportHref } from "@/components/ciel/community-service/ProjectMonitorCard";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -562,6 +563,11 @@ export function AdminCommunityServiceHub() {
     const rejectedReportRows = useMemo(
         () => reportRows.filter((row) => isCommunityReportRejected(row)),
         [reportRows],
+    );
+    // CIEL PK admin rows carry the report owner's (team lead's) WhatsApp; the wall cards do not.
+    const studentWhatsappByReport = useMemo(
+        () => new Map(pipeline.filter((r) => r.student_whatsapp).map((r) => [r.id, r.student_whatsapp as string])),
+        [pipeline],
     );
     const deckCards = useMemo(
         () => mergeCommunityLiveDeck(cards, liveRows, isAdminCommunityLiveCard),
@@ -1247,6 +1253,7 @@ export function AdminCommunityServiceHub() {
                                             >
                                                 {rerunningId === c.id ? "Running…" : "Run AI Analyzer →"}
                                             </button>
+                                            <ImpactWallShareActions card={c} studentWhatsapp={studentWhatsappByReport.get(c.id)} />
                                         </>
                                     }
                                 />

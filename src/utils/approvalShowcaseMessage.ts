@@ -1,21 +1,8 @@
 /**
- * WhatsApp message CIEL PK sends a student once Super Admin approves their report (certificate issued),
- * asking permission to showcase the project on social media. No messaging API exists in this app, so the
- * Admin verify page opens a prefilled WhatsApp chat per participant. Pure module (no imports), so
- * node:test can load it directly.
+ * Who receives CIEL PK's congratulations WhatsApp once a report is approved (the message itself is
+ * `impactWallCongratsWhatsappText` in cielWhatsappTemplates). Pure module (no imports), so node:test
+ * can load it directly.
  */
-
-export const APPROVAL_SHOWCASE_WHATSAPP_TEXT = [
-    "Dear Student,",
-    "",
-    "Congratulations on successfully completing your community service project and receiving your certificate! 🎉",
-    "",
-    "We would love to *showcase your inspiring work on CIEL PK’s Instagram and social media platforms*, celebrating your contribution and inspiring others to make a difference.",
-    "",
-    "We would appreciate your permission to feature your project. If you would also like us to tag your personal Instagram profile, please share your handle with us.",
-    "",
-    "Together, let’s inspire a culture of community impact! 🌍💙",
-].join("\n");
 
 export type ApprovalWhatsappRecipient = {
     key: string;

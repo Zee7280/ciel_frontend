@@ -78,7 +78,8 @@ import { summarizeAuditIssueText } from "@/lib/summarizeRedFlagDetails";
 import { REVIEW_DOSSIER_FLASH_NAV, REVIEW_DOSSIER_FORM_NAV } from "../../../../student/report/utils/reportWizardNav";
 import CommunityCiiAnalyser from "@/components/ciel/community-service/CommunityCiiAnalyser";
 import AdminReviewPackageStrip from "../AdminReviewPackageStrip";
-import ApprovalWhatsAppPanel, { openApprovalWhatsApp } from "../ApprovalWhatsAppPanel";
+import ApprovalWhatsAppPanel, { openApprovalWhatsApp, reportInstitutionName } from "../ApprovalWhatsAppPanel";
+import PartnerReportReminderPanel, { type ReportAdminContacts } from "../PartnerReportReminderPanel";
 import { approvalWhatsappRecipients } from "@/utils/approvalShowcaseMessage";
 import { ADMIN_REPORTS_TABLE_HREF, adminReviewReturnLabel, readAdminReviewReturn } from "@/utils/adminReviewReturn";
 import type { ImpactPackageAudience } from "@/app/dashboard/student/report/impact-package/buildImpactPackageModel";
@@ -183,7 +184,11 @@ interface ReportDetail {
         email: string;
         university: string;
     };
+    opportunityId?: string;
+    /** Admin-only partner contact + public project code (newer backends). */
+    admin_contacts?: ReportAdminContacts | null;
     opportunity: {
+        id?: string;
         title: string;
         organization: string;
         organization_name?: string;
@@ -1050,7 +1055,15 @@ function AdminReportDetailPage() {
                     toast.success('Report approved successfully!', {
                         duration: 15000,
                         description: 'Send the student the congratulations message on WhatsApp.',
-                        action: { label: 'WhatsApp student', onClick: () => openApprovalWhatsApp(lead?.phone || '') },
+                        action: {
+                            label: 'WhatsApp student',
+                            onClick: () =>
+                                openApprovalWhatsApp(lead?.phone || '', {
+                                    studentName: lead?.name,
+                                    projectTitle: report?.opportunity?.title,
+                                    institutionName: reportInstitutionName(report?.section1, report?.student?.university),
+                                }),
+                        },
                     });
                 } else {
                     toast.success(
@@ -2413,8 +2426,15 @@ function AdminReportDetailPage() {
                             </div>
                         </div>
 
+                        <PartnerReportReminderPanel report={report} />
+
                         {String(report.admin_status || "").trim().toLowerCase() === "approved" ? (
-                            <ApprovalWhatsAppPanel section1={report.section1} studentName={report.student?.name} />
+                            <ApprovalWhatsAppPanel
+                                section1={report.section1}
+                                studentName={report.student?.name}
+                                projectTitle={report.opportunity?.title}
+                                institutionName={report.student?.university}
+                            />
                         ) : null}
 
                         <div className="space-y-6">

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import Link from "next/link";
 import { authenticatedFetch } from "@/utils/api";
 import { toast } from "sonner";
+import { draftOpportunityReminderWhatsappText } from "@/utils/cielWhatsappTemplates";
 import { confirmReportSupervision } from "@/utils/reportSupervisionApi";
 import {
     AlertTriangle,
@@ -1014,25 +1015,30 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
 
     const stats = useMemo(() => computeRosterStats(roster), [roster]);
 
-    const steps = useMemo(
-        () =>
-            buildJourney(
-                {
-                    opportunityId: row.id,
-                    raw,
-                    volunteers: row.volunteers,
-                    volunteersRequired: row.volunteersRequired,
-                    remainingSeats: row.remainingSeats,
-                    hours: row.hours,
-                    verifiedHours: row.verifiedHours,
-                    remainingHours: row.remainingHours ?? null,
-                    snapshot,
-                    stats,
-                },
-                origin,
-            ),
-        [row, raw, snapshot, stats, origin],
-    );
+    const steps = useMemo(() => {
+        const built = buildJourney(
+            {
+                opportunityId: row.id,
+                raw,
+                volunteers: row.volunteers,
+                volunteersRequired: row.volunteersRequired,
+                remainingSeats: row.remainingSeats,
+                hours: row.hours,
+                verifiedHours: row.verifiedHours,
+                remainingHours: row.remainingHours ?? null,
+                snapshot,
+                stats,
+            },
+            origin,
+        );
+        // A draft: "Tell the user" is CIEL PK's approved draft reminder, filled for this creator.
+        if (String(raw.status ?? "").trim().toLowerCase() !== "draft") return built;
+        const draftText = draftOpportunityReminderWhatsappText({
+            studentName: creatorName,
+            projectTitle: pickString(raw, ["title"]),
+        });
+        return built.map((step) => (step.key === "submitted" ? { ...step, guide: draftText } : step));
+    }, [row, raw, snapshot, stats, origin, creatorName]);
 
     const finished = steps.filter((s) => s.state === "done" || s.state === "skipped").length;
     const progressPct = Math.round((finished / steps.length) * 100);
