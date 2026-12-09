@@ -272,7 +272,7 @@ function SessionCard({
         <article className="rounded-xl border border-slate-200 bg-white transition-shadow hover:shadow-sm">
             <div className="flex flex-wrap items-stretch gap-0">
                 {/* Date badge */}
-                <div className="flex w-[52px] shrink-0 flex-col items-center justify-center rounded-l-xl bg-indigo-50 px-2 py-3 text-indigo-700">
+                <div className="flex w-11 shrink-0 flex-col items-center justify-center rounded-l-xl bg-indigo-50 px-1.5 py-3 text-indigo-700 sm:w-[52px] sm:px-2">
                     <span className="text-[9px] font-bold uppercase tracking-wider" suppressHydrationWarning>
                         {monthShort}
                     </span>
@@ -282,13 +282,18 @@ function SessionCard({
                 </div>
 
                 {/* Details */}
-                <div className="min-w-0 flex-1 px-3.5 py-3">
+                <div className="min-w-0 flex-1 px-3 py-3 sm:px-3.5">
                     <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                             <p className="text-sm font-semibold text-slate-900">
-                                {formatClock12h(entry.start_time)} – {formatClock12h(entry.end_time)}
+                                <span className="whitespace-nowrap">{formatClock12h(entry.start_time)}</span> –{" "}
+                                <span className="whitespace-nowrap">{formatClock12h(entry.end_time)}</span>
                             </p>
-                            <p className="mt-0.5 truncate text-xs text-slate-500">
+                            {/* Phones: the activity type sits under the time so neither is squeezed. */}
+                            {entry.activity_type ? (
+                                <p className="mt-0.5 text-xs font-medium text-indigo-600 sm:hidden">{entry.activity_type}</p>
+                            ) : null}
+                            <p className="mt-0.5 line-clamp-2 break-words text-xs text-slate-500 sm:line-clamp-none sm:truncate">
                                 {locationText || participantLabel}
                             </p>
                             {(entry as { loggedByRole?: string | null }).loggedByRole === "team_lead" ? (
@@ -298,7 +303,7 @@ function SessionCard({
                             ) : null}
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1.5">
-                            <span className="text-xs font-medium text-indigo-600">
+                            <span className="hidden text-xs font-medium text-indigo-600 sm:inline">
                                 {entry.activity_type}
                             </span>
                             {showDelete ? (

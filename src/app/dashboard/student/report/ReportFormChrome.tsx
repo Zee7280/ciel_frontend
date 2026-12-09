@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { useEffect, useRef } from "react";
 import type { ReportData } from "./context/ReportContext";
 import { isRegisteredReportSdg, mergeReportSdgSnapshotRows, reportSdgContributionText } from "./utils/reportSdgMerge";
 import { findSdgById } from "@/utils/sdgData";
@@ -282,6 +283,15 @@ export function ReportImpactJourney({
     onGo: (step: number) => void;
 }) {
     void _data;
+    // Phones show the 9 stops as one swipeable row: keep the open section in view.
+    const pathRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const path = pathRef.current;
+        if (!path || path.scrollWidth <= path.clientWidth + 1) return;
+        const on = path.querySelector<HTMLElement>(".cer-journey-stop.on");
+        if (!on) return;
+        path.scrollTo({ left: Math.max(0, on.offsetLeft - (path.clientWidth - on.offsetWidth) / 2), behavior: "smooth" });
+    }, [activeStep]);
     return (
         <div className="cer-journey">
             <div className="cer-journey-map">
@@ -291,7 +301,7 @@ export function ReportImpactJourney({
                         {sectionsCompleteCount} of {REPORT_UI_SECTION_TOTAL} sections complete · click a section to open it
                     </span>
                 </div>
-                <div className="cer-journey-path">
+                <div className="cer-journey-path" ref={pathRef}>
                     {JOURNEY_STOPS.map((s) => {
                         const stepDone = tabIsComplete(s.step, incompleteStepNums);
                         const isOn = activeStep === s.step;

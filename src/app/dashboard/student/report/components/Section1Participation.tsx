@@ -1507,11 +1507,11 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                             {/* 1. Identity Verification & Team Members Combined */}
                             <div className="scroll-mt-24 rounded-[18px] border border-[#dcebee] bg-white shadow-sm">
                                 <div id="s1-mission-verify" className="p-4 sm:p-5">
-                                <div className="mb-3 flex items-center gap-2">
+                                <div className="mb-3 flex flex-wrap items-center gap-2">
                                     <span className="flex h-[25px] min-w-[30px] items-center justify-center rounded-[9px] bg-[#0d2b33] px-1.5 text-[9.5px] font-extrabold text-white">
                                         1.1
                                     </span>
-                                    <h4 className="text-[14.5px] font-bold text-[#0d2b33]">Identity verification</h4>
+                                    <h4 className="min-w-0 text-[14.5px] font-bold text-[#0d2b33]">Identity verification</h4>
                                     <span className="ml-auto rounded-full bg-[#fbf0d7] px-2.5 py-1 text-[8px] font-extrabold tracking-wide text-[#b45309]">
                                         MANDATORY
                                     </span>
@@ -1636,11 +1636,11 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
 
                                 {/* 2. Team Members - Same Card */}
                                 <div id="s1-mission-crew" className="border-t border-[#dcebee] p-4 sm:p-5">
-                                <div className="mb-3 flex items-center gap-2">
+                                <div className="mb-3 flex flex-wrap items-center gap-2">
                                     <span className="flex h-[25px] min-w-[30px] items-center justify-center rounded-[9px] bg-[#0d2b33] px-1.5 text-[9.5px] font-extrabold text-white">
                                         1.2
                                     </span>
-                                    <h4 className="text-[14.5px] font-bold text-[#0d2b33]">Team members</h4>
+                                    <h4 className="min-w-0 text-[14.5px] font-bold text-[#0d2b33]">Team members</h4>
                                     <span className="ml-auto rounded-full bg-[#e3f4fa] px-2.5 py-1 text-[8px] font-extrabold tracking-wide text-[#0891b2]">
                                         EACH MEMBER: INDIVIDUAL + ACADEMIC
                                     </span>
@@ -1809,7 +1809,7 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                         <span className="flex h-[25px] min-w-[30px] items-center justify-center rounded-[9px] bg-[#0d2b33] px-1.5 text-[9.5px] font-extrabold text-white">
                                             1.1
                                         </span>
-                                        <h4 className="text-[14.5px] font-bold text-[#0d2b33]">Your crew</h4>
+                                        <h4 className="min-w-0 text-[14.5px] font-bold text-[#0d2b33]">Your crew</h4>
                                         <span className="ml-auto rounded-full bg-[#e3f4fa] px-2.5 py-1 text-[8px] font-extrabold tracking-wide text-[#0891b2]">
                                             {memberSelfOnly ? "TEAM PROGRESS" : "TAP TO LOG FOR"}
                                         </span>
@@ -1865,7 +1865,7 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                     >
                                                         {initial}
                                                     </div>
-                                                    <p className="truncate text-xs font-bold text-[#0d2b33]">
+                                                    <p className="line-clamp-2 break-words text-xs font-bold leading-snug text-[#0d2b33] sm:truncate">
                                                         {u.name}
                                                     </p>
                                                     <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#e8f2f0]">
@@ -1889,7 +1889,7 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                         <span className="flex h-[25px] min-w-[30px] items-center justify-center rounded-[9px] bg-[#0d2b33] px-1.5 text-[9.5px] font-extrabold text-white">
                                             1.2
                                         </span>
-                                        <h3 className="text-[14.5px] font-bold text-[#0d2b33]">Log a session</h3>
+                                        <h3 className="min-w-0 text-[14.5px] font-bold text-[#0d2b33]">Log a session</h3>
                                         <span className="ml-auto rounded-full bg-[#fbf0d7] px-2.5 py-1 text-[8px] font-extrabold tracking-wide text-[#b45309]">
                                             MANDATORY
                                         </span>
@@ -1924,7 +1924,7 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                     <span className="flex h-[25px] min-w-[30px] items-center justify-center rounded-[9px] bg-[#0d2b33] px-1.5 text-[9.5px] font-extrabold text-white">
                                                         1.3
                                                     </span>
-                                                    <h4 className="text-[14.5px] font-bold text-[#0d2b33]">
+                                                    <h4 className="min-w-0 text-[14.5px] font-bold text-[#0d2b33]">
                                                         Activities log
                                                     </h4>
                                                 </div>
@@ -2069,7 +2069,7 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
 
                             <div className="rounded-[18px] border border-[#dcebee] bg-white p-4 shadow-sm">
                                 <p className="text-xs font-medium text-[#7a919a]">Hours summary</p>
-                                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 text-center">
+                                <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                                     <div className="rounded-lg bg-[#f5fbfa] px-2 py-2.5 ring-1 ring-[#dcebee]">
                                         <p className="text-lg font-bold text-[#0d2b33]">{projectGoal}</p>
                                         <p className="text-[11px] text-[#7a919a]">Project goal</p>
@@ -2144,11 +2144,11 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                             ) : null}
 
                             <div id="s1-mission-declare" className="scroll-mt-24 rounded-[18px] border border-[#dcebee] bg-white p-4 shadow-sm sm:p-5">
-                                <div className="mb-3 flex items-center gap-2">
+                                <div className="mb-3 flex flex-wrap items-center gap-2">
                                     <span className="flex h-[25px] min-w-[30px] items-center justify-center rounded-[9px] bg-[#0d2b33] px-1.5 text-[9.5px] font-extrabold text-white">
                                         1.6
                                     </span>
-                                    <h4 className="text-[14.5px] font-bold text-[#0d2b33]">
+                                    <h4 className="min-w-0 text-[14.5px] font-bold text-[#0d2b33]">
                                         Declaration
                                     </h4>
                                     <span className="ml-auto rounded-full bg-[#fbf0d7] px-2.5 py-1 text-[8px] font-extrabold tracking-wide text-[#b45309]">

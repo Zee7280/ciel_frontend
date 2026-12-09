@@ -631,7 +631,7 @@ export default function GoogleLocationPicker({ onLocationSelect, initialLocation
         <div className="relative isolate min-w-0 space-y-4">
             <div className={`relative flex min-w-0 items-stretch gap-2 sm:gap-3 ${showSuggestions && suggestions.length > 0 ? "z-40" : "z-20"}`}>
                 <div className="group relative min-w-0 flex-1">
-                    <div className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-500">
+                    <div className="pointer-events-none absolute left-4 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-500">
                         <MapPin className="h-full w-full" />
                     </div>
                     <input
@@ -683,7 +683,8 @@ export default function GoogleLocationPicker({ onLocationSelect, initialLocation
                     disabled={!isReady || isLocating}
                     title="Use current location"
                     aria-label="Use current location"
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[1.25rem] border-2 border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm transition-all hover:border-emerald-400 hover:bg-emerald-100 active:scale-95 disabled:opacity-70 sm:h-14 sm:w-14"
+                    // Phones use the full-width "Use my current location" button below; the search box gets the room.
+                    className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-[1.25rem] border-2 border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm transition-all hover:border-emerald-400 hover:bg-emerald-100 active:scale-95 disabled:opacity-70 sm:flex sm:h-14 sm:w-14"
                 >
                     {isLocating ? <Loader2 className="h-5 w-5 animate-spin" /> : <LocateFixed className="h-5 w-5" />}
                 </button>

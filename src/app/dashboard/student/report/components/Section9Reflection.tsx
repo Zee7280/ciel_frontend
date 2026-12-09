@@ -367,7 +367,7 @@ export default function Section9Reflection() {
                 </div>
 
                 <div>
-                    <div className="flex items-end justify-between gap-3">
+                    <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
                         <Label className={fieldLabel}>The biggest thing I learned was…</Label>
                         <span className="cer-wc">{getWordCount(reflection_biggest_learning)} words · 5–30 recommended</span>
                     </div>
@@ -381,7 +381,7 @@ export default function Section9Reflection() {
                 </div>
 
                 <div>
-                    <div className="flex items-end justify-between gap-3">
+                    <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
                         <Label className={fieldLabel}>A moment that changed how I see things…</Label>
                         <span className="cer-wc">{getWordCount(reflection_moment)} words · 5–30 recommended</span>
                     </div>
@@ -395,7 +395,7 @@ export default function Section9Reflection() {
                 </div>
 
                 <div>
-                    <div className="flex items-end justify-between gap-3">
+                    <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
                         <Label className={fieldLabel}>An academic skill I actually applied…</Label>
                         <span className="cer-wc">{getWordCount(reflection_discipline_help)} words · 5–30 recommended</span>
                     </div>
@@ -412,7 +412,7 @@ export default function Section9Reflection() {
                 </div>
 
                 <div>
-                    <div className="flex items-end justify-between gap-3">
+                    <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
                         <Label className={fieldLabel}>Personal learning reflection · auto-drafted, edit freely</Label>
                         <span className={clsx("cer-wc", plWords >= 40 && plWords <= 100 && "ok")}>
                             {plWords} words · required 40–100{plWords < 40 ? ` · add ${40 - plWords}` : plWords > 100 ? ` · trim ${plWords - 100}` : " · ✓"}
@@ -427,7 +427,7 @@ export default function Section9Reflection() {
                 </div>
 
                 <div>
-                    <div className="flex items-end justify-between gap-3">
+                    <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
                         <Label className={fieldLabel}>Academic application · auto-drafted, edit freely</Label>
                         <span className={clsx("cer-wc", aaWords >= 25 && aaWords <= 70 && "ok")}>
                             {aaWords} words · required 25–70{aaWords < 25 ? ` · add ${25 - aaWords}` : aaWords > 70 ? ` · trim ${aaWords - 70}` : " · ✓"}

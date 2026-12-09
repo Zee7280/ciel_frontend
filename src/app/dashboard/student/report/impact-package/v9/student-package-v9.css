@@ -425,7 +425,9 @@
 .spv9 .f-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 .spv9 .kpi,.spv9 .kpi:first-child,.spv9 .kpi:last-child,.spv9 .kpi:nth-child(4){padding:16px 14px 15px 20px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 .spv9 .kpi:nth-child(even){border-right:0;padding-left:16px}
-.spv9 .kpi:last-child{grid-column:1/-1;border-bottom:0;border-right:0}
+.spv9 .kpi:last-child{border-bottom:0}
+.spv9 .kpi:last-child:nth-child(odd){grid-column:1/-1;border-right:0}
+.spv9 .kpi:nth-last-child(2):nth-child(odd){border-bottom:0}
 .spv9 .kpi-v{font-size:30px}
 .spv9 .kpi-v .arrow{font-size:22px;margin:0 4px}
 .spv9 .f-jump{padding:10px 20px}

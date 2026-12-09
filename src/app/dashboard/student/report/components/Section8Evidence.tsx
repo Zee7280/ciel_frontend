@@ -547,7 +547,7 @@ export default function Section8Evidence() {
                         ) : null}
 
                         <div>
-                            <div className="flex items-end justify-between gap-3">
+                            <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
                                 <Label className={fieldLabel}>What does your evidence show?</Label>
                                 <span className="cer-tag auto">Optional · up to 45 words</span>
                             </div>

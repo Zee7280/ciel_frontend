@@ -3223,3 +3223,156 @@
         display: none !important;
     }
 }
+
+/* ───────── Phone & small-tablet layout ─────────
+   Measured at 390px wide: the sticky toolbar + 9-stop progress card covered ~70% of the screen
+   while scrolling, and four layers of side padding left ~280px for the form. Desktop is unchanged. */
+@media (max-width: 800px) {
+    /* The toolbar + progress card scroll away with the page instead of covering it. */
+    .cer .cer-sticky-head {
+        position: static;
+        transform: none;
+        padding-top: 4px;
+    }
+
+    /* Report progress: one swipeable row of the 9 sections (the current one is scrolled into view). */
+    .cer .cer-journey-map {
+        padding: 12px 12px 10px;
+    }
+    .cer .cer-journey-path {
+        display: flex;
+        gap: 4px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        margin: 0 -4px;
+        padding: 2px 4px 4px;
+    }
+    .cer .cer-journey-path::-webkit-scrollbar {
+        display: none;
+    }
+    .cer .cer-journey-stop {
+        flex: 0 0 74px;
+        scroll-snap-align: start;
+    }
+    .cer .cer-journey-stop .orb {
+        width: 32px;
+        height: 32px;
+        font-size: 10px;
+    }
+    .cer .cer-journey-stop b {
+        font-size: 10px;
+    }
+    .cer .cer-journey-grade {
+        font-size: 8.5px;
+        padding: 2px 6px;
+    }
+}
+
+@media (max-width: 640px) {
+    /* Side padding: page 12px (dashboard) + 4px here, cards 14px. */
+    .cer .cer-wrap {
+        padding: 2px 4px 0;
+    }
+    .cer section.cer-card,
+    :is(.cer, .cer-scope) .cer-card {
+        padding: 16px 14px;
+        border-radius: 16px;
+    }
+
+    /* Toolbar: buttons in a compact grid instead of four full-width rows. */
+    .cer .cer-apph-actions {
+        padding: 10px;
+        gap: 8px;
+    }
+    .cer .cer-apph-actions > .cer-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .cer .cer-apph-actions > .cer-actions:last-child {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .cer .cer-apph-actions > .cer-actions:first-child > :last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+    .cer .cer-apph-actions .cer-ghost {
+        padding: 8px 6px;
+        font-size: 12px;
+        line-height: 1.25;
+    }
+    .cer .cer-apph-actions .cer-prog {
+        grid-column: 1 / -1;
+        padding: 6px 12px;
+    }
+
+    /* Section headings: the tag moves under the title only when both do not fit. */
+    :is(.cer, .cer-scope) .cer-secl {
+        flex-wrap: wrap;
+        row-gap: 6px;
+    }
+    :is(.cer, .cer-scope) .cer-secl > :is(h2, h3, h4) {
+        flex: 0 1 auto;
+        min-width: 0;
+        font-size: 16.5px;
+    }
+
+    /* Section 1 · mission strip: one swipeable row, then the current mission and its buttons. */
+    .cer .cer-quest-grid {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .cer .cer-quest-grid::-webkit-scrollbar {
+        display: none;
+    }
+    .cer .cer-quest-step {
+        flex: 0 0 132px;
+        min-height: 0;
+        scroll-snap-align: start;
+    }
+    .cer .cer-quest-context {
+        flex-wrap: wrap;
+        margin: 0 10px 10px;
+        padding: 10px 12px;
+    }
+    .cer .cer-quest-context .copy {
+        flex: 1 1 90px;
+        min-width: 0;
+    }
+    .cer .cer-quest-context .state {
+        margin-left: auto;
+    }
+    .cer .cer-quest-controls {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin: 0 10px 12px;
+        padding: 8px;
+    }
+    .cer .cer-quest-controls .center {
+        grid-column: 1 / -1;
+        order: -1;
+    }
+    .cer .cer-quest-btn {
+        width: 100%;
+    }
+
+    /* Section 1 · live participation summary: bar + hours on one line under each name. */
+    .cer .cer-s1sum .bar {
+        grid-template-columns: minmax(0, 1fr) 44px;
+        row-gap: 3px;
+        margin: 8px 0;
+    }
+    .cer .cer-s1sum .bar > span {
+        grid-column: 1 / -1;
+    }
+    .cer .cer-s1sum .tiles span {
+        font-size: 11px;
+        padding: 5px 8px;
+    }
+}

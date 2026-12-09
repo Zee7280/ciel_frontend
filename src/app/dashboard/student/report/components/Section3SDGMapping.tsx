@@ -526,7 +526,7 @@ export default function Section3SDGMapping({ projectData }: Section3Props) {
                                 Opportunity&apos;s registered SDGs
                             </h3>
                         </div>
-                        <p className="pl-9 text-sm text-slate-500">
+                        <p className="text-sm sm:pl-9 text-slate-500">
                             These SDGs were selected when the opportunity was created. You cannot change them.
                         </p>
                     </div>
@@ -698,7 +698,7 @@ export default function Section3SDGMapping({ projectData }: Section3Props) {
                                 Optional student SDG mapping
                             </h3>
                         </div>
-                        <p className="pl-9 text-sm leading-relaxed text-slate-500">
+                        <p className="text-sm sm:pl-9 leading-relaxed text-slate-500">
                             If you wish to align your project with additional SDGs, you may select up to two in
                             total — the primary mapping here plus one secondary alignment, or two secondary
                             alignments. Please briefly explain how your activities contribute to achieving each
