@@ -42,7 +42,9 @@ import {
     studentGuide,
     whatsappNumber,
     STUDENT_PATHS,
+    LISTING_VISIBILITY_OPTIONS,
     type ApplicationRosterRow,
+    type ListingVisibilityRule,
     type AttendanceSessionPreview,
     type JourneyStepModel,
     type StepOwner,
@@ -81,6 +83,22 @@ type FacultyOption = { id: string; name: string; email: string; university: stri
 type OrgOption = { id: string; name: string; email: string | null; type: string | null; status: string | null };
 
 const MODE_OPTIONS = ["On site", "Remote", "Hybrid"] as const;
+const SDG_GOALS = Array.from({ length: 17 }, (_, i) => i + 1);
+
+/** "A, B; C" → ["A", "B", "C"] (trimmed, deduped). */
+function textList(text: string): string[] {
+    return Array.from(
+        new Set(
+            text
+                .split(/[,;\n]+/)
+                .map((v) => v.replace(/\s+/g, " ").trim())
+                .filter(Boolean),
+        ),
+    );
+}
+
+/** Compare long text the way the server stores it (CRLF → LF, trimmed). */
+const sameText = (a: string, b: string) => a.replace(/\r\n/g, "\n").trim() === b.replace(/\r\n/g, "\n").trim();
 
 /** `YYYY-MM-DD` for a date input from either a date-only or a full ISO string. */
 function dateInputValue(v: unknown): string {
@@ -675,6 +693,20 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
     const [dHours, setDHours] = useState("");
     const [dSeats, setDSeats] = useState("");
     const [dDepartments, setDDepartments] = useState("");
+    // Visibility + listing content (same PATCH; only changed keys are sent)
+    const [vRule, setVRule] = useState<ListingVisibilityRule>("open_all_universities");
+    const [vUnis, setVUnis] = useState("");
+    const [vHidden, setVHidden] = useState(false);
+    const [cSummary, setCSummary] = useState("");
+    const [cDescription, setCDescription] = useState("");
+    const [cOutputs, setCOutputs] = useState("");
+    const [cOutcome, setCOutcome] = useState("");
+    const [cBeneficiaries, setCBeneficiaries] = useState("");
+    const [cResponsibilities, setCResponsibilities] = useState("");
+    const [cSkills, setCSkills] = useState("");
+    const [cPrerequisites, setCPrerequisites] = useState("");
+    const [cSdg, setCSdg] = useState("");
+    const [cSecondary, setCSecondary] = useState<number[]>([]);
     /** Faculty account change: null = unchanged; `{ id: null }` = remove; `{ id }` = bind that account. */
     const [facultyPick, setFacultyPick] = useState<{ id: string | null; name: string; email: string } | null>(null);
     const [facultyQuery, setFacultyQuery] = useState("");
@@ -711,6 +743,20 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
             setDHours(intInputValue(tl.expected_hours));
             setDSeats(intInputValue(tl.volunteers_required));
             setDDepartments((nextSnapshot?.departments ?? []).join(", "));
+            setVRule(nextSnapshot?.visibilityRule ?? "open_all_universities");
+            setVUnis((nextSnapshot?.visibilityUniversities ?? []).join(", "));
+            setVHidden(nextSnapshot?.directoryHidden === true);
+            const c = nextSnapshot?.content;
+            setCSummary(c?.summary ?? "");
+            setCDescription(c?.description ?? "");
+            setCOutputs(c?.outputs ?? "");
+            setCOutcome(c?.outcome ?? "");
+            setCBeneficiaries(c?.beneficiariesCount ?? "");
+            setCResponsibilities(c?.responsibilities ?? "");
+            setCSkills((c?.skills ?? []).join(", "));
+            setCPrerequisites(c?.prerequisites ?? "");
+            setCSdg(c?.primarySdg ? String(c.primarySdg) : "");
+            setCSecondary(c?.secondarySdgs ?? []);
             setFacultyPick(null);
             setFacultyQuery("");
             setFacultyResults([]);
@@ -855,13 +901,76 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
             ),
         );
         if (departments.join("|") !== (snapshot.departments ?? []).join("|")) body.departments = departments;
+        const unis = textList(vUnis);
+        if (vRule !== snapshot.visibilityRule || unis.join("|") !== snapshot.visibilityUniversities.join("|")) {
+            if (vRule === "own_university_only" && unis.length !== 1) return { body, error: "Name the one university that may apply." };
+            if (vRule === "restricted_specific_universities" && !unis.length) return { body, error: "Name at least one university that may apply." };
+            body.visibility_rule = vRule;
+            body.visibility_universities = vRule === "open_all_universities" ? [] : unis;
+        }
+        if (vHidden !== snapshot.directoryHidden) body.directory_hidden = vHidden;
+        const c = snapshot.content;
+        if (c) {
+            if (!sameText(cSummary, c.summary)) body.summary = cSummary;
+            if (!sameText(cDescription, c.description)) body.description = cDescription;
+            if (!sameText(cOutputs, c.outputs)) body.outputs = cOutputs;
+            if (!sameText(cOutcome, c.outcome)) body.outcome = cOutcome;
+            if (cBeneficiaries.trim() !== c.beneficiariesCount) {
+                if (!cBeneficiaries.trim()) body.beneficiaries_count = null;
+                else {
+                    const n = Number(cBeneficiaries);
+                    if (!Number.isInteger(n) || n < 0 || n > 10_000_000) return { body, error: "Expected beneficiaries must be a whole number (0 or more)." };
+                    body.beneficiaries_count = n;
+                }
+            }
+            if (!sameText(cResponsibilities, c.responsibilities)) body.student_responsibilities = cResponsibilities;
+            const skills = textList(cSkills);
+            if (skills.join("|") !== c.skills.join("|")) body.skills_gained = skills;
+            if (!sameText(cPrerequisites, c.prerequisites)) body.prerequisites = cPrerequisites;
+            const sdg = Number(cSdg);
+            if (cSdg && sdg !== c.primarySdg) body.primary_sdg = sdg;
+            const secondary = cSecondary.filter((g) => g !== (cSdg ? sdg : c.primarySdg));
+            if (secondary.join("|") !== c.secondarySdgs.join("|") || (cSdg && sdg !== c.primarySdg && c.secondarySdgs.includes(sdg))) {
+                body.secondary_sdgs = secondary;
+            }
+        }
         if (facultyPick) body.faculty_user_id = facultyPick.id;
         if (orgPick !== undefined) {
             body.organization_id = orgPick;
             if (orgPick && copyPartnerContacts) body.copy_partner_contacts_from_organization = true;
         }
         return { body, error: null };
-    }, [snapshot, row.title, dTitle, dMode, dCity, dVenue, dStart, dEnd, dFrom, dTo, dHours, dSeats, dDepartments, facultyPick, orgPick, copyPartnerContacts]);
+    }, [
+        snapshot,
+        row.title,
+        dTitle,
+        dMode,
+        dCity,
+        dVenue,
+        dStart,
+        dEnd,
+        dFrom,
+        dTo,
+        dHours,
+        dSeats,
+        dDepartments,
+        vRule,
+        vUnis,
+        vHidden,
+        cSummary,
+        cDescription,
+        cOutputs,
+        cOutcome,
+        cBeneficiaries,
+        cResponsibilities,
+        cSkills,
+        cPrerequisites,
+        cSdg,
+        cSecondary,
+        facultyPick,
+        orgPick,
+        copyPartnerContacts,
+    ]);
 
     const detailsDirty = Object.keys(detailsPatch.body).length > 0;
 
@@ -1722,9 +1831,9 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
                                 <div className="space-y-5 border-t border-[#eef2f4] px-4 pb-4 pt-3">
                                     <div>
                                         <p className="mb-3 text-xs text-slate-500">
-                                            Wrong title, place, dates, hours, seats or departments? Correct the listing here. Only the
-                                            values you change are written; a live listing stays published and is not sent back for
-                                            review.
+                                            Wrong title, place, dates, hours, seats, departments, visibility, description or SDGs?
+                                            Correct the listing here. Only the values you change are written; a live listing stays
+                                            published and is not sent back for review.
                                         </p>
                                         <div className="grid gap-3 sm:grid-cols-2">
                                             <label className="text-sm sm:col-span-2">
@@ -1848,6 +1957,194 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
                                                 />
                                             </label>
                                         </div>
+
+                                        <div className="mt-4 rounded-xl border border-[#e6ecef] bg-[#f7fafb] p-3" data-ciel-admin-visibility>
+                                            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Visibility</p>
+                                            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                                                <label className="text-sm">
+                                                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Who can apply</span>
+                                                    <select
+                                                        value={vRule}
+                                                        onChange={(e) => setVRule(e.target.value as ListingVisibilityRule)}
+                                                        className={`${INPUT_CLASS} bg-white`}
+                                                    >
+                                                        {LISTING_VISIBILITY_OPTIONS.map((o) => (
+                                                            <option key={o.value} value={o.value}>
+                                                                {o.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </label>
+                                                <label className="text-sm">
+                                                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Directory</span>
+                                                    <select
+                                                        value={vHidden ? "hidden" : "listed"}
+                                                        onChange={(e) => setVHidden(e.target.value === "hidden")}
+                                                        className={`${INPUT_CLASS} bg-white`}
+                                                    >
+                                                        <option value="listed">Listed on Explore and student Browse</option>
+                                                        <option value="hidden">Hidden from Explore and student Browse</option>
+                                                    </select>
+                                                </label>
+                                                {vRule !== "open_all_universities" ? (
+                                                    <label className="text-sm sm:col-span-2">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                                                            {vRule === "own_university_only" ? "University" : "Universities"}
+                                                        </span>
+                                                        <input
+                                                            type="text"
+                                                            value={vUnis}
+                                                            onChange={(e) => setVUnis(e.target.value)}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                            placeholder={
+                                                                vRule === "own_university_only"
+                                                                    ? "e.g. Beaconhouse National University (BNU)"
+                                                                    : "Comma-separated, e.g. BNU, LUMS, University of the Punjab"
+                                                            }
+                                                        />
+                                                        <span className="mt-1 block text-[10px] text-slate-400">
+                                                            Use the university name exactly as students have it on their profile. Department limits above still apply.
+                                                        </span>
+                                                    </label>
+                                                ) : null}
+                                            </div>
+                                            <p className="mt-2 text-[10px] text-slate-500">
+                                                Students already enrolled keep their seats. A hidden listing stays in admin lists, My Projects, reports and attendance.
+                                            </p>
+                                        </div>
+
+                                        {snapshot?.content ? (
+                                            <div className="mt-4 rounded-xl border border-[#e6ecef] bg-[#f7fafb] p-3" data-ciel-admin-listing-content>
+                                                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Listing content · what students read</p>
+                                                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                                                    <label className="text-sm sm:col-span-2">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Short summary</span>
+                                                        <input
+                                                            type="text"
+                                                            value={cSummary}
+                                                            onChange={(e) => setCSummary(e.target.value)}
+                                                            maxLength={500}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm sm:col-span-2">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Description</span>
+                                                        <textarea
+                                                            value={cDescription}
+                                                            onChange={(e) => setCDescription(e.target.value)}
+                                                            maxLength={8000}
+                                                            rows={5}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Expected outputs</span>
+                                                        <textarea
+                                                            value={cOutputs}
+                                                            onChange={(e) => setCOutputs(e.target.value)}
+                                                            maxLength={4000}
+                                                            rows={3}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Expected outcome</span>
+                                                        <textarea
+                                                            value={cOutcome}
+                                                            onChange={(e) => setCOutcome(e.target.value)}
+                                                            maxLength={4000}
+                                                            rows={3}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Expected beneficiaries</span>
+                                                        <input
+                                                            type="number"
+                                                            inputMode="numeric"
+                                                            min={0}
+                                                            value={cBeneficiaries}
+                                                            onChange={(e) => setCBeneficiaries(e.target.value)}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                            placeholder="Leave blank if unknown"
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Skills students gain</span>
+                                                        <input
+                                                            type="text"
+                                                            value={cSkills}
+                                                            onChange={(e) => setCSkills(e.target.value)}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                            placeholder="Comma-separated, e.g. Teamwork, Communication"
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm sm:col-span-2">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Student responsibilities</span>
+                                                        <textarea
+                                                            value={cResponsibilities}
+                                                            onChange={(e) => setCResponsibilities(e.target.value)}
+                                                            maxLength={8000}
+                                                            rows={3}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm sm:col-span-2">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Prerequisites</span>
+                                                        <input
+                                                            type="text"
+                                                            value={cPrerequisites}
+                                                            onChange={(e) => setCPrerequisites(e.target.value)}
+                                                            maxLength={4000}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                            placeholder="Optional"
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Main SDG</span>
+                                                        <select
+                                                            value={cSdg}
+                                                            onChange={(e) => setCSdg(e.target.value)}
+                                                            className={`${INPUT_CLASS} bg-white`}
+                                                        >
+                                                            {!cSdg ? <option value="">— not set —</option> : null}
+                                                            {SDG_GOALS.map((g) => (
+                                                                <option key={g} value={String(g)}>
+                                                                    SDG {g}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                        <span className="mt-1 block text-[10px] text-slate-400">
+                                                            Changing the goal clears its old target / indicator codes.
+                                                        </span>
+                                                    </label>
+                                                    <div className="text-sm">
+                                                        <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Other SDGs (up to 4)</span>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {SDG_GOALS.filter((g) => String(g) !== cSdg).map((g) => {
+                                                                const on = cSecondary.includes(g);
+                                                                return (
+                                                                    <button
+                                                                        key={g}
+                                                                        type="button"
+                                                                        aria-pressed={on}
+                                                                        disabled={!on && cSecondary.length >= 4}
+                                                                        onClick={() =>
+                                                                            setCSecondary((prev) => (on ? prev.filter((x) => x !== g) : [...prev, g].sort((a, b) => a - b)))
+                                                                        }
+                                                                        className={`rounded-full border px-2 py-0.5 text-[11px] font-bold disabled:opacity-40 ${
+                                                                            on ? "border-[#0e7d74] bg-[#0e7d74] text-white" : "border-[#d6e0e4] bg-white text-[#52636e]"
+                                                                        }`}
+                                                                    >
+                                                                        {g}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ) : null}
 
                                         <div className="mt-4 grid gap-3 sm:grid-cols-2">
                                             <div className="rounded-xl border border-[#e6ecef] bg-[#f7fafb] p-3">
@@ -2158,8 +2455,8 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
                                             <li>Wrong session date / time / hours → reject that session above; the student logs it again.</li>
                                             <li>Wrong values in an impact report → Send report back for correction on the student card.</li>
                                             <li>
-                                                Description, SDG, objectives or safety declarations → the creator edits these. Send them this
-                                                link:{" "}
+                                                Description, SDGs and visibility → edit them above. SDG target / indicator codes or safety
+                                                declarations → the creator edits these. Send them this link:{" "}
                                                 <button
                                                     type="button"
                                                     onClick={() => void copyText(`${origin}${STUDENT_PATHS.fixOpportunity(row.id)}`, "Link")}

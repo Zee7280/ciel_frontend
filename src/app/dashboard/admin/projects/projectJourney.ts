@@ -90,7 +90,93 @@ export type TrackerOpportunitySnapshot = {
     /** Organisation account the listing belongs to. */
     organizationId: string | null;
     isStudentCreated: boolean | null;
+    /** Who may apply (university side of participation_scope). */
+    visibilityRule: ListingVisibilityRule;
+    /** The university (own) or universities (selected) that may apply. */
+    visibilityUniversities: string[];
+    /** Hidden from public Explore / student Browse. */
+    directoryHidden: boolean;
+    /** What students read on the listing; null when the backend predates these fields. */
+    content: ListingContent | null;
 };
+
+export type ListingVisibilityRule = "open_all_universities" | "own_university_only" | "restricted_specific_universities";
+
+export const LISTING_VISIBILITY_OPTIONS: Array<{ value: ListingVisibilityRule; label: string }> = [
+    { value: "open_all_universities", label: "Open to students of every university" },
+    { value: "own_university_only", label: "Only one university" },
+    { value: "restricted_specific_universities", label: "Selected universities only" },
+];
+
+export type ListingContent = {
+    summary: string;
+    description: string;
+    outputs: string;
+    outcome: string;
+    /** "" when not set. */
+    beneficiariesCount: string;
+    responsibilities: string;
+    skills: string[];
+    prerequisites: string;
+    primarySdg: number | null;
+    secondarySdgs: number[];
+};
+
+function sdgGoal(v: unknown): number | null {
+    const m = String(v ?? "").match(/\d+/);
+    const n = m ? Number(m[0]) : NaN;
+    return Number.isInteger(n) && n >= 1 && n <= 17 ? n : null;
+}
+
+const cleanList = (v: unknown): string[] =>
+    Array.isArray(v) ? Array.from(new Set(v.map((x) => String(x ?? "").replace(/\s+/g, " ").trim()).filter(Boolean))) : [];
+
+/** participation_scope (and its legacy mirrors) → the three choices the admin editor offers. */
+export function listingVisibility(o: Record<string, unknown>): { rule: ListingVisibilityRule; universities: string[] } {
+    const scope = asRecord(o.participation_scope) ?? {};
+    const rule = String(scope.rule ?? "").trim().toLowerCase();
+    const names = cleanList(scope.university_names);
+    const restricted = cleanList(o.restricted_universities);
+    const creator = String(scope.creator_university_name ?? "").trim();
+    if (rule === "open_all_universities") return { rule: "open_all_universities", universities: [] };
+    if (rule === "own_university_only" || rule === "own_university_departments") {
+        const own = creator || names[0] || restricted[0] || "";
+        return { rule: "own_university_only", universities: own ? [own] : [] };
+    }
+    if (rule === "restricted_specific_universities" || rule === "departments_across_universities") {
+        return { rule: "restricted_specific_universities", universities: names.length ? names : restricted };
+    }
+    return restricted.length
+        ? { rule: "restricted_specific_universities", universities: restricted }
+        : { rule: "open_all_universities", universities: [] };
+}
+
+export function extractListingContent(o: Record<string, unknown>): ListingContent | null {
+    if (!("objectives" in o) && !("activity_details" in o) && !("sdg_info" in o)) return null;
+    const obj = asRecord(o.objectives) ?? {};
+    const act = asRecord(o.activity_details) ?? {};
+    const sdgInfo = asRecord(o.sdg_info) ?? {};
+    const text = (v: unknown) => (typeof v === "string" ? v : "");
+    const count = Number(obj.beneficiaries_count);
+    const primarySdg = sdgGoal(sdgInfo.sdg_id) ?? sdgGoal(o.sdg);
+    const secondary = Array.isArray(o.secondary_sdgs)
+        ? (o.secondary_sdgs as unknown[])
+              .map((e) => sdgGoal(asRecord(e)?.sdg_id ?? e))
+              .filter((n): n is number => n != null && n !== primarySdg)
+        : [];
+    return {
+        summary: text(obj.summary),
+        description: text(obj.description),
+        outputs: text(obj.outputs),
+        outcome: text(obj.outcome),
+        beneficiariesCount: Number.isFinite(count) && obj.beneficiaries_count != null && obj.beneficiaries_count !== "" ? String(Math.trunc(count)) : "",
+        responsibilities: text(act.student_responsibilities),
+        skills: cleanList(act.skills_gained),
+        prerequisites: text(act.prerequisites),
+        primarySdg,
+        secondarySdgs: Array.from(new Set(secondary)),
+    };
+}
 
 export type RosterStats = {
     enrolledSeats: number;
@@ -355,6 +441,10 @@ export function extractTrackerSnapshot(summaryRaw: Record<string, unknown> | nul
         facultyUserEmail: str(["faculty_user_email", "facultyUserEmail"]),
         organizationId: str(["organization_id", "organizationId"]),
         isStudentCreated: typeof o.is_student_created === "boolean" ? o.is_student_created : null,
+        visibilityRule: listingVisibility(o).rule,
+        visibilityUniversities: listingVisibility(o).universities,
+        directoryHidden: o.admin_hidden === true,
+        content: extractListingContent(o),
         organizationName: str(["organization_name", "organizationName"]),
         executingOrganizationName: str(["executing_organization_name", "executingOrganizationName"]),
         executingOrganizationEmail: str(["executing_organization_email", "executingOrganizationEmail"]),
