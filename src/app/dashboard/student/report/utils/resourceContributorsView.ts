@@ -241,10 +241,10 @@ export function contributorStage(group: ContributorGroup, stage: ReportStage): [
 
 export const THANK_YOU_FLOW_STEPS: Array<[string, string]> = [
     ["Student records the contributor", "Name, WhatsApp number, email and what they gave."],
-    ["Report is submitted", "The contributor record is locked with the report."],
+    ["Report is submitted", "Each contributor with an email is thanked straight away; the record is locked with the report."],
     ["CIEL PK Admin approves", "The report and the contribution are checked together."],
-    ["Thank-you email is sent", "CIEL PK emails each contributor their contribution summary."],
-    ["Contributor registers — anytime", "Same email → their contribution record is waiting."],
+    ["Certificate email is sent", "CIEL PK emails each contributor the verified summary and their certificate."],
+    ["Contributor registers — anytime", "Same email → the project flashcard and their contribution are waiting."],
 ];
 
 export function flowStepAt(stage: ReportStage): number {
@@ -254,9 +254,9 @@ export function flowStepAt(stage: ReportStage): number {
 export function recognitionNote(count: number, stage: ReportStage): string {
     if (!count) return "";
     const who = `${count} contributor${count === 1 ? "" : "s"}`;
-    if (stage === "live") return `Report approved. CIEL PK issues the thank-you email and contribution summary to ${who}. Each can register at any time with the same email to see their contribution record.`;
-    if (stage === "pending") return `${who} will be emailed a thank-you with their contribution summary as soon as CIEL PK Admin approves this report. Nothing has been sent yet.`;
-    return `${who} will be emailed a thank-you with their contribution summary once this report is submitted and approved by CIEL PK Admin. Nothing has been sent yet. Each can register on CIEL PK at any time with the same email to see their contribution record.`;
+    if (stage === "live") return `Report approved. CIEL PK issues the verified contribution summary and certificate to ${who}. Each can register at any time with the same email to see the project flashcard and their contribution record.`;
+    if (stage === "pending") return `Each of the ${who} with an email was thanked by CIEL PK when this report was submitted. The verified contribution summary and certificate follow as soon as CIEL PK Admin approves this report.`;
+    return `When you submit this report, CIEL PK emails a thank-you straight away to each of the ${who} with an email; the verified contribution summary and certificate follow once CIEL PK Admin approves it. Nothing has been sent yet. Each can register on CIEL PK at any time with the same email to see their contribution record.`;
 }
 
 /* ---------- partnership link ---------- */

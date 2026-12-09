@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import PendingAttendanceModal from "@/components/engagement/PendingAttendanceModal";
+import MyResourceContributions from "@/components/ciel/MyResourceContributions";
 import { COMMAND_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
 import { pathAreaBadge, usePathAreaCounts } from "@/utils/usePathAreaCounts";
 import {
@@ -101,6 +102,8 @@ export default function UniversityDashboardHome() {
                     </Link>
                 ))}
             </div>
+
+            <MyResourceContributions className="mt-5" />
 
             <MockupSectionHead
                 title="Impact Areas"

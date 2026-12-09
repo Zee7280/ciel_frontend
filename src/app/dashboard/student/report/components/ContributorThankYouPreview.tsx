@@ -52,7 +52,7 @@ export default function ContributorThankYouPreview({
                 </DialogHeader>
                 <div className="cer-scope space-y-3 text-left">
                     <div className="cer-rx-notice">
-                        <b>Preview only — nothing has been sent.</b> CIEL PK’s server sends this email once CIEL PK Admin approves the report. This page cannot send email or approve a report.
+                        <b>Preview only — nothing has been sent.</b> CIEL PK’s server sends a short thank-you as soon as the report is submitted, and this verified email with the certificate once CIEL PK Admin approves the report. This page cannot send email or approve a report.
                     </div>
                     <ThankYouFlowStrip stage={stage} />
 

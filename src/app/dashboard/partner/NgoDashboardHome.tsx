@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import PendingAttendanceModal from "@/components/engagement/PendingAttendanceModal";
+import MyResourceContributions from "@/components/ciel/MyResourceContributions";
 import { COMMAND_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
 import { FacultyCsInbox } from "@/components/ciel/community-service/FacultyCsInbox";
 import { usePartnerOpportunityReview } from "@/components/faculty/FacultyOpportunityReviewActions";
@@ -121,6 +122,8 @@ export default function NgoDashboardHome() {
                     busyOpportunityId={partnerReview.approveSubmittingId}
                 />
             </div>
+
+            <MyResourceContributions className="mt-5" />
 
             <MockupSectionHead title="Quick actions" />
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
