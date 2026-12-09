@@ -30,6 +30,14 @@ import CommunityAwardAnalytics from "@/components/ciel/community-service/Communi
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
 import ProjectFiltersBar from "@/components/ciel/community-service/ProjectFiltersBar";
+import ImpactWallFilterBar from "@/components/ciel/community-service/ImpactWallFilterBar";
+import {
+    EMPTY_IMPACT_WALL_FILTERS,
+    applyImpactWallFilters,
+    impactWallFiltersFromQuery,
+    impactWallFiltersToQuery,
+    type ImpactWallFilters,
+} from "@/utils/impactWallFilters";
 import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWhatsAppRemind";
 import { EMPTY_PROJECT_FILTERS, matchesProjectFilters, type ProjectFilterState } from "@/utils/projectFilters";
 import CommunityQueueCard from "@/components/ciel/community-service/CommunityQueueCard";
@@ -338,6 +346,15 @@ function FacultyCommunityServiceHub() {
     const [helpOpen, setHelpOpen] = useState(false);
     const [innerTab, setInnerTab] = useState("");
     const [projectFilters, setProjectFilters] = useState<ProjectFilterState>(EMPTY_PROJECT_FILTERS);
+    // Back from the PDF report keeps the filters it was opened with.
+    const [wallFilters, setWallFilters] = useState<ImpactWallFilters>(() =>
+        view === "impact" || view === "approved" ? impactWallFiltersFromQuery(searchParams.toString()) : EMPTY_IMPACT_WALL_FILTERS,
+    );
+    const wallCards = useMemo(() => applyImpactWallFilters(deckCards, wallFilters), [deckCards, wallFilters]);
+    const wallPdfHref = useMemo(() => {
+        const q = impactWallFiltersToQuery(wallFilters);
+        return `${CS_BASE}/impact-report?${q ? `${q}&` : ""}print=1`;
+    }, [wallFilters]);
 
     useEffect(() => {
         const user = readStoredCurrentUser();
@@ -1078,8 +1095,21 @@ function FacultyCommunityServiceHub() {
                     ) : deckCards.length === 0 ? (
                         <p className="mt-4 text-sm text-slate-500">Rejected work never appears as verified impact. Approved cards appear here after CIEL PK publishes the package.</p>
                     ) : (
+                        <>
+                        <ImpactWallFilterBar
+                            cards={deckCards}
+                            shown={wallCards}
+                            value={wallFilters}
+                            onChange={setWallFilters}
+                            pdfHref={wallPdfHref}
+                        />
+                        {wallCards.length === 0 ? (
+                            <p className="mt-4 rounded-xl border border-dashed border-[#dde5ea] bg-white px-4 py-6 text-center text-sm text-slate-500">
+                                No published record matches these filters.
+                            </p>
+                        ) : null}
                         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                            {deckCards.map((c) => (
+                            {wallCards.map((c) => (
                                             <CommunityFlashCard
                                                 key={c.id}
                                                 card={c}
@@ -1093,6 +1123,7 @@ function FacultyCommunityServiceHub() {
                                             />
                             ))}
                         </div>
+                        </>
                     )}
                 </div>
             )}
