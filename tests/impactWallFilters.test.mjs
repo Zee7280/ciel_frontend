@@ -113,8 +113,56 @@ test("wired on the faculty wall and the printable report", () => {
     assert.match(hub, /\{wallCards\.map\(\(c\) => \(/);
     assert.match(hub, /\/impact-report\?/);
     const report = readFileSync(path.join(root, "src/app/dashboard/faculty/community-service/impact-report/page.tsx"), "utf8");
-    assert.match(report, /Community Service Impact Report/);
-    assert.match(report, /Register of verified projects/);
     assert.match(report, /window\.print\(\)/);
+    const doc = readFileSync(path.join(root, "src/components/ciel/community-service/ImpactWallReport.tsx"), "utf8");
+    assert.match(doc, /Community Service Impact Report/);
+    assert.match(doc, /Register of verified projects/);
     assert.match(report, /applyImpactWallFilters\(deckCards, filters\)/);
+});
+
+test("university and faculty supervisor filters (admin / university walls), and the per-university summary", () => {
+    const multi = [
+        card({ id: "u1", university: "BNU", faculty_name: "Dr A", hours: 10 }),
+        card({ id: "u2", university: "LUMS", faculty_name: "Dr B", hours: 20 }),
+        card({ id: "u3", university: "LUMS", faculty_name: "Faculty", hours: 5 }),
+    ];
+    const f = (patch) => m.filterImpactCards(multi, { ...m.EMPTY_IMPACT_WALL_FILTERS, ...patch }).map((c) => c.id);
+    assert.deepEqual(f({ university: "LUMS" }), ["u2", "u3"]);
+    assert.deepEqual(f({ faculty: "Dr B" }), ["u2"]);
+    const o = m.impactWallOptions(multi);
+    assert.deepEqual(o.universities, ["BNU", "LUMS"]);
+    // The "Faculty" placeholder is not a supervisor.
+    assert.deepEqual(o.faculties, ["Dr A", "Dr B"]);
+    assert.deepEqual(m.impactWallSummary(multi).universities[0], { university: "LUMS", projects: 2, hours: 25 });
+    const q = m.impactWallFiltersToQuery({ ...m.EMPTY_IMPACT_WALL_FILTERS, university: "LUMS", faculty: "Dr B" });
+    assert.equal(m.impactWallFiltersFromQuery(q).university, "LUMS");
+    assert.ok(m.impactWallFilterLabels(m.impactWallFiltersFromQuery(q)).includes("University: LUMS"));
+});
+
+test("partner / NGO decks without CII are detected (CII and level controls hide)", () => {
+    assert.equal(m.impactWallHasCii(deck), true);
+    assert.equal(m.impactWallHasCii(deck.map((c) => ({ ...c, cii: null, level: "" }))), false);
+});
+
+test("admin, partner, NGO and university walls use the filtered wall with their own flashcards", () => {
+    const read = (p) => readFileSync(path.join(root, p), "utf8");
+    for (const [page, audience] of [
+        ["src/app/dashboard/admin/community-service/page.tsx", "admin"],
+        ["src/app/dashboard/partner/community-service/PartnerCommunityServiceHub.tsx", "partner"],
+        ["src/app/dashboard/partner/community-service/NgoCommunityServiceHub.tsx", "partner"],
+        ["src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx", "university"],
+    ]) {
+        const src = read(page);
+        assert.match(src, /import FilteredImpactWall from "@\/components\/ciel\/community-service\/FilteredImpactWall";/, page);
+        assert.match(src, new RegExp(`<FilteredImpactWall\\s+cards=\\{deckCards\\}\\s+audience="${audience}"`), page);
+        assert.match(src, /renderCard=\{\(c\) => \(\s+<CommunityFlashCard/, page);
+    }
+    const wall = read("src/components/ciel/community-service/FilteredImpactWall.tsx");
+    assert.match(wall, /onPdf=\{pdf\.print\}/);
+    assert.match(wall, /\{pdf\.layer\}/);
+    const report = read("src/components/ciel/community-service/ImpactWallReport.tsx");
+    assert.match(report, /body > \*:not\(\.ciel-print-root\) \{ display: none !important; \}/);
+    assert.match(report, /createPortal\(/);
+    // Faculty keeps its preview page, now on the shared document.
+    assert.match(read("src/app/dashboard/faculty/community-service/impact-report/page.tsx"), /<ImpactWallReportDocument [^>]*audience="faculty"/);
 });

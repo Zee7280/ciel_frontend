@@ -11,6 +11,7 @@ import { COMMAND_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSec
 import NationalRankingStudio from "@/components/ciel/community-service/national-ranking/NationalRankingStudio";
 import CommunityAwardAnalytics from "@/components/ciel/community-service/CommunityAwardAnalytics";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
+import FilteredImpactWall from "@/components/ciel/community-service/FilteredImpactWall";
 import QuickImpactPartnerWall from "@/components/ciel/community-service/quick-work/QuickImpactPartnerWall";
 import CommunityQueueCard from "@/components/ciel/community-service/CommunityQueueCard";
 import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
@@ -1161,8 +1162,11 @@ export default function UniversityCommunityServiceHub() {
                     ) : deckCards.length === 0 ? (
                         <EmptyPanel title="No verified records yet" text="Rejected work never appears as verified impact." />
                     ) : (
-                        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                            {deckCards.map((c) => (
+                        <FilteredImpactWall
+                            cards={deckCards}
+                            audience="university"
+                            who={{ name: orgName, institution: "" }}
+                            renderCard={(c) => (
                                 <CommunityFlashCard
                                     key={c.id}
                                     card={c}
@@ -1174,8 +1178,8 @@ export default function UniversityCommunityServiceHub() {
                                         verify: c.impact_verify_url || undefined,
                                     }}
                                 />
-                            ))}
-                        </div>
+                            )}
+                        />
                     )}
                     <QuickImpactPartnerWall />
                 </div>

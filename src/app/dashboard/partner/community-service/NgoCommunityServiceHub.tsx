@@ -19,6 +19,7 @@ import { useFacultyHubView } from "@/components/ciel/coursework/CourseworkHubChr
 import { COMMAND_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
 import CommunityAwardAnalytics from "@/components/ciel/community-service/CommunityAwardAnalytics";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
+import FilteredImpactWall from "@/components/ciel/community-service/FilteredImpactWall";
 import QuickImpactPartnerWall from "@/components/ciel/community-service/quick-work/QuickImpactPartnerWall";
 import LinkedProjectsView, { linkedProjectsTab } from "@/components/ciel/community-service/LinkedProjectsView";
 import { useLinkedProjects } from "@/hooks/useLinkedProjects";
@@ -636,8 +637,11 @@ export default function NgoCommunityServiceHub() {
                             text="Once a student's report on one of your projects is verified, it appears here."
                         />
                     ) : (
-                        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                            {deckCards.map((c) => (
+                        <FilteredImpactWall
+                            cards={deckCards}
+                            audience="partner"
+                            who={{ name: orgName, institution: "" }}
+                            renderCard={(c) => (
                                 <CommunityFlashCard
                                     key={c.id}
                                     card={c}
@@ -649,8 +653,8 @@ export default function NgoCommunityServiceHub() {
                                         verify: c.impact_verify_url || undefined,
                                     }}
                                 />
-                            ))}
-                        </div>
+                            )}
+                        />
                     )}
                     <QuickImpactPartnerWall />
                 </div>

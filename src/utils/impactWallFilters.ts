@@ -10,6 +10,9 @@ export type ImpactWallFilters = {
     q: string;
     /** Programme on the report (card.department). */
     programme: string;
+    university: string;
+    /** Faculty supervisor named on the report. */
+    faculty: string;
     year: string;
     /** "YYYY-MM" inclusive bounds on the report date. */
     from: string;
@@ -26,6 +29,8 @@ export type ImpactWallFilters = {
 export const EMPTY_IMPACT_WALL_FILTERS: ImpactWallFilters = {
     q: "",
     programme: "",
+    university: "",
+    faculty: "",
     year: "",
     from: "",
     to: "",
@@ -38,7 +43,7 @@ export const EMPTY_IMPACT_WALL_FILTERS: ImpactWallFilters = {
 };
 
 const SORTS: ImpactWallSort[] = ["default", "newest", "oldest", "cii", "hours", "title"];
-const FILTER_KEYS = ["q", "programme", "year", "from", "to", "sdg", "level", "partner", "studyYear", "minCii"] as const;
+const FILTER_KEYS = ["q", "programme", "university", "faculty", "year", "from", "to", "sdg", "level", "partner", "studyYear", "minCii"] as const;
 
 /** A card value that means "not recorded". */
 function known(value: unknown): string {
@@ -63,6 +68,17 @@ export function cardCii(card: Pick<CommunityAwardCard, "cii">): number | null {
     return card.cii != null && Number.isFinite(n) ? n : null;
 }
 
+/** Faculty supervisor on the card ("" for the "Faculty" placeholder). */
+export function cardFaculty(card: Pick<CommunityAwardCard, "faculty_name">): string {
+    const name = known(card.faculty_name);
+    return name.toLowerCase() === "faculty" ? "" : name;
+}
+
+/** Partner / NGO decks carry no CII (stripped server-side): hide CII and level controls there. */
+export function impactWallHasCii(cards: readonly CommunityAwardCard[]): boolean {
+    return cards.some((c) => cardCii(c) != null);
+}
+
 export function isImpactWallFilterActive(f: ImpactWallFilters): boolean {
     return FILTER_KEYS.some((k) => Boolean(f[k].trim()));
 }
@@ -79,6 +95,8 @@ export function filterImpactCards(cards: readonly CommunityAwardCard[], f: Impac
             if (!hay.includes(q)) return false;
         }
         if (f.programme && known(c.department) !== f.programme) return false;
+        if (f.university && known(c.university) !== f.university) return false;
+        if (f.faculty && cardFaculty(c) !== f.faculty) return false;
         if (f.year && known(c.year) !== f.year) return false;
         if (f.studyYear && known(c.semester) !== f.studyYear) return false;
         if (f.partner && known(c.organization_name) !== f.partner) return false;
@@ -124,6 +142,8 @@ function distinctSorted(values: string[]): string[] {
 
 export type ImpactWallOptions = {
     programmes: string[];
+    universities: string[];
+    faculties: string[];
     years: string[];
     months: string[];
     studyYears: string[];
@@ -136,6 +156,8 @@ export type ImpactWallOptions = {
 export function impactWallOptions(cards: readonly CommunityAwardCard[]): ImpactWallOptions {
     return {
         programmes: distinctSorted(cards.map((c) => known(c.department))),
+        universities: distinctSorted(cards.map((c) => known(c.university))),
+        faculties: distinctSorted(cards.map(cardFaculty)),
         years: distinctSorted(cards.map((c) => known(c.year))).reverse(),
         months: distinctSorted(cards.map((c) => known(c.month))),
         studyYears: distinctSorted(cards.map((c) => known(c.semester))),
@@ -155,6 +177,7 @@ export type ImpactWallSummary = {
     topCii: number | null;
     levels: Array<{ level: string; count: number }>;
     programmes: Array<{ programme: string; projects: number; hours: number }>;
+    universities: Array<{ university: string; projects: number; hours: number }>;
     bySdg: Array<{ sdg: number; projects: number }>;
 };
 
@@ -163,7 +186,13 @@ export function impactWallSummary(cards: readonly CommunityAwardCard[]): ImpactW
     const levelCount = new Map<string, number>();
     const programme = new Map<string, { projects: number; hours: number }>();
     const sdgCount = new Map<number, number>();
+    const university = new Map<string, { projects: number; hours: number }>();
     for (const c of cards) {
+        const u = known(c.university) || "Not recorded";
+        const urow = university.get(u) ?? { projects: 0, hours: 0 };
+        urow.projects += 1;
+        urow.hours += Number(c.hours) || 0;
+        university.set(u, urow);
         levelCount.set(cardLevel(c), (levelCount.get(cardLevel(c)) ?? 0) + 1);
         const p = known(c.department) || "Not recorded";
         const row = programme.get(p) ?? { projects: 0, hours: 0 };
@@ -182,6 +211,9 @@ export function impactWallSummary(cards: readonly CommunityAwardCard[]): ImpactW
         topCii: ciis.length ? Math.max(...ciis) : null,
         levels: Array.from(levelCount, ([level, count]) => ({ level, count })).sort((a, b) => b.count - a.count),
         programmes: Array.from(programme, ([name, v]) => ({ programme: name, ...v })).sort((a, b) => b.projects - a.projects || b.hours - a.hours),
+        universities: Array.from(university, ([name, v]) => ({ university: name, ...v })).sort(
+            (a, b) => b.projects - a.projects || b.hours - a.hours,
+        ),
         bySdg: Array.from(sdgCount, ([sdg, projects]) => ({ sdg, projects })).sort((a, b) => b.projects - a.projects || a.sdg - b.sdg),
     };
 }
@@ -198,6 +230,8 @@ export function monthLabel(month: string): string {
 export function impactWallFilterLabels(f: ImpactWallFilters): string[] {
     const out: string[] = [];
     if (f.q.trim()) out.push(`Search: “${f.q.trim()}”`);
+    if (f.university) out.push(`University: ${f.university}`);
+    if (f.faculty) out.push(`Faculty supervisor: ${f.faculty}`);
     if (f.programme) out.push(`Programme: ${f.programme}`);
     if (f.year) out.push(`Year: ${f.year}`);
     if (f.from || f.to) out.push(`Period: ${f.from ? monthLabel(f.from) : "start"} – ${f.to ? monthLabel(f.to) : "today"}`);
