@@ -1,272 +1,316 @@
 "use client";
 
 /**
- * QCI open event, CIEL PK Super Admin (CIEL_PK_QCI_Open_Event_v4, "CIEL PK" view): every sent event,
- * read-only until the record reaches CIEL PK; then the audit view and the final approval, which credits
- * the hours to each verified student's Quick Impact Log. Names, IDs and attendance only.
+ * QCI Express V11, CIEL PK quality assurance: every sent event, read-only until faculty approve the
+ * collective record; then the final verification (external partner outcome, declaration) that
+ * releases recognition and credits the hours. Approved records export as a register and a JSON record.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { QCI_BLANK_FORM, QCI_STAGE_LABEL, QCI_STAGE_PILL, activityLabel, longDate, t12, winShort, qciWhere } from "@/utils/qciOpenEvent";
-import { QciApiError, qciApi, type QciAdminCard, type QciAdminView } from "@/utils/qciOpenEventApi";
-import { CrowdBlock, EventCard, Flashcard, Hero, QciShell, Roster, Summary, TickLi, useToast } from "./QciOpenEventUi";
-import { RecordAfter } from "./QciOpenEventClose";
-import { stringsOf } from "./QciOpenEventLead";
+import { QCI_SOURCE_LABEL, QCI_STAGE_LABEL, QCI_VIA_LABEL, fmtMinutes, pktTime, toCsv, whenLine, type QciStage } from "@/utils/qciOpenEvent";
+import { qciApi, type QciAdminCard, type QciAdminView, type QciParticipant } from "@/utils/qciOpenEventApi";
+import {
+    Card,
+    EventPills,
+    Hero,
+    Metric,
+    Notice,
+    QciPage,
+    ReviewModal,
+    Roster,
+    SummaryCard,
+    Tag,
+    TrailList,
+    downloadFile,
+    errorsOf,
+    useToast,
+} from "./QciOpenEventUi";
 
 export const ADMIN_QUICK_WORK_HREF = "/dashboard/admin/quick-work";
+
+const onList = (p: QciParticipant) => p.state === "present" || p.state === "confirmed";
+const cielStage = (s: QciStage) => s === "ciel" || s === "host";
+
+const STATUS_TEXT: Record<string, string> = {
+    registered: "no check-in",
+    present: "checked in",
+    confirmed: "confirmed",
+    withdrawn: "left before the event",
+    removed: "removed",
+};
+
+function registerCsv(view: QciAdminView): string {
+    const rows: unknown[][] = [
+        ["Student ID", "Name", "Department", "Registered (PKT)", "Attendance check", "Hours source", "Verified minutes", "Credited minutes", "Status", "Note"],
+        ...view.roster.map((p) => [
+            p.studentId,
+            p.name,
+            p.department,
+            pktTime(p.registeredAt),
+            onList(p) ? QCI_VIA_LABEL[p.via] || "" : "",
+            onList(p) ? QCI_SOURCE_LABEL[p.source] || "" : "",
+            p.verifiedMinutes ?? 0,
+            p.creditedMinutes ?? 0,
+            STATUS_TEXT[p.state] ?? p.state,
+            [p.note, p.creditNote].filter(Boolean).join(" — "),
+        ]),
+    ];
+    return toCsv(rows);
+}
+
+const fileBase = (v: QciAdminView) => (v.event.title || "qci-event").replace(/[^\w-]+/g, "-").slice(0, 40);
 
 export function QciOpenEventAdmin({ eventId }: { eventId: string }) {
     const [view, setView] = useState<QciAdminView | null>(null);
     const [loadError, setLoadError] = useState("");
-    const [toast, setToast] = useToast();
-    const [confirm, setConfirm] = useState(false);
     const [busy, setBusy] = useState(false);
-    useEffect(() => {
-        let alive = true;
-        qciApi.adminGet(eventId).then(
-            (v) => alive && setView(v),
-            (e: unknown) => alive && setLoadError(e instanceof QciApiError ? e.message : "Could not load this event."),
-        );
-        return () => {
-            alive = false;
-        };
-    }, [eventId]);
-    const back = { backHref: ADMIN_QUICK_WORK_HREF, backLabel: "← Quick Community Impact" };
+    const [toast, setToast] = useToast();
+    const [reviewing, setReviewing] = useState<QciParticipant | null>(null);
+    const [checked, setChecked] = useState(false);
+    const [note, setNote] = useState("");
+    const [decision, setDecision] = useState("");
+    const [basis, setBasis] = useState("");
 
-    if (loadError || !view) {
+    const load = useCallback(() => {
+        setLoadError("");
+        qciApi.adminGet(eventId).then(
+            (v) => {
+                setView(v);
+                setDecision(v.partner?.decision ?? "");
+                setBasis(v.partner?.basis ?? "");
+            },
+            (e) => setLoadError(errorsOf(e)[0]),
+        );
+    }, [eventId]);
+    useEffect(() => load(), [load]);
+
+    if (loadError) {
         return (
-            <QciShell stage="endorse" title="Open event" sub={loadError || "Loading…"} {...back}>
-                <Hero stage="endorse" role="ciel" title={loadError ? "Event not available" : "Opening the event…"} />
-                <div className="sheet">
-                    <p className={loadError ? "note warn" : "hint"}>{loadError || "Loading…"}</p>
-                </div>
-            </QciShell>
+            <QciPage stage={null} backHref={ADMIN_QUICK_WORK_HREF} backLabel="← Quick Community Impact">
+                <Card title="This event could not be opened">
+                    <p>{loadError}</p>
+                    <div className="row" style={{ marginTop: 12 }}>
+                        <button type="button" className="btn outline" onClick={load}>
+                            Try again
+                        </button>
+                    </div>
+                </Card>
+            </QciPage>
+        );
+    }
+    if (!view) {
+        return (
+            <QciPage stage={null} backHref={ADMIN_QUICK_WORK_HREF} backLabel="← Quick Community Impact">
+                <p className="muted">Loading…</p>
+            </QciPage>
         );
     }
 
     const e = view.event;
-    const summary = (
-        <Summary
-            s={{
-                stage: e.stage,
-                title: e.title,
-                activity: activityLabel(e),
-                eventDate: e.eventDate,
-                startTime: e.startTime,
-                endTime: e.endTime,
-                location: qciWhere(e),
-                checkIn: winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "in"),
-                checkOut: winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "out"),
-                sdgs: e.sdgs,
-                facultyName: e.facultyName,
-                joinCode: e.joinCode,
-                capacity: e.capacity,
-                registered: view.registered,
-                stats: view.stats,
-                trail: view.trail,
-            }}
-        />
-    );
-    const sub = `${QCI_STAGE_LABEL[e.stage]} · viewing as CIEL PK`;
-    const act = async (run: () => Promise<QciAdminView>, ok: string) => {
+    const run = async (fn: () => Promise<QciAdminView>, done: string) => {
         setBusy(true);
         try {
-            setView(await run());
-            setToast(ok);
-            window.scrollTo({ top: 0 });
+            const next = await fn();
+            setView(next);
+            setToast(done);
+            return true;
         } catch (err) {
-            setToast(err instanceof QciApiError ? err.message : "Could not save.");
+            setToast(errorsOf(err)[0]);
+            return false;
         } finally {
             setBusy(false);
         }
     };
 
-    /* ---------- VII · Final approval ---------- */
-    if (e.stage === "ciel" && view.record && view.review) {
-        const r = view.review;
-        const n = r.attended || 1;
-        const hostAsked = Boolean(view.host?.asked);
-        return (
-            <QciShell stage="ciel" title={e.title} sub={sub} summary={summary} toast={toast} {...back}>
-                <Hero stage="ciel" role="ciel" title="Final approval" intro="The audit view: how each signal held up across everyone who attended." step="Step 7 of 7" />
-                <div className="sheet">
-                    <Flashcard e={e} record={view.record} leadStudentId={e.leadStudentId} />
-                    <hr />
-                    <h3>Verification signals, {r.attended} attended</h3>
-                    <div className="sig" data-testid="qci-ciel-signals">
-                        {r.signals.map((x) => (
-                            <div className="srow2" key={x.label}>
-                                <b>{x.label}</b>
-                                <span>
-                                    {x.count} of {r.attended}
-                                </span>
-                                <div className="bar">
-                                    <i style={{ width: `${Math.round((x.count / n) * 100)}%` }} />
-                                </div>
+    const approve = () => {
+        if (!checked) return setToast("Faculty and final review declarations are required.");
+        if ((e.partnerRequired && (!decision || !basis.trim())) || (decision && !basis.trim())) {
+            return setToast("Document the external verification outcome and its source.");
+        }
+        void run(
+            () => qciApi.adminDecide(e.id, { action: "approve", confirm: true, partnerDecision: decision, partnerBasis: basis.trim() }),
+            "Final approval recorded. Recognition released.",
+        );
+    };
+    const returnIt = () => {
+        if (!note.trim()) return setToast("Enter correction instructions.");
+        void run(() => qciApi.adminDecide(e.id, { action: "return", note: note.trim() }), "Returned to faculty.").then((ok) => ok && setNote(""));
+    };
+
+    const head = (
+        <Hero kicker="CIEL PK quality assurance" title={e.title} desc="Verify the collective record and release recognition only after approval.">
+            <EventPills e={e} />
+        </Hero>
+    );
+    const opened = !["draft", "endorse", "rejected"].includes(e.stage);
+
+    let body: ReactNode;
+    if (cielStage(e.stage)) {
+        const listed = view.roster.filter(onList);
+        body = (
+            <>
+                {view.report ? <SummaryCard e={e} report={view.report} roster={view.roster} stats={view.stats} verified={false} /> : null}
+                <Card title="Final verification" testId="qci-ciel-final">
+                    <p>
+                        Faculty approval recorded. Review the aggregate record, the exceptions and the event photos. Attendance rests on the event-day code, with hand-added records explained by the team lead and seen by faculty.
+                    </p>
+                    {e.host ? (
+                        <>
+                            <Notice>
+                                Partner: {e.host} · {e.partnerRequired ? "Required confirmation" : "Optional acknowledgement"}
+                                {e.hostContact || e.hostReach ? ` · ${[e.hostContact, e.hostReach].filter(Boolean).join(" · ")}` : ""}
+                                {view.partner.hostConfirmedAt ? ` · confirmed by the host ${pktTime(view.partner.hostConfirmedAt)} PKT` : ""}
+                            </Notice>
+                            <div className="field">
+                                <label className="lbl" htmlFor="partnerDecision">
+                                    External verification result
+                                </label>
+                                <select id="partnerDecision" value={decision} onChange={(ev) => setDecision(ev.target.value)}>
+                                    <option value="">Pending / not required</option>
+                                    <option value="confirmed">Partner confirmed</option>
+                                    <option value="alternative">Alternative documentary verification accepted</option>
+                                </select>
                             </div>
-                        ))}
-                    </div>
-                    <hr />
-                    <h3>Exceptions and how they were resolved</h3>
-                    {r.reasons.length ? (
-                        r.reasons.map((x) => (
-                            <div className="person" key={x.reason}>
-                                <div className="who">
-                                    <b>{x.reason}</b>
-                                    <small>
-                                        {x.count} {x.count === 1 ? "student" : "students"}: {x.cleared} cleared by the lead, {x.count - x.cleared} not credited or without proof
-                                    </small>
-                                </div>
+                            <div className="field">
+                                <label className="lbl" htmlFor="partnerBasis">
+                                    Verification source / explanation
+                                </label>
+                                <textarea id="partnerBasis" maxLength={400} value={basis} onChange={(ev) => setBasis(ev.target.value)} />
                             </div>
-                        ))
-                    ) : (
-                        <p className="hint">No exceptions on this event.</p>
-                    )}
-                    <hr />
-                    <h3>Approvals so far</h3>
-                    <ul className="checks">
-                        <TickLi ok>{e.facultyName} endorsed the event before registration opened.</TickLi>
-                        <TickLi ok>
-                            {e.facultyName} approved the record after reviewing the exceptions and a random sample
-                            {r.facultyRejected ? `, rejecting ${r.facultyRejected}` : ""}.
-                        </TickLi>
-                        <TickLi ok={hostAsked ? Boolean(view.record.hostConfirmedAt) : true}>
-                            {hostAsked
-                                ? `${e.host} confirmed the event through a secure link and one-time code.`
-                                : e.host
-                                  ? `${e.host} is named without an email, so no confirmation was requested.`
-                                  : "No host organisation was named."}
-                        </TickLi>
-                    </ul>
-                    {r.doubleClaims.length ? (
-                        <div className="note warn" style={{ marginTop: 14 }} data-testid="qci-double-claims">
-                            <b>
-                                {r.doubleClaims.length} {r.doubleClaims.length === 1 ? "student is" : "students are"} not credited: the same time is already claimed.
-                            </b>
-                            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-                                {r.doubleClaims.map((x) => (
-                                    <li key={x}>{x}</li>
-                                ))}
-                            </ul>
-                        </div>
+                        </>
                     ) : null}
-                    <label className="check" style={{ marginTop: 18 }}>
-                        <input type="checkbox" checked={confirm} onChange={(ev) => setConfirm(ev.target.checked)} data-testid="qci-ciel-confirm" />
-                        <span>Checked against CIEL PK’s rules: one day, inside the event window, no more than 9 hours per student, and no time claimed twice.</span>
+                    <details>
+                        <summary>Review participant records</summary>
+                        {listed.slice(0, 100).map((p) => (
+                            <p key={p.id} className="mini">
+                                {p.name} · {fmtMinutes(p.verifiedMinutes ?? p.minutes)} · {QCI_VIA_LABEL[p.via] || ""}
+                                {p.source !== "auto" ? ` · ${QCI_SOURCE_LABEL[p.source]}` : ""}
+                                {p.note ? ` — ${p.note}` : ""}
+                                {p.flags.length ? ` · ${p.flags.join("; ")}` : ""}
+                            </p>
+                        ))}
+                        {listed.length > 100 ? <p className="muted">Showing 100 of {listed.length}. The complete register is in the export after approval.</p> : null}
+                        {!listed.length ? <p className="muted">Nobody is on the attendance list.</p> : null}
+                    </details>
+                    <details>
+                        <summary>Full attendance list</summary>
+                        <Roster rows={view.roster} stage={e.stage} canEdit={false} bulk={false} onReview={setReviewing} />
+                    </details>
+                    <label className="check">
+                        <input type="checkbox" checked={checked} onChange={(ev) => setChecked(ev.target.checked)} data-testid="qci-ciel-confirm" />
+                        <span>I confirm that the review is complete, evidence and approval history are sufficient, and any external verification requirement is resolved.</span>
                     </label>
-                    <div className="actbar">
-                        <button
-                            type="button"
-                            className="btn primary"
-                            disabled={busy}
-                            onClick={() => (confirm ? void act(() => qciApi.adminDecide(e.id, { action: "approve", confirm: true }), "Approved. Hours credited.") : setToast("Tick the box to confirm the rule check."))}
-                            data-testid="qci-ciel-approve"
-                        >
-                            Give final approval
+                    <div className="field">
+                        <label className="lbl" htmlFor="cielReturnNote">
+                            Return reason (if required)
+                        </label>
+                        <textarea id="cielReturnNote" maxLength={400} value={note} onChange={(ev) => setNote(ev.target.value)} />
+                    </div>
+                    <div className="row">
+                        <button type="button" className="btn" disabled={busy} onClick={approve} data-testid="qci-ciel-approve">
+                            Final approval and release recognition
                         </button>
-                        <button type="button" className="btn" disabled={busy} onClick={() => void act(() => qciApi.adminDecide(e.id, { action: "return" }), "Returned to faculty")}>
+                        <button type="button" className="btn outline" disabled={busy} onClick={returnIt} data-testid="qci-ciel-return">
                             Return to faculty
                         </button>
                     </div>
-                    <hr />
-                    <CrowdBlock stage="ciel" capacity={e.capacity} rows={view.roster} />
-                    <Roster rows={view.roster} stage="ciel" title="Participants" />
-                </div>
-            </QciShell>
+                </Card>
+            </>
         );
-    }
-
-    if (e.stage === "faculty" || e.stage === "host" || e.stage === "approved") {
-        return (
-            <QciShell stage={e.stage} title={e.title} sub={sub} summary={summary} toast={toast} {...back}>
-                <RecordAfter
-                    view={view}
-                    role="ciel"
-                    leadStudentId={e.leadStudentId}
-                    extra={
-                        e.stage === "host" ? (
-                            <p className="note info" style={{ marginTop: 14 }}>
-                                <b>Waiting for {e.host}.</b>{" "}
-                                {view.host?.locked
-                                    ? "Too many wrong codes were tried. "
-                                    : view.host?.expiresAt && Date.parse(view.host.expiresAt) < Date.now()
-                                      ? "The code has expired. "
-                                      : ""}
-                                <button type="button" className="linkbtn" disabled={busy} onClick={() => void act(() => qciApi.adminResendHost(e.id), "A new link and code were sent to the host.")}>
-                                    Send the host a new link and code
-                                </button>
-                            </p>
-                        ) : null
-                    }
-                />
-            </QciShell>
+    } else if (e.stage === "approved") {
+        body = (
+            <>
+                {view.report ? <SummaryCard e={e} report={view.report} roster={view.roster} stats={view.stats} verified /> : null}
+                <Card title="Finalized" testId="qci-ciel-finalized">
+                    <Notice tone="good">Approved record is locked.</Notice>
+                    {view.partner.decision ? (
+                        <Metric k="External verification">
+                            {view.partner.decision === "confirmed" ? "Partner confirmed" : "Alternative documentary verification accepted"}
+                            {view.partner.basis ? ` — ${view.partner.basis}` : ""}
+                        </Metric>
+                    ) : null}
+                    <Metric k="Verified participants">{view.stats.credited}</Metric>
+                    <Metric k="Verified person-hours">{fmtMinutes(view.stats.minutes)}</Metric>
+                    {view.quickWorkLogId ? <Metric k="Linked Quick Impact Log">{view.quickWorkLogId}</Metric> : null}
+                    <div className="row no-print" style={{ marginTop: 14 }}>
+                        <button type="button" className="btn outline" onClick={() => downloadFile(`${fileBase(view)}-register.csv`, registerCsv(view), "text/csv;charset=utf-8")}>
+                            Download register CSV
+                        </button>
+                        <button type="button" className="btn outline" onClick={() => downloadFile(`${fileBase(view)}-package.json`, JSON.stringify(view, null, 2), "application/json")}>
+                            Download complete JSON record
+                        </button>
+                        <button type="button" className="btn secondary" onClick={() => window.print()}>
+                            Print event summary
+                        </button>
+                    </div>
+                    <p className="muted">Restricted outputs. Do not publish identifiable student data or photos without permission.</p>
+                </Card>
+                <Card title="Participants">
+                    <Roster rows={view.roster} stage={e.stage} canEdit={false} bulk={false} onReview={setReviewing} />
+                </Card>
+            </>
         );
-    }
-
-    if (e.stage === "draft") {
-        return (
-            <QciShell stage="draft" title={e.title} sub={sub} summary={summary} {...back}>
-                <Hero stage="draft" role="ciel" title="Not with CIEL PK yet" intro="CIEL PK sees the event once faculty has endorsed it, and gives the final approval at the end." />
-                <div className="sheet">
-                    <p className="hint">Nothing to review.</p>
-                </div>
-            </QciShell>
-        );
-    }
-
-    if (e.stage === "endorse") {
-        return (
-            <QciShell stage="endorse" title={e.title} sub={sub} summary={summary} {...back}>
-                <Hero stage="endorse" role="ciel" title="Waiting for faculty" intro="Read-only until the record reaches CIEL PK for final approval." />
-                <div className="sheet">
-                    <EventCard e={e} leadName={e.leadName} />
-                </div>
-            </QciShell>
-        );
-    }
-
-    if (e.stage === "rejected") {
-        const reason = [...(view.history ?? [])].reverse().find((h) => h.action === "rejected")?.note || "";
-        return (
-            <QciShell stage="rejected" title={e.title} sub={sub} summary={summary} {...back}>
-                <Hero stage="rejected" role="ciel" title="Not endorsed by faculty" intro="Faculty rejected this event before registration opened. Nothing reaches CIEL PK." />
-                <div className="sheet">
-                    {reason ? <p className="note warn">Faculty reason: {reason}</p> : null}
-                    <EventCard e={e} leadName={e.leadName} />
-                </div>
-            </QciShell>
-        );
-    }
-
-    const inProgress = e.stage === "open" || e.stage === "live" || e.stage === "proof";
-    return (
-        <QciShell stage={e.stage} title={e.title} sub={sub} summary={summary} {...back}>
-            <Hero
-                stage={e.stage}
-                role="ciel"
-                title={inProgress ? "Event in progress" : QCI_STAGE_LABEL[e.stage]}
-                intro={inProgress ? "Read-only until the record reaches CIEL PK for final approval." : "The final approval opens here with the faculty review."}
-            />
-            <div className="sheet">
-                <CrowdBlock stage={e.stage} capacity={e.capacity} rows={view.roster} />
-                <EventCard e={e} leadName={e.leadName} />
-                <p className="hint" style={{ marginTop: 12 }}>
-                    Coordinating faculty: {e.facultyName}
-                    {view.facultyEmail ? ` (${view.facultyEmail})` : ""}
-                    {e.host ? ` · Host: ${e.host}${view.hostEmail ? ` (${view.hostEmail})` : ""}` : ""}
-                </p>
-                {e.stage !== "open" ? (
-                    <>
-                        <hr />
-                        <Roster rows={view.roster} stage={e.stage} title="Participants" />
-                    </>
+    } else {
+        const status =
+            e.stage === "faculty"
+                ? "With faculty for review. The final review opens once faculty approve the collective event."
+                : e.stage === "proof"
+                  ? "The team lead is wrapping up the event."
+                  : e.stage === "open" || e.stage === "live"
+                    ? "The event has not ended yet."
+                    : e.stage === "cancelled"
+                      ? "The team lead cancelled this event. No hours will be credited."
+                      : e.stage === "rejected"
+                        ? "Faculty did not endorse this event."
+                        : "Not with CIEL PK yet.";
+        body = (
+            <>
+                <Card title="Review queue">
+                    <p>
+                        <b>{QCI_STAGE_LABEL[e.stage]}.</b> {status} No final review is pending.
+                    </p>
+                    {view.report?.returnNote ? <Notice tone="warn">Latest return note: {view.report.returnNote}</Notice> : null}
+                    {opened ? (
+                        <>
+                            <Metric k="Registered">{view.stats.registered}</Metric>
+                            <Metric k="Checked in">{view.stats.checkedIn}</Metric>
+                            <Metric k="Provisional person-hours">{fmtMinutes(view.stats.minutes)}</Metric>
+                        </>
+                    ) : null}
+                </Card>
+                {view.report && e.stage === "faculty" ? <SummaryCard e={e} report={view.report} roster={view.roster} stats={view.stats} verified={false} /> : null}
+                {opened ? (
+                    <Card title="Participants">
+                        <Roster rows={view.roster} stage={e.stage} canEdit={false} bulk={false} onReview={setReviewing} />
+                    </Card>
                 ) : null}
-            </div>
-        </QciShell>
+            </>
+        );
+    }
+
+    return (
+        <QciPage stage={e.stage} toast={toast} backHref={ADMIN_QUICK_WORK_HREF} backLabel="← Quick Community Impact">
+            {head}
+            {body}
+            <TrailList trail={view.trail ?? []} />
+            {reviewing ? (
+                <ReviewModal
+                    key={reviewing.id}
+                    p={reviewing}
+                    stage={e.stage}
+                    actor={null}
+                    standard={e.standardMinutes}
+                    cap={e.scheduledMinutes ?? e.standardMinutes}
+                    busy={busy}
+                    onClose={() => setReviewing(null)}
+                    onAction={() => undefined}
+                />
+            ) : null}
+        </QciPage>
     );
 }
 
-/** Admin Quick Community Impact page: every open event that has been sent to faculty. */
+/** Every open event sent to faculty; the ones waiting on CIEL PK first. */
 export function QciOpenEventAdminList() {
     const [rows, setRows] = useState<QciAdminCard[] | null>(null);
     useEffect(() => {
@@ -280,40 +324,44 @@ export function QciOpenEventAdminList() {
         };
     }, []);
     if (!rows || !rows.length) return null;
+    const sorted = [...rows].sort((a, b) => Number(cielStage(b.stage)) - Number(cielStage(a.stage)));
+    const toApprove = rows.filter((r) => cielStage(r.stage)).length;
     const live = rows.filter((r) => r.stage === "live").length;
-    const toApprove = rows.filter((r) => r.stage === "ciel").length;
     return (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5" data-testid="qci-admin-open-events">
-            <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-[15px] font-semibold text-slate-900">Open events</h2>
-                    <p className="text-xs text-slate-500">Large one-day events students register for and check in to themselves. Read-only until the record reaches CIEL PK for final approval.</p>
+        <div className="qcx" style={{ background: "transparent", minHeight: 0 }}>
+            <section className="card" data-testid="qci-admin-open-events">
+                <div className="row between">
+                    <div>
+                        <span className="eyebrow">QCI Express</span>
+                        <h2>Open events</h2>
+                        <p className="muted">Events students register for with one tap and check in to with the event code. Read-only until faculty approve the collective record.</p>
+                    </div>
+                    <div className="row">
+                        {toApprove ? <Tag tone="warn">{toApprove} to approve</Tag> : null}
+                        {live ? <Tag>{live} live now</Tag> : null}
+                    </div>
                 </div>
-                <div className="flex gap-2">
-                    {toApprove ? <span className="rounded-full bg-rose-50 px-3 py-1 text-[11px] font-bold text-rose-700">{toApprove} to approve</span> : null}
-                    {live ? <span className="rounded-full bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-700">{live} live now</span> : null}
+                <div className="eventlist" style={{ marginTop: 12 }}>
+                    {sorted.map((r) => (
+                        <Link key={r.id} className="eventrow" href={`${ADMIN_QUICK_WORK_HREF}?event=${encodeURIComponent(r.id)}`}>
+                            <div style={{ minWidth: 0 }}>
+                                <b>{r.title || "Untitled event"}</b>
+                                <div className="muted">
+                                    {[r.leadName ? `Led by ${r.leadName}` : "", r.facultyName ? `Faculty ${r.facultyName}` : "", r.university, whenLine(r)].filter(Boolean).join(" · ")}
+                                </div>
+                                <div className="muted mini">
+                                    {r.registered} of {r.capacity} registered
+                                    {r.checkedIn ? ` · ${r.checkedIn} checked in` : ""}
+                                </div>
+                            </div>
+                            <div className="row" style={{ justifyContent: "flex-end" }}>
+                                {cielStage(r.stage) ? <Tag tone="warn">Final approval</Tag> : null}
+                                <Tag>{QCI_STAGE_LABEL[r.stage]}</Tag>
+                            </div>
+                        </Link>
+                    ))}
                 </div>
-            </div>
-            <ul className="divide-y divide-slate-100">
-                {rows.map((r) => (
-                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                        <div className="min-w-0">
-                            <b className="block truncate text-sm text-slate-900">{r.title}</b>
-                            <small className="text-xs text-slate-500">
-                                {longDate(r.eventDate)}, {t12(r.startTime)} to {t12(r.endTime)} · {r.location} · {r.leadName ? `Led by ${r.leadName}` : ""}
-                                {r.university ? `, ${r.university}` : ""} · Faculty {r.facultyName} · {r.registered} of {r.capacity} registered
-                                {r.checkedIn ? `, ${r.checkedIn} checked in` : ""}
-                            </small>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">{QCI_STAGE_PILL[r.stage]}</span>
-                            <Link href={`${ADMIN_QUICK_WORK_HREF}?event=${encodeURIComponent(r.id)}`} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white">
-                                {r.stage === "ciel" ? "Final approval" : "Open"}
-                            </Link>
-                        </div>
-                    </li>
-                ))}
-            </ul>
-        </section>
+            </section>
+        </div>
     );
 }

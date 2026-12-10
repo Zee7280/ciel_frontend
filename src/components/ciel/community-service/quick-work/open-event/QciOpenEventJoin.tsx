@@ -1,655 +1,424 @@
 "use client";
 
 /**
- * QCI open event, student (CIEL_PK_QCI_Open_Event_v4): opened from the join link. One tap to register
- * with the CIEL profile, then the volunteer pass. On the day the student scans the live QR (the phone's
- * camera opens `/qci/check/<join code>?c=<live code>`), or types the code, to check in and out. A
- * student who scans without registering can join at the venue as a walk-in. Marshals also get a small
- * desk: the live QR and "mark present" for students without a phone. After check-in the student adds one
- * photo and a caption as proof; once the record is approved the hours show on their Quick Impact Log.
+ * QCI Express V11, participant: opened from the event link (`?join=<link code>`, `&c=<event code>`
+ * from the venue QR). Register with one tap; on the day enter the 4-digit event code once; hours are
+ * added automatically when the event ends. A participant may lower their own hours until the team lead
+ * submits, or ask to be added if they could not check in. No check-out, no report.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { QCI_BLANK_FORM, QCI_CLOSE_MAX, QCI_STAGE_LABEL, QCI_STATUS_META, activityLabel, qciDeviceId, qciEnded, qciFormatHours, qciLocation, qciStatusLabel, qciStatusOf, winShort, qciWhere, t12, windowsOf } from "@/utils/qciOpenEvent";
-import { QciApiError, qciApi, qciProofPresignPath, type QciCheckResult, type QciJoinView } from "@/utils/qciOpenEventApi";
-import { uploadFileViaPresign } from "@/utils/presignedFileUpload";
-import { QUICK_WORK_HREF } from "@/utils/quickWorkApi";
-import { Errors, EventFacts, Field, Hero, Icon, LiveQr, PassCard, QciShell, Row, ScanResultModal, Summary, qciFileHash, useToast } from "./QciOpenEventUi";
-import { stringsOf } from "./QciOpenEventLead";
+import { QCI_SOURCE_LABEL, fmtMinutes, readHours, type QciStage } from "@/utils/qciOpenEvent";
+import { qciApi, type QciJoinView, type QciMyRegistration } from "@/utils/qciOpenEventApi";
+import { CalendarCard, Card, EventPills, Hero, Notice, ParticipantBadge, QUICK_WORK_HREF, QciPage, errorsOf, useToast } from "./QciOpenEventUi";
+
+const onList = (r: QciMyRegistration | null) => Boolean(r && (r.state === "present" || r.state === "confirmed"));
+
+/** Register / Check in / Hours, each done, now, or still to come. */
+function MiniSteps({ reg, stage }: { reg: QciMyRegistration | null; stage: QciStage }) {
+    const registered = Boolean(reg && (onList(reg) || reg.state === "registered"));
+    const inn = onList(reg);
+    const hours = inn && stage !== "open" && stage !== "live";
+    const cls = (done: boolean, now: boolean) => (done ? "done" : now ? "now" : "");
+    return (
+        <div className="ministeps">
+            <div className={cls(registered, !registered)}>
+                <b>1 · Register</b>
+                {registered ? "Done" : "One tap"}
+            </div>
+            <div className={cls(inn, registered && !inn)}>
+                <b>2 · Check in</b>
+                {inn ? "Done" : "Event code, on the day"}
+            </div>
+            <div className={cls(hours, inn && !hours)}>
+                <b>3 · Hours</b>
+                {hours ? "Added" : "Added automatically"}
+            </div>
+        </div>
+    );
+}
+
+/** A participant badge for the participant's own record. */
+function Badge({ reg, stage }: { reg: QciMyRegistration; stage: QciStage }) {
+    return (
+        <ParticipantBadge
+            stage={stage}
+            p={{
+                id: reg.id,
+                name: "",
+                studentId: "",
+                department: "",
+                isLead: reg.isLead,
+                walkIn: reg.walkIn,
+                late: reg.late,
+                asked: reg.asked,
+                registeredAt: reg.registeredAt,
+                checkInAt: reg.checkInAt,
+                state: reg.state,
+                via: reg.via,
+                source: reg.source,
+                minutes: reg.minutes,
+                verifiedMinutes: null,
+                note: reg.note,
+                flags: [],
+                changes: [],
+                creditedMinutes: reg.creditedMinutes,
+                creditNote: reg.creditNote,
+            }}
+        />
+    );
+}
 
 export default function QciOpenEventJoin({ code, liveCode = "" }: { code: string; liveCode?: string }) {
     const router = useRouter();
     const [toast, setToast] = useToast();
     const [view, setView] = useState<QciJoinView | null>(null);
-    const [notReady, setNotReady] = useState("");
-    const [errors, setErrors] = useState<string[]>([]);
-    const [consent, setConsent] = useState(false);
-    const [remind, setRemind] = useState(false);
+    const [loadError, setLoadError] = useState("");
     const [busy, setBusy] = useState(false);
-    const [typed, setTyped] = useState(liveCode);
-    const [result, setResult] = useState<QciCheckResult | null>(null);
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        const t = window.setInterval(() => setNow(Date.now()), 30_000);
-        return () => window.clearInterval(t);
-    }, []);
-    const [deskQ, setDeskQ] = useState("");
-    const [proof, setProof] = useState<{ file: File | null; preview: string; caption: string; honest: boolean; replacing: boolean }>({
-        file: null,
-        preview: "",
-        caption: "",
-        honest: false,
-        replacing: false,
-    });
-    const autoTried = useRef(false);
+    const [typed, setTyped] = useState(liveCode.replace(/\D/g, "").slice(0, 4));
+    const [hh, setHh] = useState("");
+    const [mm, setMm] = useState("");
+    const [hoursErr, setHoursErr] = useState("");
 
     const load = useCallback(async () => {
         try {
-            setView(await qciApi.join(code));
-            setNotReady("");
+            const v = await qciApi.join(code);
+            if (v.role === "lead") {
+                router.replace(`${QUICK_WORK_HREF}?event=${encodeURIComponent(v.event.id)}`);
+                return;
+            }
+            setView(v);
+            setLoadError("");
         } catch (e) {
-            setNotReady(e instanceof QciApiError ? e.message : "Could not open this event.");
+            setLoadError(errorsOf(e)[0]);
         }
-    }, [code]);
+    }, [code, router]);
 
     useEffect(() => {
         void load();
     }, [load]);
 
-    // Drop the live code from the address bar once used, so a refresh does not scan again.
-    const clearLiveParam = useCallback(() => {
-        if (liveCode) router.replace(`${QUICK_WORK_HREF}?join=${encodeURIComponent(code)}`);
-    }, [code, liveCode, router]);
-
-    const scan = useCallback(
-        async (kind: "in" | "out", withConsent = false) => {
-            if (!view) return;
-            const clean = typed.replace(/\s+/g, "");
-            if (!/^\d{6}$/.test(clean)) {
-                setErrors(["Type the 6-digit code shown under the live QR."]);
-                return;
-            }
-            setBusy(true);
-            setErrors([]);
-            try {
-                const where = view.event.online ? null : await qciLocation();
-                const r = await qciApi.check(view.event.id, {
-                    kind,
-                    code: clean,
-                    ...(where ? { lat: where.lat, lng: where.lng } : {}),
-                    deviceId: qciDeviceId() || undefined,
-                    ...(withConsent ? { consent: true, whatsappReminders: remind } : {}),
-                });
-                setView(r.view);
-                setResult(r);
-                setTyped("");
-                clearLiveParam();
-            } catch (err) {
-                if (err instanceof QciApiError && err.code === "NOT_REGISTERED") {
-                    // Not registered: the walk-in form is already on screen; it needs the consent box.
-                    setErrors(["Agree to the attendance recording and photo proof to register."]);
-                } else {
-                    setErrors(err instanceof QciApiError ? err.messages : ["Could not record the scan. Try again."]);
-                }
-            } finally {
-                setBusy(false);
-            }
-        },
-        [view, typed, remind, clearLiveParam],
-    );
-
-    // Opened from the live QR: check in straight away (check-out always asks first).
+    // Reset "my hours" inputs to the current figure whenever it changes.
+    const mine = view?.registration?.minutes ?? null;
     useEffect(() => {
-        if (!view || !liveCode || autoTried.current) return;
-        if (view.event.stage !== "live") return;
-        const reg = view.registration;
-        if (reg && !reg.checkInAt) {
-            autoTried.current = true;
-            void scan("in");
-        }
-    }, [view, liveCode, scan]);
+        if (mine == null) return;
+        setHh(String(Math.floor(mine / 60)));
+        setMm(String(mine % 60));
+    }, [mine]);
 
-    if (notReady || !view) {
+    const run = async (fn: () => Promise<QciJoinView>, done: string) => {
+        setBusy(true);
+        try {
+            setView(await fn());
+            setToast(done);
+        } catch (e) {
+            setToast(errorsOf(e)[0]);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    if (!view) {
         return (
-            <QciShell stage="draft" title="Open event" sub={notReady ? "Join link" : "Loading…"}>
-                <Hero stage="draft" role="student" title={notReady ? "Nothing to join yet" : "Opening the event…"} intro={notReady ? "The join link starts working once faculty endorses the event." : undefined} />
-                <div className="sheet">
-                    {notReady ? (
-                        <>
-                            <p className="hint">Check back when the lead shares the link.</p>
-                            {/endorse/i.test(notReady) ? null : <p className="note warn">{notReady}</p>}
-                        </>
-                    ) : (
-                        <p className="hint">Loading…</p>
-                    )}
-                </div>
-            </QciShell>
+            <QciPage stage={null} narrow timeline={false} toast={toast}>
+                {loadError ? (
+                    <Card title="This event link is not available">
+                        <p>{loadError}</p>
+                    </Card>
+                ) : (
+                    <Card>
+                        <p className="muted">Loading the event…</p>
+                    </Card>
+                )}
+            </QciPage>
         );
     }
 
     const e = view.event;
-    const me = view.me;
+    const st = e.stage;
     const reg = view.registration;
-    const summary = (
-        <Summary
-            s={{
-                stage: e.stage,
-                title: e.title,
-                activity: activityLabel(e),
-                eventDate: e.eventDate,
-                startTime: e.startTime,
-                endTime: e.endTime,
-                location: qciWhere(e),
-                checkIn: winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "in"),
-                checkOut: winShort({ ...QCI_BLANK_FORM, ...stringsOf(e) }, "out"),
-                sdgs: e.sdgs,
-                facultyName: e.facultyName,
-                joinCode: e.joinCode,
-                capacity: e.capacity,
-                registered: view.registered,
-                stats: view.stats,
-                trail: view.trail,
-            }}
-        />
-    );
-    const shell = (title: string, intro: string, body: ReactNode) => (
-        <QciShell stage={e.stage} title={e.title} sub={`${QCI_STAGE_LABEL[e.stage]} · viewing as Student`} summary={summary} toast={toast}>
-            <Hero stage={e.stage} role="student" title={title} intro={intro} />
-            <div className="sheet">{body}</div>
-            {result ? <ScanResultModal kind={result.kind} at={result.at} checks={result.checks} onClose={() => setResult(null)} /> : null}
-        </QciShell>
-    );
-    /** The live window note (design): what is open now, until when, and what to do once it closes. */
-    const winHint = (kind: "in" | "out") => {
-        const w = windowsOf({ ...QCI_BLANK_FORM, ...stringsOf(e) });
-        if (!w) return null;
-        const pk = new Date(now + 5 * 3600e3);
-        const T = pk.getUTCHours() * 60 + pk.getUTCMinutes();
-        const left = (m: number) => (m <= 60 ? `, ${m} ${m === 1 ? "minute" : "minutes"} left` : "");
-        const note = (cls: string, txt: string) => (
-            <p className={`note ${cls}`} style={{ margin: "14px 0 0" }} data-testid="qci-win-hint">
-                {txt}
-            </p>
+    const std = view.standardMinutes;
+    const cap = e.scheduledMinutes ?? std;
+
+    const register = () => void run(() => qciApi.register(code), "You are registered.");
+    const leave = () => void run(() => qciApi.leave(e.id), "You have left this event.");
+    const ask = () => void run(() => qciApi.askToBeAdded(e.id), "Request sent to the team lead.");
+    const checkIn = (ev: FormEvent) => {
+        ev.preventDefault();
+        const clean = typed.replace(/\D/g, "");
+        if (clean.length !== 4) return setToast("Enter the 4-digit event code.");
+        void run(() => qciApi.checkIn(e.id, clean), "Checked in. Nothing else to do.");
+    };
+    const saveHours = (ev: FormEvent) => {
+        ev.preventDefault();
+        const r = readHours(hh, mm, cap);
+        if ("error" in r) return setHoursErr(r.error);
+        if (r.minutes === reg?.minutes) return setHoursErr("Your hours are unchanged.");
+        setHoursErr("");
+        void run(() => qciApi.myHours(e.id, r.minutes), "Hours updated. Thank you!");
+    };
+
+    let content: ReactNode;
+    if (st === "cancelled") {
+        content = (
+            <Card title="Event cancelled">
+                <p>This event has been cancelled. No service hours will be credited.</p>
+            </Card>
         );
-        if (kind === "in") {
-            if (T < w.inOpen) return note("info", `Check-in opens at ${t12(w.inOpen)}.`);
-            if (T > w.inClose) return note("warn", `Check-in closed at ${t12(w.inClose)}. Ask a marshal to mark you present.`);
-            return note("info", `Check-in is open until ${t12(w.inClose)}${left(w.inClose - T)}.`);
-        }
-        if (w.outOpen !== null && T < w.outOpen) return note("info", `Check-out opens at ${t12(w.outOpen)}. Leaving earlier? Tell a marshal.`);
-        if (T > w.outClose) return note("warn", `Check-out closed at ${t12(w.outClose)}. Your team lead will confirm when you left.`);
-        return note("info", `Check-out is open until ${t12(w.outClose)}${left(w.outClose - T)}.`);
-    };
-    const pass = <PassCard e={e} name={me?.name || ""} studentId={me?.studentId || ""} registered={Boolean(reg)} walkIn={reg?.walkIn} att={reg} />;
-
-    const register = async () => {
-        if (!consent) {
-            setErrors(["Agree to the attendance recording and photo proof to register."]);
-            return;
-        }
-        setBusy(true);
-        try {
-            setView(await qciApi.register(code, { consent: true, whatsappReminders: remind }));
-            setErrors([]);
-            setToast("You’re registered. First stamp collected.");
-            window.scrollTo({ top: 0 });
-        } catch (err) {
-            setErrors(err instanceof QciApiError ? err.messages : ["Could not register. Try again."]);
-            void load();
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const cancel = async () => {
-        setBusy(true);
-        try {
-            setView(await qciApi.cancel(e.id));
-            // Registering again asks for consent again.
-            setConsent(false);
-            setRemind(false);
-            setToast("Your registration is cancelled.");
-        } catch (err) {
-            setToast(err instanceof QciApiError ? err.message : "Could not cancel. Try again.");
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const markPresent = async (regId: string, name: string) => {
-        setBusy(true);
-        try {
-            const v = await qciApi.present(e.id, regId);
-            if (v.role === "student") setView(v);
-            setDeskQ("");
-            setToast(`${name} marked present. Flagged for review.`);
-        } catch (err) {
-            setToast(err instanceof QciApiError ? err.message : "Could not mark present.");
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const submitProof = async () => {
-        if (!proof.file) return setToast("Add one photo first.");
-        if (!proof.caption.trim()) return setToast("Add a one-line caption.");
-        if (!proof.honest) return setToast("Tick the declaration to submit.");
-        setBusy(true);
-        try {
-            const sha256 = await qciFileHash(proof.file);
-            const url = await uploadFileViaPresign(qciProofPresignPath(e.id), proof.file);
-            setView(
-                await qciApi.saveProof(e.id, {
-                    url,
-                    name: proof.file.name,
-                    type: proof.file.type || "image/jpeg",
-                    size: proof.file.size,
-                    caption: proof.caption.trim(),
-                    honest: true,
-                    ...(sha256 ? { sha256 } : {}),
-                }),
-            );
-            if (proof.preview) URL.revokeObjectURL(proof.preview);
-            setProof({ file: null, preview: "", caption: "", honest: false, replacing: false });
-            setToast("Proof submitted");
-        } catch (err) {
-            setToast(err instanceof QciApiError ? err.message : err instanceof Error ? err.message : "Could not submit your proof.");
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const canProof = e.stage === "live" || e.stage === "proof";
-    const proofBlock =
-        reg && reg.checkInAt && !reg.isLead ? (
-            reg.hasProof && !proof.replacing ? (
-                <>
-                    <h3>Your proof</h3>
-                    <div className="ev" style={{ maxWidth: 340 }} data-testid="qci-my-proof">
-                        <div className="thumb">
-                            {/* eslint-disable-next-line @next/next/no-img-element -- signed S3 link of the student's own photo */}
-                            {reg.proofUrl ? <img src={reg.proofUrl} alt="" /> : <Icon name="photo" />}
-                        </div>
-                        <div className="meta">
-                            <small>{reg.proofName || "photo"}</small>
-                            <b style={{ fontSize: 14 }}>{reg.proofCaption}</b>
-                        </div>
+    } else if (st === "draft" || st === "endorse" || st === "rejected") {
+        content = (
+            <Card title="Not open yet">
+                <p className="muted">Registration opens once faculty endorses the event.</p>
+            </Card>
+        );
+    } else if (reg && reg.state === "removed") {
+        content = (
+            <Card title="Your participation record">
+                <Badge reg={reg} stage={st} />
+                <p>{reg.note || "No hours credited for this record."}</p>
+                <p className="muted">If this is a mistake, contact the team lead or faculty.</p>
+            </Card>
+        );
+    } else if (reg && onList(reg)) {
+        if (st === "approved") {
+            content = (
+                <section className="card" data-testid="qci-recognition">
+                    <div className="cert">
+                        <div className="eyebrow">CIEL PK · QCI Express</div>
+                        <h1>Certificate of Community Impact</h1>
+                        <p>Recognizing</p>
+                        <strong>{view.me?.name || "Participant"}</strong>
+                        <p>for their contribution to</p>
+                        <h2>{e.title}</h2>
+                        {reg.creditedMinutes > 0 ? (
+                            <p>
+                                Verified service time: <b>{fmtMinutes(reg.creditedMinutes)}</b>
+                            </p>
+                        ) : (
+                            <p>No hours were credited{reg.creditNote ? `: ${reg.creditNote}` : "."}</p>
+                        )}
+                        <p className="muted">{e.eventDate}</p>
                     </div>
-                    {canProof ? (
-                        <p style={{ margin: "10px 0 0" }}>
-                            <button type="button" className="linkbtn" onClick={() => setProof((p) => ({ ...p, caption: reg.proofCaption || "", replacing: true }))}>
-                                Replace proof
-                            </button>
-                        </p>
-                    ) : null}
-                </>
-            ) : !canProof ? (
-                <p className="note warn">No proof was added before the lead submitted the record, so no hours are credited for this event.</p>
-            ) : (
-                <>
-                    <h3>Your proof</h3>
-                    <label className="drop" htmlFor="proofFile">
-                        <Icon name="photo" />
-                        <b>{proof.file ? proof.file.name : "Take or choose one photo"}</b>
-                        <span>Show yourself taking part. One photo is enough.</span>
-                        <input
-                            type="file"
-                            id="proofFile"
-                            accept="image/*"
-                            onChange={(ev) => {
-                                const f = ev.target.files?.[0] ?? null;
-                                if (proof.preview) URL.revokeObjectURL(proof.preview);
-                                setProof((p) => ({ ...p, file: f, preview: f ? URL.createObjectURL(f) : "" }));
-                            }}
-                            data-testid="qci-proof-file"
-                        />
-                    </label>
-                    {proof.preview ? (
-                        <div className="ev" style={{ maxWidth: 340, marginBottom: 10 }}>
-                            <div className="thumb">
-                                {/* eslint-disable-next-line @next/next/no-img-element -- local preview of the chosen photo */}
-                                <img src={proof.preview} alt="" />
-                            </div>
-                        </div>
-                    ) : null}
-                    <label className="l" htmlFor="proofCaption" style={{ marginTop: 16 }}>
-                        Caption <span className="req">*</span>
-                    </label>
-                    <input
-                        className="in"
-                        id="proofCaption"
-                        maxLength={QCI_CLOSE_MAX.caption}
-                        placeholder="One line: what are you doing in this photo?"
-                        value={proof.caption}
-                        onChange={(ev) => setProof((p) => ({ ...p, caption: ev.target.value }))}
-                        data-testid="qci-proof-caption"
-                    />
-                    <label className="check">
-                        <input type="checkbox" checked={proof.honest} onChange={(ev) => setProof((p) => ({ ...p, honest: ev.target.checked }))} data-testid="qci-proof-honest" />
-                        <span>I took part in this event myself, and I have not claimed these hours in another service log or academic report.</span>
-                    </label>
-                    <div className="actbar">
-                        <button type="button" className="btn primary" disabled={busy} onClick={() => void submitProof()} data-testid="qci-proof-submit">
-                            {busy ? "Uploading…" : "Submit proof"}
+                    <div className="row" style={{ marginTop: 12 }}>
+                        {view.quickWorkLogId && reg.creditedMinutes > 0 ? (
+                            <a className="btn" href={QUICK_WORK_HREF}>
+                                View on your Quick Impact Log
+                            </a>
+                        ) : null}
+                        <button type="button" className="btn outline" onClick={() => window.print()}>
+                            Print
                         </button>
                     </div>
-                </>
-            )
-        ) : null;
-
-    const consentBoxes = (
-        <>
-            <label className="check">
-                <input type="checkbox" checked={consent} onChange={(ev) => setConsent(ev.target.checked)} data-testid="qci-consent" />
-                <span>
-                    I agree that my attendance is recorded by {e.online ? "a live session code" : "QR scan and location at the venue"}, and I will add my own photo as
-                    proof.
-                </span>
-            </label>
-            <label className="check">
-                <input type="checkbox" checked={remind} onChange={(ev) => setRemind(ev.target.checked)} />
-                <span>
-                    Send me reminders from CIEL PK about this event on WhatsApp, so I do not miss check-in or check-out. Reminders in the app and by email are
-                    always on. WhatsApp reminders start once CIEL PK switches them on.
-                </span>
-            </label>
-        </>
-    );
-
-    const detailsBlock = (
-        <>
-            <h3>Your details</h3>
-            <div className="fields">
-                <Field id="meName" label="Full name">
-                    <input className="in" id="meName" value={me?.name || ""} disabled />
-                </Field>
-                <Field id="meSid" label="Student ID">
-                    <input className="in" id="meSid" value={me?.studentId || ""} disabled />
-                </Field>
-                <Field id="meEmail" label="University email">
-                    <input className="in" id="meEmail" value={me?.email || ""} disabled />
-                </Field>
-                <Field id="meDept" label="Department / programme">
-                    <input className="in" id="meDept" value={me?.department || ""} disabled />
-                </Field>
-                <Field id="mePhone" label="Mobile number">
-                    <input className="in" id="mePhone" value={me?.phone || ""} disabled />
-                </Field>
-            </div>
-            <p className="hint">Filled from your CIEL profile. Nothing to type. Only you see your mobile number here.</p>
-        </>
-    );
-
-    const codeBox = (kind: "in" | "out", label: string, walkIn = false) => (
-        <>
-            <Field id="liveCodeIn" label="Live code" hint="Scan the QR on the lead’s or a marshal’s screen with your phone camera, or type the 6-digit code shown under it.">
-                <input
-                    className="in"
-                    id="liveCodeIn"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={7}
-                    placeholder="123 456"
-                    value={typed}
-                    onChange={(ev) => setTyped(ev.target.value.replace(/[^\d ]/g, ""))}
-                    data-testid="qci-live-input"
-                />
-            </Field>
-            <Errors errors={errors} id="errBoxScan" />
-            <div className="actbar flat">
-                <button
-                    type="button"
-                    className="btn primary"
-                    disabled={busy}
-                    onClick={() => {
-                        if (walkIn && !consent) {
-                            setErrors(["Agree to the attendance recording and photo proof to register."]);
-                            return;
-                        }
-                        void scan(kind, walkIn);
-                    }}
-                    data-testid={`qci-scan-${kind}`}
-                >
-                    {busy ? (e.online ? "Checking…" : "Checking your location…") : label}
-                </button>
-            </div>
-        </>
-    );
-
-    const marshalDesk =
-        view.desk && e.stage === "live" ? (
-            <>
-                <hr />
-                <div className="row-between">
-                    <h3>Marshal desk</h3>
-                    <span className="badge">You are a marshal</span>
-                </div>
-                <LiveQr eventId={e.id} joinCode={e.joinCode || ""} online={e.online} radiusMeters={e.radiusMeters} />
-                <h3>No phone or no signal?</h3>
-                <p className="hint" style={{ margin: "-6px 0 10px" }}>
-                    Find the student and mark them present. Manual entries are flagged for the lead’s review.
-                </p>
-                <input className="in" aria-label="Find a registered student" placeholder="Search registered students by name or ID" value={deskQ} onChange={(ev) => setDeskQ(ev.target.value)} />
-                <div style={{ marginTop: 8 }}>
-                    {(deskQ.trim()
-                        ? view.desk
-                              .filter((p) => !p.checkedIn && (p.name.toLowerCase().includes(deskQ.trim().toLowerCase()) || p.studentId.toLowerCase().includes(deskQ.trim().toLowerCase())))
-                              .slice(0, 5)
-                        : []
-                    ).map((p) => (
-                        <div key={p.id} className="person">
-                            <div className="who">
-                                <b>{p.name}</b>
-                                <small>{p.studentId || "Student ID"}</small>
-                            </div>
-                            <div className="side">
-                                <button type="button" className="btn sm" disabled={busy} onClick={() => void markPresent(p.id, p.name)}>
-                                    Mark present
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </>
-        ) : null;
-
-    /* ---------- live: check in / out, or join at the venue ---------- */
-    if (e.stage === "live") {
-        if (!reg) {
-            return shell(
-                "Join at the venue",
-                "You scanned the live code without registering first.",
-                <>
-                    {pass}
-                    {view.blockReason && /removed you/.test(view.blockReason) ? (
-                        <p className="note warn">{view.blockReason}</p>
+                </section>
+            );
+        } else if (st === "proof") {
+            const fixed = reg.source === "lead" || reg.source === "faculty";
+            content = (
+                <Card title="Your hours are added" testId="qci-my-hours">
+                    <MiniSteps reg={reg} stage={st} />
+                    <div className="hoursbig">
+                        <b>{fmtMinutes(reg.minutes)}</b>
+                        <small>{QCI_SOURCE_LABEL[reg.source]}</small>
+                    </div>
+                    <p className="muted">Nothing to do. These hours go for approval with the team lead’s event summary.</p>
+                    {fixed ? (
+                        <Notice>
+                            {reg.source === "lead" ? "The team lead" : "Faculty"} set these hours{reg.note ? `: ${reg.note}` : ""}. Contact them if this is wrong.
+                        </Notice>
+                    ) : (
+                        <details>
+                            <summary>My hours were different</summary>
+                            <form onSubmit={saveHours}>
+                                <div className="grid">
+                                    <div className="field">
+                                        <label className="lbl" htmlFor="myH">
+                                            Hours
+                                        </label>
+                                        <input id="myH" type="number" min={0} max={24} step={1} inputMode="numeric" value={hh} onChange={(ev) => setHh(ev.target.value)} required />
+                                    </div>
+                                    <div className={`field${hoursErr ? " invalid" : ""}`}>
+                                        <label className="lbl" htmlFor="myM">
+                                            Minutes
+                                        </label>
+                                        <input id="myM" type="number" min={0} max={59} step={1} inputMode="numeric" value={mm} onChange={(ev) => setMm(ev.target.value)} required />
+                                    </div>
+                                </div>
+                                {hoursErr ? <p className="mini" style={{ color: "var(--bad)", fontWeight: 650 }}>{hoursErr}</p> : null}
+                                <small>Maximum for this event: {fmtMinutes(cap)}.</small>
+                                <div className="row" style={{ marginTop: 12 }}>
+                                    <button className="btn" type="submit" disabled={busy} data-testid="qci-my-hours-save">
+                                        Update my hours
+                                    </button>
+                                </div>
+                            </form>
+                        </details>
+                    )}
+                </Card>
+            );
+        } else if (st === "open" || st === "live") {
+            content = (
+                <Card title="You’re checked in">
+                    <Badge reg={reg} stage={st} />
+                    <MiniSteps reg={reg} stage={st} />
+                    <p>
+                        {reg.isLead ? "You run this event, so you are on the attendance list automatically." : "That is all."} <b>{fmtMinutes(std)}</b> is added to your record when the event ends.
+                    </p>
+                    <p className="muted">No check-out and no report.</p>
+                </Card>
+            );
+        } else {
+            content = (
+                <Card title="Your hours are being approved">
+                    <Badge reg={reg} stage={st} />
+                    <div className="hoursbig">
+                        <b>{fmtMinutes(reg.minutes)}</b>
+                        <small>{QCI_SOURCE_LABEL[reg.source]}</small>
+                    </div>
+                    <p className="muted">Nothing to do. You will be told when the event is approved.</p>
+                </Card>
+            );
+        }
+    } else if (st === "open") {
+        content =
+            reg && reg.state === "registered" ? (
+                <Card title="You’re registered">
+                    <Badge reg={reg} stage={st} />
+                    <MiniSteps reg={reg} stage={st} />
+                    <p>
+                        One step left, on the day: enter the <b>event code</b> shown at the venue. It takes a few seconds and there is no check-out.
+                    </p>
+                    <button type="button" className="btn outline small" disabled={busy} onClick={leave} data-testid="qci-leave">
+                        Leave this event
+                    </button>
+                </Card>
+            ) : (
+                <Card title="Register for this event">
+                    <MiniSteps reg={null} stage={st} />
+                    {view.blockReason ? (
+                        <Notice tone="warn">
+                            <span data-testid="qci-join-blocked">{view.blockReason}</span>
+                        </Notice>
                     ) : (
                         <>
-                            {detailsBlock}
-                            <p className="note warn" style={{ marginTop: 14 }}>
-                                Registering at the venue is recorded as a walk-in and reviewed by the lead.
+                            <p className="muted">
+                                Your profile is already filled, so registering is one tap. On the day you enter the event code shown at the venue. That is the only check.
                             </p>
-                            {consentBoxes}
-                            {codeBox("in", "Register and check in", true)}
+                            <p className="muted mini">
+                                {view.spotsLeft} of {e.capacity} places left.
+                            </p>
+                            <div className="row" style={{ marginTop: 12 }}>
+                                <button type="button" className="btn full" disabled={busy} onClick={register} data-testid="qci-register">
+                                    {busy ? "Registering…" : "Register for this event"}
+                                </button>
+                            </div>
                         </>
                     )}
-                </>,
+                </Card>
             );
-        }
-        if (!reg.checkInAt) {
-            return shell(
-                `Check in ${e.online ? "to the session" : "at the venue"}`,
-                "Scan the live code on the lead’s or a marshal’s screen when you arrive.",
-                <>
-                    {pass}
-                    {codeBox("in", "Check in")}
-                    {winHint("in")}
-                    {marshalDesk}
-                </>,
-            );
-        }
-        if (!reg.checkOutAt) {
-            return shell(
-                "You’re checked in",
-                "Scan again when you leave. Your hours run from check-in to check-out.",
-                <>
-                    {pass}
-                    {!e.online && reg.gpsOk === false ? <p className="note warn">Your location was outside the venue radius, or not shared. It is recorded and flagged for the lead.</p> : null}
-                    {codeBox("out", "Check out")}
-                    {winHint("out")}
-                    <hr />
-                    {proofBlock}
-                    {marshalDesk}
-                </>,
-            );
-        }
-        return shell(
-            "You’re checked out",
-            "Add your proof now, or within 48 hours after the event.",
-            <>
-                {pass}
-                <p className="note info">
-                    <b>{qciFormatHours(reg.minutes ?? 0)} hours recorded</b>
-                    {e.breakMinutes > 0 ? `, after the ${e.breakMinutes}-minute break` : ""}. They count once faculty and CIEL PK approve.
+    } else if (st === "live") {
+        const registered = Boolean(reg && reg.state === "registered");
+        content = (
+            <Card title="Check in to the event" testId="qci-checkin">
+                {reg && registered ? <Badge reg={reg} stage={st} /> : null}
+                <MiniSteps reg={registered ? reg : null} stage={st} />
+                <p>
+                    {registered ? (
+                        <>
+                            Are you at the event? Enter the 4-digit <b>event code</b> shown at the venue.
+                        </>
+                    ) : (
+                        <>
+                            Not registered yet? Enter the 4-digit <b>event code</b> shown at the venue and you are registered and checked in at once.
+                        </>
+                    )}
                 </p>
-                {proofBlock}
-                {marshalDesk}
-            </>,
-        );
-    }
-
-    /* ---------- after the event ---------- */
-    if (qciEnded(e.stage)) {
-        if (!reg) return shell("You did not register", "There is no record for you on this event.", <p className="hint">Only students who registered and checked in receive hours.</p>);
-        if (!reg.checkInAt) return shell("No check-in recorded", "You registered but did not check in, so there are no hours for this event.", pass);
-        const times = (
-            <p className={`note ${reg.checkOutAt || reg.adjustedOutAt ? "info" : "warn"}`}>
-                {reg.checkOutAt || reg.adjustedOutAt ? (
-                    <>
-                        <b>{qciFormatHours(reg.minutes ?? 0)} hours recorded</b>
-                        {e.breakMinutes > 0 ? `, after the ${e.breakMinutes}-minute break` : ""}. They count once faculty and CIEL PK approve.
-                    </>
-                ) : (
-                    <>
-                        <b>No check-out scan.</b> The lead confirms when you left before your hours are calculated.
-                    </>
-                )}
-            </p>
-        );
-        if (e.stage === "proof") {
-            return shell(
-                reg.hasProof ? "Proof received" : "Add your proof",
-                "One photo and one line. The event description comes from your team lead.",
-                <>
-                    {pass}
-                    {times}
-                    {proofBlock}
-                </>,
-            );
-        }
-        const status = qciStatusOf(reg, e.stage);
-        const ok = status === "verified" || status === "cleared";
-        const approved = e.stage === "approved";
-        const credited = approved && (reg.creditedMinutes ?? 0) > 0;
-        const waitMsg: Record<string, string> = {
-            faculty: `${e.facultyName} is reviewing the event record.`,
-            host: `${e.host} is confirming the event took place.`,
-            ciel: "CIEL PK is giving final approval.",
-        };
-        const line = credited
-            ? "Verified by the system, your faculty and CIEL PK."
-            : approved && ok
-              ? reg.creditNote || "This time is already claimed in another log, so it was not credited again."
-              : ok
-                ? `${waitMsg[e.stage] || ""} Your hours count once approval is complete.`
-                : status === "noproof"
-                  ? "No proof was added in time, so no hours are credited."
-                  : status === "rejected"
-                    ? "Your attendance was not credited after review."
-                    : "Your attendance is still being reviewed.";
-        return shell(
-            credited ? `${qciFormatHours(reg.creditedMinutes ?? 0)} hours added to your Quick Impact Log` : "Your record for this event",
-            line,
-            <>
-                {pass}
-                <div className="fc">
-                    <dl className="fc-body" style={{ margin: 0 }}>
-                        <Row k="What we did">{view.summary || ""}</Row>
-                        <Row k="Your caption">{reg.proofCaption || ""}</Row>
-                        <Row k="Your hours">{credited ? `${qciFormatHours(reg.creditedMinutes ?? 0)} h` : ok && !approved ? `${qciFormatHours(reg.minutes ?? 0)} h` : "0 h"}</Row>
-                        <Row k="Status">
-                            <span className={`pill ${QCI_STATUS_META[status][1]}`}>
-                                {approved && !credited && (status === "verified" || status === "cleared") ? "Not credited" : qciStatusLabel(status, e.stage)}
-                            </span>
-                        </Row>
-                    </dl>
-                </div>
-            </>,
-        );
-    }
-
-    /* ---------- registration open ---------- */
-    if (reg) {
-        return shell(
-            "You’re registered",
-            "First stamp collected. Nothing else to do until the day.",
-            <>
-                {pass}
-                {reg.marshal ? (
-                    <p className="note info">
-                        <b>You are a marshal.</b> On the day you can show the live code and mark students who have no phone, from this page.
-                    </p>
-                ) : null}
-                <h3>On the day</h3>
-                <ol className="checks">
-                    <li>
-                        <span className="ic num">1</span>
-                        <span>Scan the live {e.online ? "session code" : "QR at the venue"} when you arrive.</span>
-                    </li>
-                    <li>
-                        <span className="ic num">2</span>
-                        <span>Scan it again when you leave.</span>
-                    </li>
-                    <li>
-                        <span className="ic num">3</span>
-                        <span>Add one photo and a one-line caption.</span>
-                    </li>
-                </ol>
-                {e.stage === "open" && !reg.isLead ? (
-                    <p style={{ margin: "18px 0 0" }}>
-                        <button type="button" className="linkbtn" disabled={busy} onClick={() => void cancel()}>
-                            Cancel my registration
-                        </button>
-                    </p>
-                ) : null}
-            </>,
-        );
-    }
-
-    return shell(
-        "You’re invited",
-        "Opened from the join link. One tap to register, then collect five stamps.",
-        <>
-            {pass}
-            <div className="fc" style={{ marginBottom: 20 }}>
-                <EventFacts e={e} leadName={e.leadName} />
-            </div>
-            <Errors errors={errors} />
-            {view.blockReason ? (
-                <p className="note warn" data-testid="qci-join-blocked">
-                    {view.blockReason}
-                </p>
-            ) : (
-                <>
-                    {detailsBlock}
-                    {consentBoxes}
-                    <div className="actbar">
-                        <button type="button" className="btn primary" disabled={busy} onClick={() => void register()} data-testid="qci-register">
-                            {busy ? "Registering…" : "Register for this event"}
+                <form className="codeform" onSubmit={checkIn}>
+                    <label className="sr" htmlFor="eventCode">
+                        Event code
+                    </label>
+                    <input
+                        id="eventCode"
+                        className="codeinput"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={4}
+                        placeholder="••••"
+                        value={typed}
+                        onChange={(ev) => setTyped(ev.target.value.replace(/\D/g, "").slice(0, 4))}
+                        data-testid="qci-live-input"
+                    />
+                    <button className="btn" type="submit" disabled={busy} data-testid="qci-checkin-submit">
+                        {busy ? "Checking…" : "I’m here"}
+                    </button>
+                </form>
+                <p className="muted mini">One check on the day. No check-out, no location tracking.</p>
+                {registered ? (
+                    <div style={{ marginTop: 10 }}>
+                        <button type="button" className="btn outline small" disabled={busy} onClick={leave} data-testid="qci-leave">
+                            I cannot attend
                         </button>
                     </div>
-                </>
-            )}
-        </>,
+                ) : null}
+            </Card>
+        );
+    } else if (st === "proof") {
+        const asked = Boolean(reg?.asked);
+        content = (
+            <Card title="No check-in was recorded">
+                <span className="tag warn">{asked ? "Asked to be added" : "No check-in"}</span>
+                <p>The event has ended and no event code was entered from your account, so no hours were added.</p>
+                {asked ? (
+                    <Notice>Your request is with the team lead. You will be told if you are added.</Notice>
+                ) : (
+                    <>
+                        <p className="muted">Were you there but could not check in? The team lead can add you.</p>
+                        <div className="row" style={{ marginTop: 10 }}>
+                            <button type="button" className="btn outline" disabled={busy} onClick={ask} data-testid="qci-ask">
+                                I was there — ask the team lead
+                            </button>
+                        </div>
+                    </>
+                )}
+            </Card>
+        );
+    } else {
+        content = reg ? (
+            <Card title="Your participation record">
+                <span className="tag warn">No check-in</span>
+                <p>No check-in was recorded for you at this event, so no hours were credited.</p>
+                <p className="muted">If this is a mistake, contact the team lead or faculty.</p>
+            </Card>
+        ) : (
+            <Card title="Event closed">
+                <p className="muted">This event has ended and its attendance list is closed.</p>
+            </Card>
+        );
+    }
+
+    const showCalendar = Boolean(reg && (reg.state === "registered" || reg.state === "present") && (st === "open" || st === "live"));
+    const me = view.me;
+    return (
+        <QciPage stage={st} narrow timeline={false} toast={toast}>
+            <Hero kicker="QCI Express · My event" title={e.title} desc={e.description}>
+                <EventPills e={e} />
+            </Hero>
+            {me ? (
+                <Card className="no-print">
+                    <div className="eyebrow">Your CIEL PK account</div>
+                    <strong>{me.name || "Participant"}</strong>
+                    <div className="muted">{[me.studentId, me.department, me.university].filter(Boolean).join(" · ") || "Profile details not set"}</div>
+                </Card>
+            ) : null}
+            {content}
+            {showCalendar ? <CalendarCard e={e} forLead={false} /> : null}
+            {view.summary && st !== "proof" ? (
+                <Card title="What the group did">
+                    <p>{view.summary}</p>
+                </Card>
+            ) : null}
+            <div className="muted" style={{ textAlign: "center", padding: 8 }}>
+                Register · Check in once · Hours added automatically · Recognition
+            </div>
+        </QciPage>
     );
 }

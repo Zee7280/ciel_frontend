@@ -1,1098 +1,1292 @@
 "use client";
 
 /**
- * Shared pieces of the QCI open event screens (CIEL_PK_QCI_Open_Event_v4): page shell, stage hero
- * with the seven-stop trail, fields, summary, event card, volunteer pass, crowd and roster. Markup and
- * class names follow the design; every rule is scoped to `.qcio` in qci-open-event.css.
+ * QCI Express V11: the shared kit for every open-event screen (team lead, participant, faculty,
+ * CIEL PK and the public endorsement page). Layout, form controls with inline errors, the
+ * opportunity card and impact snapshot, the event code, the attendance list with its review and
+ * bulk dialogs, the calendar card, and faculty's endorsement decision.
  */
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import QRCode from "react-qr-code";
-import { fraunces } from "@/app/fonts/fraunces";
 import {
-    QCI_ROMAN,
+    QCI_SDG_COLORS,
     QCI_SDG_NAMES,
+    QCI_SOURCE_LABEL,
     QCI_STAGE_LABEL,
-    QCI_STAGE_PILL,
-    QCI_TRACK,
-    QCI_TRACK_AT,
-    QCI_STATUS_META,
-    activityLabel,
-    longDate,
-    nameTint,
-    qciCheckUrl,
-    qciCrowd,
-    qciEnded,
-    qciFormatHours,
-    qciStatusLabel,
-    qciStatusOf,
-    qciTimeOf,
-    qciWhere,
-    sdgStyle,
-    t12,
-    type QciIconName,
-    type QciPersonStatus,
+    QCI_TIMELINE,
+    QCI_VIA_LABEL,
+    attendanceLabel,
+    fmtMinutes,
+    pktInstant,
+    pktTime,
+    qciIcs,
+    qciTimelineAt,
+    readHours,
+    scheduledMinutes,
+    whenLine,
     type QciStage,
 } from "@/utils/qciOpenEvent";
-import { QciApiError, qciApi, type QciAttendance, type QciEventPublic, type QciRecord, type QciReviewRow, type QciRosterRow, type QciStats, type QciTrailLine } from "@/utils/qciOpenEventApi";
+import { QciApiError, type QciEventPublic, type QciParticipant, type QciPlannedFunds, type QciReport, type QciStats, type QciTrailLine } from "@/utils/qciOpenEventApi";
 import { QUICK_WORK_HREF } from "@/utils/quickWorkApi";
 import "./qci-open-event.css";
 
-const ICON: Record<QciIconName, ReactNode> = {
-    tick: <path d="m5 12.5 4.5 4.5L19 7" />,
-    tree: (
-        <>
-            <path d="M12 22v-5" />
-            <path d="M12 3 6.5 10H9l-3.5 5h13L15 10h2.5z" />
-        </>
-    ),
-    megaphone: (
-        <>
-            <path d="M4 10v4h3l8 4V6l-8 4z" />
-            <path d="M18.5 9a4.5 4.5 0 0 1 0 6" />
-        </>
-    ),
-    ribbon: (
-        <>
-            <path d="M12 13C9.5 10 8 8.2 8 6.5a4 4 0 0 1 8 0c0 1.7-1.5 3.5-4 6.5z" />
-            <path d="m12 13-5 8" />
-            <path d="m12 13 5 8" />
-        </>
-    ),
-    bin: (
-        <>
-            <path d="M4 7h16" />
-            <path d="m6 7 1 13h10l1-13" />
-            <path d="M9 7V4h6v3" />
-        </>
-    ),
-    heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
-    plus: <path d="M12 5v14M5 12h14" />,
-    star: <path d="M12 3l2.7 5.6 6.1 0.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-0.8z" />,
-    cap: (
-        <>
-            <path d="M2 9l10-5 10 5-10 5z" />
-            <path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5" />
-        </>
-    ),
-    user: (
-        <>
-            <circle cx="12" cy="8" r="4" />
-            <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" />
-        </>
-    ),
-    shield: (
-        <>
-            <path d="M12 3L5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z" />
-            <path d="M9 12l2 2 4-4" />
-        </>
-    ),
-    photo: (
-        <>
-            <rect x="3" y="4" width="18" height="16" rx="3" />
-            <circle cx="9" cy="10" r="2" />
-            <path d="M3 17l5-5 4 4 3-3 6 6" />
-        </>
-    ),
-    bell: (
-        <>
-            <path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7" />
-            <path d="M10 20a2 2 0 0 0 4 0" />
-        </>
-    ),
-};
+export { QUICK_WORK_HREF };
 
-export function Icon({ name }: { name: QciIconName }) {
-    return (
-        <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            {ICON[name]}
-        </svg>
-    );
-}
-
-/** `--k` / `--kd`: one of the seven stage colours. */
-export const kvars = (n: number) => ({ "--k": `var(--s${n})`, "--kd": `var(--d${n})` }) as CSSProperties;
-
-export type QciRole = "lead" | "faculty" | "student" | "ciel";
-const ROLE_LABEL: Record<QciRole, string> = { lead: "Team lead", faculty: "Faculty", student: "Student", ciel: "CIEL PK" };
-const ROLE_ICON: Record<QciRole, QciIconName> = { lead: "star", faculty: "cap", student: "user", ciel: "shield" };
-
-export function Seal({ children }: { children: ReactNode }) {
-    return (
-        <span className="seal">
-            <i />
-            <em>{children}</em>
-        </span>
-    );
-}
-
-/** The hero carries the stage colour, the screen title and the seven-stop trail. */
-export function Hero({ stage, role, title, intro, step }: { stage: QciStage; role: QciRole; title: ReactNode; intro?: ReactNode; step?: string }) {
-    const at = QCI_TRACK_AT[stage];
-    return (
-        <header className="hero">
-            <span className="wm" aria-hidden="true">
-                {QCI_ROMAN[Math.min(6, at)]}
-            </span>
-            <div className="where">
-                <span>{step || QCI_STAGE_LABEL[stage]}</span>
-                <span className="rolechip">
-                    <Icon name={ROLE_ICON[role]} />
-                    {ROLE_LABEL[role]}
-                </span>
-            </div>
-            <h2>{title}</h2>
-            {intro ? <p className="intro">{intro}</p> : null}
-            <ol className="trail" aria-label="Event stages">
-                {QCI_TRACK.map((label, i) => (
-                    <li key={label} className={i < at ? "done" : i === at ? "now" : ""} style={kvars(i + 1)} aria-current={i === at ? "step" : undefined}>
-                        <span className="dot">{i < at ? <Icon name="tick" /> : QCI_ROMAN[i]}</span>
-                        <span>{label}</span>
-                    </li>
-                ))}
-            </ol>
-        </header>
-    );
-}
-
-export function Field({
-    id,
-    label,
-    req,
-    opt,
-    full,
-    hint,
-    children,
-}: {
-    id: string;
-    label: string;
-    req?: boolean;
-    opt?: boolean;
-    full?: boolean;
-    hint?: ReactNode;
-    children: ReactNode;
-}) {
-    return (
-        <div className={full ? "full" : ""}>
-            <label className="l" htmlFor={id}>
-                {label}
-                {req ? (
-                    <>
-                        {" "}
-                        <span className="req">*</span>
-                    </>
-                ) : null}
-                {opt ? (
-                    <>
-                        {" "}
-                        <span className="opt">(optional)</span>
-                    </>
-                ) : null}
-            </label>
-            {children}
-            {hint ? <p className="hint">{hint}</p> : null}
-        </div>
-    );
-}
-
-export function Errors({ errors, id = "errBox" }: { errors: string[]; id?: string }) {
-    if (!errors.length) return null;
-    return (
-        <div className="errors" role="alert" id={id}>
-            <b>Please check the following:</b>
-            <ul>
-                {errors.map((e) => (
-                    <li key={e}>{e}</li>
-                ))}
-            </ul>
-        </div>
-    );
-}
-
-export function SdgList({ list, names }: { list: number[]; names?: boolean }) {
-    return (
-        <>
-            {list.map((n) => (
-                <span key={n} className="sdg" style={sdgStyle(n)}>
-                    SDG {n}
-                    {names ? ` ${QCI_SDG_NAMES[n - 1]}` : ""}
-                </span>
-            ))}
-        </>
-    );
-}
-
-export function Row({ k, children }: { k: string; children: ReactNode }) {
-    return (
-        <div className="srow">
-            <dt>{k}</dt>
-            <dd>{children || <span style={{ color: "#9aa8b0", fontWeight: 400 }}>Not set</span>}</dd>
-        </div>
-    );
-}
-
-export type QciSummaryInput = {
-    stage: QciStage;
-    title: string;
-    activity: string;
-    eventDate: string;
-    startTime: string;
-    endTime: string;
-    location: string;
-    checkIn: string;
-    checkOut: string;
-    sdgs: number[];
-    facultyName: string;
-    joinCode?: string | null;
-    capacity: string | number;
-    registered?: number;
-    /** Server counts (design): checked in and proof from check-in on; verified and person-hours after the event. */
-    stats?: QciStats | null;
-    /** The record trail, newest first. */
-    trail?: QciTrailLine[] | null;
-};
-
-/** When a trail line happened, in Pakistan time: "Wed, 2 Dec 2026 · 9:05 AM". */
-function trailAt(iso: string) {
-    const d = new Date(iso);
-    if (!Number.isFinite(d.getTime())) return "";
-    return `${longDate(new Date(d.getTime() + 5 * 3600e3).toISOString().slice(0, 10))} · ${qciTimeOf(iso)}`;
-}
-
-export function Summary({ s }: { s: QciSummaryInput }) {
-    const at = ["draft", "endorse", "open", "live", "proof", "faculty", "host", "ciel", "approved"].indexOf(s.stage);
-    const r = (k: string, val: ReactNode) => (
-        <div className="srow" key={k}>
-            <dt>{k}</dt>
-            <dd className={val ? "" : "empty"}>{val || "Not set"}</dd>
-        </div>
-    );
-    return (
-        <aside className="sum" id="summary">
-            <div className="top">
-                <h3>Summary</h3>
-                <span className={`pill ${s.stage === "approved" ? "ok" : "draft"}`}>{QCI_STAGE_PILL[s.stage]}</span>
-            </div>
-            <dl style={{ margin: 0 }}>
-                {r("Event", s.title.trim() || s.activity)}
-                {r("Date", longDate(s.eventDate))}
-                {r("Time", s.startTime && s.endTime ? `${t12(s.startTime)} to ${t12(s.endTime)}` : "")}
-                {r("Venue", s.location)}
-                {s.checkIn ? r("Check-in", s.checkIn) : null}
-                {s.checkIn ? r("Check-out", s.checkOut) : null}
-                {r("SDGs", s.sdgs.length ? <SdgList list={s.sdgs} /> : "")}
-                {r("Faculty", s.facultyName)}
-                {s.joinCode ? r("Join code", s.joinCode) : null}
-            </dl>
-            <div className="stats">
-                {at < 2 ? (
-                    <div className="stat">
-                        <b>{s.capacity || "—"}</b>
-                        <span>capacity</span>
-                    </div>
-                ) : (
-                    <div className="stat">
-                        <b>
-                            {s.registered ?? 0} / {s.capacity}
-                        </b>
-                        <span>registered</span>
-                    </div>
-                )}
-                {at >= 3 && s.stats ? (
-                    <>
-                        <div className="stat">
-                            <b>{s.stats.checkedIn}</b>
-                            <span>checked in</span>
-                        </div>
-                        <div className="stat">
-                            <b>{s.stats.proofs}</b>
-                            <span>proof received</span>
-                        </div>
-                    </>
-                ) : null}
-                {at >= 4 && s.stats ? (
-                    <>
-                        <div className="stat">
-                            <b>{s.stats.credited}</b>
-                            <span>verified students</span>
-                        </div>
-                        <div className="stat">
-                            <b>{qciFormatHours(s.stats.minutes)} h</b>
-                            <span>person-hours</span>
-                        </div>
-                    </>
-                ) : null}
-            </div>
-            <p className="hint" style={{ marginTop: 16 }}>
-                Hours count only after faculty approval and CIEL PK final approval.
-            </p>
-            {s.trail?.length ? (
-                <details className="trailog" id="trail" data-testid="qci-trail">
-                    <summary>Record trail ({s.trail.length})</summary>
-                    <ol>
-                        {s.trail.map((x, i) => (
-                            <li key={`${x.at}-${i}`}>
-                                <b>{x.who}</b> {x.what}
-                                <br />
-                                {trailAt(x.at)}
-                            </li>
-                        ))}
-                    </ol>
-                </details>
-            ) : null}
-        </aside>
-    );
-}
-
-export function EventFacts({ e, leadName }: { e: QciEventPublic; leadName?: string }) {
-    return (
-        <dl className="fc-body" style={{ margin: 0 }}>
-            <Row k="Led by">{[leadName, e.department].filter(Boolean).join(", ")}</Row>
-            <Row k="Faculty">{e.facultyName}</Row>
-            {e.host.trim() ? <Row k="Host">{`${e.host}${e.hostConfirms ? " (confirms after the event)" : ""}`}</Row> : null}
-            {e.sdgs.length ? (
-                <Row k="SDGs">
-                    <SdgList list={e.sdgs} names />
-                </Row>
-            ) : null}
-            <Row k="Open to">
-                {e.audience === "university" ? `Students of ${e.university || "the lead's university"} only` : "Any CIEL student with the link"}, up to {e.capacity} students
-            </Row>
-            <Row k="Check-in">{e.online ? "Live session code that changes every 30 seconds" : `Live QR at the venue, with GPS inside ${e.radiusMeters} m of the pin`}</Row>
-            {e.breakMinutes > 0 ? <Row k="Break">{`${e.breakMinutes} minutes, deducted from everyone`}</Row> : null}
-        </dl>
-    );
-}
-
-export function EventCard({ e, leadName }: { e: QciEventPublic; leadName?: string }) {
-    return (
-        <div className="fc">
-            <div className="fc-head">
-                <small>{activityLabel(e)}</small>
-                <h3>{e.title}</h3>
-                <p>
-                    {longDate(e.eventDate)}, {t12(e.startTime)} to {t12(e.endTime)}
-                </p>
-                <p>{qciWhere(e)}</p>
-            </div>
-            <EventFacts e={e} leadName={leadName} />
-        </div>
-    );
-}
-
-/** The five-stamp volunteer pass: registered, checked in, checked out (times), proof, credited. */
-export function PassCard({
-    e,
-    name,
-    studentId,
-    registered,
-    walkIn,
-    att,
-}: {
-    e: QciEventPublic;
-    name: string;
-    studentId: string;
-    registered: boolean;
-    walkIn?: boolean;
-    att?: Partial<QciAttendance> | null;
-}) {
-    const inAt = att?.checkInAt ?? null;
-    const outAt = att?.checkOutAt ?? att?.adjustedOutAt ?? null;
-    const credited = e.stage === "approved" && (att?.creditedMinutes ?? 0) > 0;
-    const stamps: Array<[string, string, boolean, number, number, string]> = [
-        ["reg", "Registered", registered, 3, -7, registered && walkIn ? "walk-in" : ""],
-        ["in", "Checked in", Boolean(inAt), 4, 6, inAt ? qciTimeOf(inAt) : ""],
-        ["out", "Checked out", Boolean(outAt), 2, -5, outAt ? qciTimeOf(outAt) : ""],
-        ["proof", "Proof added", Boolean(att?.hasProof), 5, 8, ""],
-        ["credit", "Credited", credited, 7, -6, credited ? `${qciFormatHours(att?.creditedMinutes ?? 0)} h` : ""],
-    ];
-    const got = stamps.filter((x) => x[2]).length;
-    return (
-        <section className="pass" aria-label="Your volunteer pass" data-testid="qci-pass">
-            <div className="pass-top">
-                <small>
-                    <span>Volunteer pass</span>
-                    <span>{e.joinCode || ""}</span>
-                </small>
-                <b>{e.title}</b>
-                <span className="ln">
-                    {longDate(e.eventDate)}, {t12(e.startTime)} to {t12(e.endTime)}
-                </span>
-                <span className="ln">{qciWhere(e)}</span>
-            </div>
-            <div className="pass-me">
-                <b>{name}</b>
-                <span>{studentId || "Student ID"}</span>
-            </div>
-            <div className="pass-cut" />
-            <ol className="stamps">
-                {stamps.map(([k, l, on, n, r, sub]) => (
-                    <li key={k} className={on ? "on" : ""} data-stamp={k} style={{ ...kvars(n), ["--r" as string]: `${r}deg` } as CSSProperties}>
-                        <span className="stamp">
-                            <Seal>
-                                <Icon name="tick" />
-                            </Seal>
-                        </span>
-                        <span>{l}</span>
-                        {sub ? <small>{sub}</small> : null}
-                    </li>
-                ))}
-            </ol>
-            <p className="pass-foot">{got === 5 ? "All five stamps collected" : `${got} of 5 stamps collected`}</p>
-        </section>
-    );
-}
-
-/** Everyone on the event as dots: seats while registration is open, arrivals while live, outcomes after. */
-export function CrowdBlock({ stage = "open", capacity, rows }: { stage?: QciStage; registered?: number; capacity: number; rows: QciRosterRow[] }) {
-    const c = qciCrowd(rows, stage);
-    let big: [number, string];
-    let items: Array<[string, number, string]>;
-    if (stage === "open" || stage === "endorse" || stage === "draft") {
-        big = [c.total, `of ${capacity} registered`];
-        items = [
-            ["d-open", c.total, "registered"],
-            ["d-slot", Math.max(0, capacity - c.total), "spots left"],
-        ];
-    } else if (stage === "live") {
-        big = [c.attended, `of ${c.total} checked in`];
-        items = [
-            ["d-onsite", c.by.onsite, "on site now"],
-            ["d-left", c.by.left, "checked out"],
-            ["d-reg", c.by.reg, "not arrived"],
-        ];
-    } else {
-        const credited = c.by.verified + c.by.cleared;
-        big = [
-            credited,
-            stage === "approved" ? "students credited" : stage === "proof" ? `ready to credit, of ${c.attended} who attended` : `verified, of ${c.attended} who attended`,
-        ];
-        items = (
-            [
-                ["d-verified", c.by.verified, "auto-verified"],
-                ["d-cleared", c.by.cleared, "cleared by lead"],
-                ["d-flagged", c.by.flagged, "need review"],
-                ["d-noproof", c.by.noproof, stage === "proof" ? "proof pending" : "no proof"],
-                ["d-noshow", c.by.noshow, "no-show"],
-                ["d-rejected", c.by.rejected, "not credited"],
-            ] as Array<[string, number, string]>
-        ).filter((x) => x[1]);
-    }
-    const slots = stage === "open" ? Math.max(0, Math.min(capacity, 500) - c.total) : 0;
-    const cls = (p: QciRosterRow) => (stage === "open" ? "d-open" : `d-${qciStatusOf(p, stage)}`);
-    return (
-        <section className="crowd" aria-label="Everyone on this event" data-testid="qci-crowd">
-            <p className="big">
-                <b>{big[0]}</b>
-                <span>{big[1]}</span>
-            </p>
-            <div className="dots" aria-hidden="true">
-                {rows.map((p) => (
-                    <i key={p.id} className={`${cls(p)}${p.isLead ? " lead" : ""}`} />
-                ))}
-                {Array.from({ length: slots }, (_, i) => (
-                    <i key={`s${i}`} className="d-slot" />
-                ))}
-            </div>
-            <p className="legend">
-                {items.map(([k, n, l]) => (
-                    <span key={k}>
-                        <i className={k} />
-                        <b>{n}</b> {l}
-                    </span>
-                ))}
-            </p>
-        </section>
-    );
-}
-
-const ROSTER_FILTERS = (stage: QciStage): Array<[string, string]> =>
-    stage === "open"
-        ? [
-              ["all", "All"],
-              ["marshal", "Marshals"],
-          ]
-        : stage === "live"
-          ? [
-                ["all", "All"],
-                ["onsite", "On site"],
-                ["left", "Checked out"],
-                ["reg", "Not arrived"],
-            ]
-          : [
-                ["all", "All"],
-                ["verified", "Auto-verified"],
-                ["flagged", "Needs review"],
-                ["cleared", "Cleared"],
-                ["noproof", stage === "proof" ? "Proof pending" : "No proof"],
-                ["noshow", "No-show"],
-                ["rejected", "Not credited"],
-            ];
-
-export function PersonRow({ p, stage, actions }: { p: QciRosterRow; stage: QciStage; actions?: ReactNode }) {
-    const st: QciPersonStatus = qciStatusOf(p, stage);
-    const tone = QCI_STATUS_META[st][1];
-    const shownLabel = qciStatusLabel(st, stage);
-    const flags = qciEnded(stage) && p.checkInAt ? (p.flags ?? []) : [];
-    return (
-        <div className="person" data-person={p.id}>
-            <span className="av" style={kvars(nameTint(p.name))}>
-                {p.name.slice(0, 1).toUpperCase()}
-            </span>
-            <div className="who">
-                <b>
-                    {p.name}
-                    {p.isLead ? " (activity lead)" : ""}
-                    {p.marshal ? " (marshal)" : ""}
-                </b>
-                <small>
-                    {p.studentId || "Student ID"}
-                    {p.department ? `, ${p.department}` : ""}
-                </small>
-                {p.checkInAt ? (
-                    <small>
-                        In {qciTimeOf(p.checkInAt)}
-                        {p.checkOutAt ? `, out ${qciTimeOf(p.checkOutAt)}` : p.adjustedOutAt ? `, out ${qciTimeOf(p.adjustedOutAt)} (set by lead)` : ""}
-                    </small>
-                ) : null}
-                {flags.map((f) => (
-                    <span key={f} className="flag">
-                        {f}
-                    </span>
-                ))}
-            </div>
-            <div className="side">
-                {qciEnded(stage) && p.minutes && st !== "rejected" && st !== "noshow" ? (
-                    <span className="hrs">{qciFormatHours(stage === "approved" ? (p.creditedMinutes ?? 0) : p.minutes)} h</span>
-                ) : null}
-                <span className={`pill ${stage === "open" && p.walkIn ? "draft" : tone}`}>{stage === "open" ? (p.walkIn ? "Walk-in" : "Registered") : shownLabel}</span>
-                {actions}
-            </div>
-        </div>
-    );
-}
-
-export function Roster({
-    rows,
-    stage = "open",
-    title = "Roster",
-    actions,
-}: {
-    rows: QciRosterRow[];
-    stage?: QciStage;
-    title?: string;
-    actions?: (p: QciRosterRow) => ReactNode;
-}) {
-    const [q, setQ] = useState("");
-    const [filter, setFilter] = useState("all");
-    const [shown, setShown] = useState(25);
-    const needle = q.trim().toLowerCase();
-    const filters = ROSTER_FILTERS(stage);
-    const count = (k: string) => (k === "all" ? rows.length : k === "marshal" ? rows.filter((p) => p.marshal).length : rows.filter((p) => qciStatusOf(p, stage) === k).length);
-    const active = filters.some(([k]) => k === filter) ? filter : "all";
-    const list = rows.filter((p) => {
-        if (active === "marshal" && !p.marshal) return false;
-        if (active !== "all" && active !== "marshal" && qciStatusOf(p, stage) !== active) return false;
-        return !needle || p.name.toLowerCase().includes(needle) || p.studentId.toLowerCase().includes(needle);
-    });
-    return (
-        <>
-            <div className="row-between">
-                <h3>{title}</h3>
-                <span className="badge">{rows.length} registered</span>
-            </div>
-            <div className="chips">
-                {filters.map(([k, l]) => (
-                    <button key={k} type="button" className="tpl" aria-pressed={active === k} onClick={() => setFilter(k)}>
-                        {l} {count(k)}
-                    </button>
-                ))}
-            </div>
-            <input className="in" id="rosterSearch" aria-label="Search the roster" placeholder="Search by name or student ID" value={q} onChange={(e) => setQ(e.target.value)} />
-            <div id="rosterList" style={{ marginTop: 8 }}>
-                {!list.length ? <p className="hint">{rows.length ? "No one matches." : "No one has registered yet."}</p> : null}
-                {list.slice(0, shown).map((p) => (
-                    <PersonRow key={p.id} p={p} stage={stage} actions={actions?.(p)} />
-                ))}
-                {list.length > shown ? (
-                    <button type="button" className="btn sm" style={{ marginTop: 8 }} onClick={() => setShown((n) => n + 25)}>
-                        Show 25 more ({list.length - shown} left)
-                    </button>
-                ) : null}
-            </div>
-        </>
-    );
-}
-
-/**
- * The check-in desk QR: a link with the live code that changes every 30 seconds (fetched from the
- * server, never computed here). The phone's camera opens the link and the app records the scan.
- */
-/**
- * The live code from the server: one request at a time, the next one only when the code expires
- * (or 10 s after an error), and nothing after the page closes. Never computed here.
- */
-function useLiveCode(eventId: string) {
-    const [live, setLive] = useState<{ code: string; until: number } | null>(null);
-    const [left, setLeft] = useState(30);
-    const [error, setError] = useState("");
-    useEffect(() => {
-        let alive = true;
-        let t: number | undefined;
-        const load = (delay: number) => {
-            t = window.setTimeout(() => {
-                qciApi.live(eventId).then(
-                    (r) => {
-                        if (!alive) return;
-                        setLive({ code: r.code, until: Date.now() + r.secondsLeft * 1000 });
-                        setError("");
-                        load(Math.max(1, r.secondsLeft) * 1000 + 200);
-                    },
-                    (err: unknown) => {
-                        if (!alive) return;
-                        setError(err instanceof QciApiError ? err.message : "Could not load the live code.");
-                        load(10_000);
-                    },
-                );
-            }, delay);
-        };
-        load(0);
-        return () => {
-            alive = false;
-            if (t) window.clearTimeout(t);
-        };
-    }, [eventId]);
-    useEffect(() => {
-        if (!live) return;
-        const tick = () => setLeft(Math.max(0, Math.ceil((live.until - Date.now()) / 1000)));
-        const timer = window.setInterval(tick, 500);
-        return () => window.clearInterval(timer);
-    }, [live]);
-    return { live, left, error };
-}
-
-/**
- * The check-in desk QR: a link with the live code that changes every 30 seconds (fetched from the
- * server, never computed here). The phone's camera opens the link and the app records the scan.
- */
-export function LiveQr({ eventId, joinCode, online, radiusMeters, extra }: { eventId: string; joinCode: string; online: boolean; radiusMeters: number; extra?: ReactNode }) {
-    const { live, left, error } = useLiveCode(eventId);
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://cielpk.com";
-    const url = live ? qciCheckUrl(origin, joinCode, live.code) : "";
-    const shown = live ? `${live.code.slice(0, 3)} ${live.code.slice(3)}` : "··· ···";
-    return (
-        <div className="qrwrap" data-testid="qci-live-qr">
-            <div className="qr" id="liveQr" aria-hidden="true">
-                {url ? <QRCode value={url} size={156} style={{ width: "100%", height: "auto" }} /> : null}
-            </div>
-            <div className="qrside">
-                <span className="lbl">{online ? "Live session code" : "Live check-in code"}</span>
-                <div className="code" id="liveCode" data-testid="qci-live-code">
-                    {shown}
-                </div>
-                <p className="count">
-                    <svg className="ring" viewBox="0 0 26 26" aria-hidden="true">
-                        <circle className="bg" cx="13" cy="13" r="10" />
-                        <circle className="fg" cx="13" cy="13" r="10" strokeDasharray="62.83" strokeDashoffset={(62.83 * (1 - left / 30)).toFixed(2)} />
-                    </svg>
-                    <span id="liveCount">New code in {left} s</span>
-                </p>
-                <p className="hint">
-                    The code changes every 30 seconds, so a forwarded screenshot does not work.
-                    {online ? "" : ` Each scan also checks GPS against the venue pin (${radiusMeters} m).`}
-                    {extra}
-                </p>
-                {error ? <p className="note warn">{error}</p> : null}
-            </div>
-        </div>
-    );
-}
-
-/** The exit sign (design): hold it up at the exit so nobody leaves without scanning out. */
-export function ExitSignModal({ eventId, joinCode, online, hoursStop, outCloses, onClose }: { eventId: string; joinCode: string; online: boolean; hoursStop: string; outCloses: string; onClose: () => void }) {
-    const { live, error } = useLiveCode(eventId);
-    useEffect(() => {
-        const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://cielpk.com";
-    const url = live ? qciCheckUrl(origin, joinCode, live.code) : "";
-    return (
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" onClick={(e) => e.target === e.currentTarget && onClose()} data-testid="qci-exit-sign">
-            <div className="box">
-                <header>
-                    <h2 id="mTitle">Exit sign</h2>
-                    <button type="button" className="x" onClick={onClose} aria-label="Close">
-                        ×
-                    </button>
-                </header>
-                <div className="sign">
-                    <b>
-                        Leaving?
-                        <br />
-                        {online ? "Check out first." : "Scan out first."}
-                    </b>
-                    <div className="qr" aria-hidden="true">
-                        {url ? <QRCode value={url} size={156} style={{ width: "100%", height: "auto" }} /> : null}
-                    </div>
-                    <div className="code">{live ? `${live.code.slice(0, 3)} ${live.code.slice(3)}` : "··· ···"}</div>
-                    <p>
-                        Hours stop at {hoursStop}. Check-out closes at {outCloses}.
-                    </p>
-                </div>
-                {error ? <p className="note warn">{error}</p> : null}
-                <p className="hint" style={{ marginTop: 12 }}>
-                    Hold this up at the exit or put it on a screen. The code keeps changing.
-                </p>
-                <div style={{ marginTop: 14 }}>
-                    <button type="button" className="btn primary" onClick={onClose} autoFocus>
-                        Close
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-/** "You're checked in / out": the stamp and every check the server made. */
-export function ScanResultModal({ kind, at, checks, onClose }: { kind: "in" | "out"; at: string | null; checks: Array<{ ok: boolean; label: string }>; onClose: () => void }) {
-    useEffect(() => {
-        const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
-    return (
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" onClick={(e) => e.target === e.currentTarget && onClose()} data-testid="qci-scan-result">
-            <div className="box narrow">
-                <header>
-                    <h2 id="mTitle">{kind === "in" ? "You’re checked in" : "You’re checked out"}</h2>
-                    <button type="button" className="x" onClick={onClose} aria-label="Close">
-                        ×
-                    </button>
-                </header>
-                <div className="bigstamp" style={kvars(kind === "in" ? 4 : 2)}>
-                    <span className="seal big">
-                        <i />
-                        <em>
-                            <Icon name="tick" />
-                            <b>{qciTimeOf(at)}</b>
-                        </em>
-                    </span>
-                </div>
-                <ul className="checks">
-                    {checks.map((c) => (
-                        <li key={c.label}>
-                            <span className={`ic ${c.ok ? "ok" : "no"}`}>{c.ok ? <Icon name="tick" /> : "!"}</span>
-                            <span>{c.label}</span>
-                        </li>
-                    ))}
-                </ul>
-                <p className="hint" style={{ marginTop: 14 }}>
-                    {kind === "in" ? "Scan again when you leave." : "Now add one photo and a caption as your proof."}
-                </p>
-                <div style={{ marginTop: 16 }}>
-                    <button type="button" className="btn primary" onClick={onClose} autoFocus>
-                        Done
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-export function ConfirmModal({
-    title,
-    children,
-    confirm,
-    cancel,
-    busy,
-    onConfirm,
-    onClose,
-}: {
-    title: string;
-    children: ReactNode;
-    confirm: string;
-    cancel: string;
-    busy?: boolean;
-    onConfirm: () => void;
-    onClose: () => void;
-}) {
-    useEffect(() => {
-        const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
-    return (
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" onClick={(e) => e.target === e.currentTarget && onClose()}>
-            <div className="box narrow">
-                <header>
-                    <h2 id="mTitle">{title}</h2>
-                    <button type="button" className="x" onClick={onClose} aria-label="Close">
-                        ×
-                    </button>
-                </header>
-                <p style={{ fontSize: 13, color: "var(--muted)", margin: 0 }}>{children}</p>
-                <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-                    <button type="button" className="btn" onClick={onClose}>
-                        {cancel}
-                    </button>
-                    <button type="button" className="btn primary" disabled={busy} onClick={onConfirm} data-testid="qci-confirm">
-                        {confirm}
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-/** The event flashcard (design): KPIs, what we did, verification counts and the event evidence. */
-export function Flashcard({ e, record, leadName, leadStudentId }: { e: QciEventPublic; record: QciRecord; leadName?: string; leadStudentId?: string }) {
-    const k = record.kpis;
-    const by = (x: string) => k.by[x] ?? 0;
-    const fmt = (n: number | null) => (n == null ? "—" : n.toLocaleString("en-US"));
-    return (
-        <div className="fc" data-testid="qci-flashcard">
-            <div className={`fc-head${e.stage === "approved" ? " sealed" : ""}`}>
-                {e.stage === "approved" ? (
-                    <Seal>
-                        <Icon name="tick" />
-                    </Seal>
-                ) : null}
-                <small>{activityLabel(e)}</small>
-                <h3>{e.title}</h3>
-                <p>
-                    {longDate(e.eventDate)}, {t12(e.startTime)} to {t12(e.endTime)}
-                </p>
-                <p>{qciWhere(e)}</p>
-            </div>
-            <div className="fc-kpis">
-                <div>
-                    <b>{qciFormatHours(k.minutes)} h</b>
-                    <span>verified person-hours</span>
-                </div>
-                <div>
-                    <b>{k.credited}</b>
-                    <span>students verified of {k.attended} attended</span>
-                </div>
-                <div>
-                    <b>{fmt(record.peopleReached)}</b>
-                    <span>people reached{record.peopleTarget != null ? ` (target ${fmt(record.peopleTarget)})` : ""}</span>
-                </div>
-            </div>
-            <dl className="fc-body" style={{ margin: 0 }}>
-                <Row k="What we did">{record.summary}</Row>
-                <Row k="SDGs">{e.sdgs.length ? <SdgList list={e.sdgs} names /> : ""}</Row>
-                <Row k="Host">{e.host}</Row>
-                <Row k="Lead">{[leadName || e.leadName, leadStudentId].filter(Boolean).join(", ")}</Row>
-                <Row k="Faculty">{e.facultyName}</Row>
-                <Row k="University">{[e.university, e.department].filter(Boolean).join(", ")}</Row>
-                <Row k="Verification">
-                    {`${by("verified")} auto-verified, ${by("cleared")} cleared by lead, ${by("rejected")} not credited, ${by("noproof")} no proof, ${by("noshow")} no-show`}
-                </Row>
-            </dl>
-            {record.evidence.length ? (
-                <div className="fc-ev">
-                    {record.evidence.map((ev) => (
-                        <div key={ev.url || ev.name}>
-                            {/* eslint-disable-next-line @next/next/no-img-element -- signed S3 links of uploaded evidence */}
-                            <div className="t">{ev.type.startsWith("image/") && ev.url ? <img src={ev.url} alt="" /> : ev.name.split(".").pop()?.toUpperCase()}</div>
-                            {ev.caption}
-                        </div>
-                    ))}
-                </div>
-            ) : null}
-        </div>
-    );
-}
-
-/** A student in the faculty review: photo, times, flags, caption, hours and the reject toggle. */
-export function ReviewRow({ p, busy, onToggle }: { p: QciReviewRow; busy?: boolean; onToggle?: (p: QciReviewRow) => void }) {
-    const out = p.checkOutAt || p.adjustedOutAt;
-    const leadRejected = p.leadDecision === "rejected";
-    return (
-        <div className="person top" data-review={p.id}>
-            <span className="av lg" style={kvars(nameTint(p.name))}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed S3 links of uploaded evidence */}
-                {p.proofUrl ? <img src={p.proofUrl} alt="" /> : p.name.slice(0, 1).toUpperCase()}
-            </span>
-            <div className="who">
-                <b>
-                    {p.name}
-                    {p.isLead ? " (activity lead)" : ""}
-                </b>
-                <small>{p.studentId || "Student ID"}</small>
-                <small>
-                    In {qciTimeOf(p.checkInAt)}, out {qciTimeOf(out)}
-                    {p.adjustedOutAt && !p.checkOutAt ? " (set by lead)" : ""}
-                </small>
-                {(p.flags ?? []).map((f) => (
-                    <span key={f} className="flag">
-                        {f}
-                    </span>
-                ))}
-                <small>{p.isLead ? "Proof: the event evidence above" : `“${p.proofCaption || ""}”`}</small>
-            </div>
-            <div className="side">
-                {p.facultyRejected || leadRejected ? null : <span className="hrs">{qciFormatHours(p.minutes ?? 0)} h</span>}
-                {p.facultyRejected ? (
-                    <>
-                        <span className="pill bad">Rejected by you</span>
-                        {onToggle ? (
-                            <button type="button" className="rm" disabled={busy} onClick={() => onToggle(p)}>
-                                Undo
-                            </button>
-                        ) : null}
-                    </>
-                ) : leadRejected ? (
-                    <span className="pill bad">Rejected by lead</span>
-                ) : onToggle ? (
-                    <button type="button" className="btn sm danger" disabled={busy} onClick={() => onToggle(p)}>
-                        Reject
-                    </button>
-                ) : null}
-            </div>
-        </div>
-    );
-}
-
-export function TickLi({ ok, children }: { ok: boolean; children: ReactNode }) {
-    return (
-        <li>
-            <span className={`ic${ok ? "" : " no"}`}>{ok ? <Icon name="tick" /> : "!"}</span>
-            <span>{children}</span>
-        </li>
-    );
-}
-
-/** SHA-256 of a file, so the same photo used by two students can be spotted (empty if unavailable). */
-export async function qciFileHash(file: File): Promise<string> {
-    try {
-        const buf = await file.arrayBuffer();
-        const digest = await crypto.subtle.digest("SHA-256", buf);
-        return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-    } catch {
-        return "";
-    }
-}
-
-export function RouteModal({ onClose }: { onClose: () => void }) {
-    useEffect(() => {
-        const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
-    return (
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" onClick={(e) => e.target === e.currentTarget && onClose()}>
-            <div className="box narrow">
-                <header>
-                    <h2 id="mTitle">Which route should I use?</h2>
-                    <button type="button" className="x" onClick={onClose} aria-label="Close">
-                        ×
-                    </button>
-                </header>
-                <ul className="checks">
-                    <li>
-                        <span className="ic num">1</span>
-                        <span>
-                            <b>Quick log.</b> A one-day activity already completed, alone or with a small team. The lead enters everyone.
-                        </span>
-                    </li>
-                    <li>
-                        <span className="ic num">2</span>
-                        <span>
-                            <b>Open event.</b> A large one-day activity set up before the day. Students register, check in and add proof themselves.
-                        </span>
-                    </li>
-                    <li>
-                        <span className="ic num">3</span>
-                        <span>
-                            <b>Structured project.</b> Multi-week work with a full report.
-                        </span>
-                    </li>
-                </ul>
-                <div style={{ marginTop: 16 }}>
-                    <button type="button" className="btn primary" onClick={onClose} autoFocus>
-                        Got it
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-/** Page shell: ribbon, back link, title, the form card and the summary aside. */
-export function QciShell({
-    stage,
-    title,
-    sub,
-    backHref = QUICK_WORK_HREF,
-    backLabel = "← Quick Impact Log",
-    summary,
-    footer,
-    children,
-    toast,
-}: {
-    stage: QciStage;
-    title: string;
-    sub: string;
-    backHref?: string;
-    backLabel?: string;
-    summary?: ReactNode;
-    footer?: ReactNode;
-    children: ReactNode;
-    toast?: string;
-}) {
-    const [route, setRoute] = useState(false);
-    return (
-        <div className={`qcio ${fraunces.variable}`} data-track={Math.min(6, QCI_TRACK_AT[stage])} data-testid="qci-open-event">
-            <div className="ribbon" aria-hidden="true" />
-            <div className="wrap">
-                <div className="topbar">
-                    <Link className="back" href={backHref}>
-                        {backLabel}
-                    </Link>
-                    <button type="button" className="linkbtn" onClick={() => setRoute(true)}>
-                        Which route should I use?
-                    </button>
-                </div>
-                <section className="head">
-                    <h1 id="pageTitle">{title || "Open event"}</h1>
-                    <p id="pageSub">{sub}</p>
-                </section>
-                <div className={summary ? "grid" : "grid one"}>
-                    <section className="card" id="formCard">
-                        <div id="body">{children}</div>
-                        {footer ? <footer className="f">{footer}</footer> : null}
-                    </section>
-                    {summary}
-                </div>
-                <p className="foot">CIEL PK Quick Community Impact (QCI), open event. Hours count only after faculty approval and CIEL PK final approval.</p>
-            </div>
-            {route ? <RouteModal onClose={() => setRoute(false)} /> : null}
-            <div className={`toast${toast ? " show" : ""}`} role="status" aria-live="polite">
-                {toast}
-            </div>
-        </div>
-    );
+/** The server's messages for a failed call (the first is shown as a toast). */
+export function errorsOf(e: unknown): string[] {
+    if (e instanceof QciApiError) return e.messages;
+    return [e instanceof Error ? e.message : "Something went wrong. Try again."];
 }
 
 export function useToast(): [string, (msg: string) => void] {
     const [msg, setMsg] = useState("");
     useEffect(() => {
         if (!msg) return;
-        const t = window.setTimeout(() => setMsg(""), 3400);
+        const t = window.setTimeout(() => setMsg(""), 3800);
         return () => window.clearTimeout(t);
     }, [msg]);
     return [msg, setMsg];
 }
 
+export function downloadFile(name: string, content: string, type: string) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ---------------- layout ---------------- */
+
+export function Timeline({ stage }: { stage: QciStage }) {
+    const at = qciTimelineAt(stage);
+    return (
+        <div className="steps no-print" aria-label="Event progress">
+            {QCI_TIMELINE.map((t, n) => (
+                <div key={t} className={`step${n < at ? " done" : n === at ? " on" : ""}`}>
+                    {String(n + 1).padStart(2, "0")} · {t}
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/** Page frame: back link, stage tag, timeline, content, toast. */
+export function QciPage({
+    stage,
+    children,
+    toast,
+    backHref = QUICK_WORK_HREF,
+    backLabel = "← Quick Impact",
+    narrow = false,
+    timeline = true,
+}: {
+    stage: QciStage | null;
+    children: ReactNode;
+    toast?: string;
+    backHref?: string;
+    backLabel?: string;
+    narrow?: boolean;
+    timeline?: boolean;
+}) {
+    return (
+        <div className="qcx" data-testid="qci-open-event">
+            <div className={`wrap${narrow ? " narrow" : ""}`}>
+                <div className="top no-print">
+                    <div>
+                        <span className="eyebrow">CIEL PK · QCI Express</span>
+                        <div>
+                            <Link className="back" href={backHref}>
+                                {backLabel}
+                            </Link>
+                        </div>
+                    </div>
+                    {stage ? <span className="tag">{QCI_STAGE_LABEL[stage]}</span> : null}
+                </div>
+                {stage && timeline ? <Timeline stage={stage} /> : null}
+                {children}
+            </div>
+            {toast ? (
+                <div className="toast" role="status" aria-live="polite">
+                    {toast}
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+export function Hero({ kicker, title, desc, children }: { kicker: string; title: string; desc?: string; children?: ReactNode }) {
+    return (
+        <section className="hero">
+            <div className="eyebrow">{kicker}</div>
+            <h1>{title || "New event"}</h1>
+            {desc ? <p>{desc}</p> : null}
+            {children}
+        </section>
+    );
+}
+
+/** Date, time, venue and goals as pills under the hero title. */
+export function EventPills({ e }: { e: Pick<QciEventPublic, "eventDate" | "startTime" | "endTime" | "location" | "sdgs"> }) {
+    const items = [e.eventDate, e.startTime && e.endTime ? `${e.startTime}–${e.endTime} PKT` : "", e.location, e.sdgs?.length ? e.sdgs.map((n) => `SDG ${n}`).join(", ") : ""].filter(Boolean);
+    return (
+        <div className="pillrow">
+            {items.map((x) => (
+                <span className="tag" key={x}>
+                    {x}
+                </span>
+            ))}
+        </div>
+    );
+}
+
+export function Card({ title, children, className = "", testId }: { title?: ReactNode; children: ReactNode; className?: string; testId?: string }) {
+    return (
+        <section className={`card ${className}`} data-testid={testId}>
+            {title ? <h2>{title}</h2> : null}
+            {children}
+        </section>
+    );
+}
+
+export function Notice({ tone = "", children }: { tone?: "" | "warn" | "good" | "bad"; children: ReactNode }) {
+    return <div className={`notice ${tone}`}>{children}</div>;
+}
+
+export function Tag({ tone = "", children }: { tone?: "" | "good" | "warn" | "bad"; children: ReactNode }) {
+    return <span className={`tag ${tone}`}>{children}</span>;
+}
+
+export function Stats({ items }: { items: Array<[ReactNode, string]> }) {
+    return (
+        <div className="stats">
+            {items.map(([v, l]) => (
+                <div className="stat" key={l}>
+                    <strong>{v}</strong>
+                    <small>{l}</small>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+export function Metric({ k, children }: { k: ReactNode; children: ReactNode }) {
+    return (
+        <div className="metric">
+            <span>{k}</span>
+            <b>{children}</b>
+        </div>
+    );
+}
+
+export function Modal({ title, onClose, wide = false, children }: { title: ReactNode; onClose: () => void; wide?: boolean; children: ReactNode }) {
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => {
+            if (ev.key === "Escape") onClose();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [onClose]);
+    return (
+        <div
+            className="backdrop"
+            role="presentation"
+            onClick={(ev) => {
+                if (ev.target === ev.currentTarget) onClose();
+            }}
+        >
+            <div className={`modal${wide ? " wide" : ""}`} role="dialog" aria-modal="true">
+                <div className="row between">
+                    <h2>{title}</h2>
+                    <button type="button" className="btn outline small" onClick={onClose}>
+                        Close
+                    </button>
+                </div>
+                {children}
+            </div>
+        </div>
+    );
+}
+
+export function TrailList({ trail }: { trail: QciTrailLine[] }) {
+    if (!trail.length) return null;
+    return (
+        <details>
+            <summary>Record trail ({trail.length})</summary>
+            {trail.map((t, i) => (
+                <p className="mini" key={`${t.at}-${i}`}>
+                    {pktTime(t.at)} · <b>{t.who}</b> {t.what}
+                </p>
+            ))}
+        </details>
+    );
+}
+
+/* ---------------- form kit ---------------- */
+
+/** A labelled field with its inline error and optional character count. */
+export function Field({
+    id,
+    label,
+    optional,
+    hint,
+    error,
+    count,
+    children,
+}: {
+    id: string;
+    label: ReactNode;
+    optional?: boolean;
+    hint?: ReactNode;
+    error?: string;
+    count?: string;
+    children: ReactNode;
+}) {
+    return (
+        <div className={`field${error ? " invalid" : ""}`} id={`f-${id}`}>
+            <label className="lbl" htmlFor={id}>
+                {label}
+                {optional ? <span className="opt">optional</span> : null}
+            </label>
+            {hint ? <small className="hint">{hint}</small> : null}
+            {children}
+            <div className="fieldfoot">
+                <small className="err">{error || ""}</small>
+                {count ? <small className="count">{count}</small> : null}
+            </div>
+        </div>
+    );
+}
+
+/** Text, number, date, time or a textarea, with the design's error and counter. */
+export function Fld({
+    id,
+    label,
+    value,
+    onChange,
+    error,
+    max,
+    placeholder,
+    area = false,
+    rows = 2,
+    type = "text",
+    optional,
+    hint,
+    inputMode,
+    min,
+    step,
+}: {
+    id: string;
+    label: ReactNode;
+    value: string;
+    onChange: (v: string) => void;
+    error?: string;
+    max?: number;
+    placeholder?: string;
+    area?: boolean;
+    rows?: number;
+    type?: string;
+    optional?: boolean;
+    hint?: ReactNode;
+    inputMode?: "numeric" | "decimal" | "email" | "text";
+    min?: number;
+    step?: number | "any";
+}) {
+    return (
+        <Field id={id} label={label} optional={optional} hint={hint} error={error} count={area && max ? `${value.length}/${max}` : undefined}>
+            {area ? (
+                <textarea id={id} value={value} maxLength={max} rows={rows} placeholder={placeholder} onChange={(ev) => onChange(ev.target.value)} />
+            ) : (
+                <input id={id} type={type} value={value} maxLength={max} placeholder={placeholder} inputMode={inputMode} min={min} step={step} onChange={(ev) => onChange(ev.target.value)} />
+            )}
+        </Field>
+    );
+}
+
+/** A group of choices (no single input to point a label at). */
+export function Group({ id, label, optional, hint, error, children }: { id: string; label: ReactNode; optional?: boolean; hint?: ReactNode; error?: string; children: ReactNode }) {
+    return (
+        <div className={`field${error ? " invalid" : ""}`} id={`f-${id}`}>
+            <span className="lbl" id={`l-${id}`}>
+                {label}
+                {optional ? <span className="opt">optional</span> : null}
+            </span>
+            {hint ? <small className="hint">{hint}</small> : null}
+            {children}
+            <div className="fieldfoot">
+                <small className="err">{error || ""}</small>
+            </div>
+        </div>
+    );
+}
+
+/** Tap-to-choose chips: many (checkbox) or one (radio, `single`); `seg` for a segmented control. */
+export function Chips({
+    name,
+    options,
+    value,
+    onChange,
+    single = false,
+    seg = false,
+}: {
+    name: string;
+    options: readonly string[];
+    value: string[];
+    onChange: (next: string[]) => void;
+    single?: boolean;
+    seg?: boolean;
+}) {
+    return (
+        <div className={`chips${seg ? " seg" : ""}`} role="group" aria-labelledby={`l-${name}`}>
+            {options.map((o) => (
+                <label className="chip" key={o}>
+                    <input
+                        type={single ? "radio" : "checkbox"}
+                        name={name}
+                        value={o}
+                        checked={value.includes(o)}
+                        onChange={() => onChange(single ? [o] : value.includes(o) ? value.filter((x) => x !== o) : [...value, o])}
+                    />
+                    <span>{o}</span>
+                </label>
+            ))}
+        </div>
+    );
+}
+
+export function SdgDot({ n }: { n: number }) {
+    return (
+        <span className="sdgdot" style={{ background: QCI_SDG_COLORS[n - 1] }} title={QCI_SDG_NAMES[n - 1]}>
+            {n}
+        </span>
+    );
+}
+
+/** Up to three goals; the first one tapped is the main goal. */
+export function SdgPicker({ value, onChange, onLimit, max = 3 }: { value: number[]; onChange: (next: number[]) => void; onLimit?: () => void; max?: number }) {
+    return (
+        <div className="sdgs" role="group">
+            {QCI_SDG_NAMES.map((g, i) => {
+                const n = i + 1;
+                const at = value.indexOf(n);
+                return (
+                    <button
+                        type="button"
+                        key={n}
+                        className={`sdg${at >= 0 ? " on" : ""}`}
+                        aria-pressed={at >= 0}
+                        title={g}
+                        onClick={() => {
+                            if (at >= 0) onChange(value.filter((x) => x !== n));
+                            else if (value.length >= max) onLimit?.();
+                            else onChange([...value, n]);
+                        }}
+                    >
+                        <i style={{ background: QCI_SDG_COLORS[i] }}>{n}</i>
+                        <span>{g}</span>
+                        {at === 0 ? <em>Main</em> : null}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+export function SdgLine({ list }: { list: number[] }) {
+    if (!list.length) return <span className="ph">None chosen yet</span>;
+    return (
+        <div>
+            {list.map((n, i) => (
+                <span className="sdgpill" key={n}>
+                    <SdgDot n={n} />
+                    {QCI_SDG_NAMES[n - 1]}
+                    {i === 0 ? <em>Main</em> : null}
+                </span>
+            ))}
+        </div>
+    );
+}
+
+/** Numbered steps with a tick once a step has nothing missing. */
+export function Stepper({ labels, current, done, onGo }: { labels: string[]; current: number; done: boolean[]; onGo: (n: number) => void }) {
+    return (
+        <div className="stepper">
+            {labels.map((t, i) => (
+                <button type="button" key={t} className={`${current === i + 1 ? "on" : ""}${done[i] ? " ok" : ""}`} onClick={() => onGo(i + 1)}>
+                    <b>{done[i] ? "✓" : i + 1}</b>
+                    <span>{t}</span>
+                </button>
+            ))}
+        </div>
+    );
+}
+
+/** Scroll to the first field with an error and focus its control. */
+export function focusFirstError(fields: string[]) {
+    const first = fields[0] && document.getElementById(`f-${fields[0]}`);
+    if (!first) return;
+    first.scrollIntoView({ block: "center" });
+    first.querySelector<HTMLElement>("input,textarea,select,button")?.focus({ preventScroll: true });
+}
+
+/* ---------------- opportunity card and event context ---------------- */
+
+export type QciOppInput = {
+    activityType: string;
+    title: string;
+    description: string;
+    eventDate: string;
+    startTime: string;
+    endTime: string;
+    breakMinutes: number | string;
+    mode: string;
+    location: string;
+    city: string;
+    need: string;
+    beneficiaryGroups: string[];
+    peopleTarget: number | string | null;
+    sdgs: number[];
+    host: string;
+    capacity: number | string;
+};
+
+/** The card students see; also the live preview while the team lead types. */
+export function OppCard({ e }: { e: QciOppInput }) {
+    const m = scheduledMinutes(e);
+    const when = whenLine(e);
+    const ph = (t: string) => <span className="ph">{t}</span>;
+    const cap = Number(e.capacity);
+    const reach = e.peopleTarget === "" || e.peopleTarget == null ? "" : String(e.peopleTarget);
+    const where = e.location
+        ? `${e.location}${e.city && !e.location.toLowerCase().includes(e.city.toLowerCase()) ? `, ${e.city}` : ""}`
+        : "";
+    const row = (k: string, v: ReactNode) => (
+        <div className="opprow">
+            <span>{k}</span>
+            <div>{v}</div>
+        </div>
+    );
+    return (
+        <div className="oppcard" data-testid="qci-opp-card">
+            <div className="opphead">
+                <span className="tag">{e.activityType || "Type of work"}</span>
+                <h3>{e.title || "Your event title"}</h3>
+                <p>{e.description || "What volunteers will do appears here."}</p>
+            </div>
+            <div className="oppbody">
+                {row("When", when || ph("Date and time"))}
+                {row(
+                    "Where",
+                    where ? (
+                        <>
+                            {where} <span className="muted">· {e.mode || "Physical"}</span>
+                        </>
+                    ) : (
+                        ph("Venue")
+                    ),
+                )}
+                {row(
+                    "You earn",
+                    m != null ? (
+                        <>
+                            <b>{fmtMinutes(m)}</b> <span className="muted">· check in once with the event code</span>
+                        </>
+                    ) : (
+                        ph("Hours from start and end time")
+                    ),
+                )}
+                {row("Why", e.need || ph("The need it addresses"))}
+                {row(
+                    "Benefits",
+                    e.beneficiaryGroups.length ? (
+                        <>
+                            {e.beneficiaryGroups.join(", ")}
+                            {reach ? <span className="muted"> · about {reach} people</span> : null}
+                        </>
+                    ) : (
+                        ph("Who benefits")
+                    ),
+                )}
+                {row(
+                    "Goals",
+                    e.sdgs.length ? (
+                        <>
+                            {e.sdgs.map((n) => (
+                                <SdgDot n={n} key={n} />
+                            ))}{" "}
+                            <span className="muted">{QCI_SDG_NAMES[e.sdgs[0] - 1]}</span>
+                        </>
+                    ) : (
+                        ph("SDGs")
+                    ),
+                )}
+                {e.host ? row("With", e.host) : null}
+                {row("Places", Number.isInteger(cap) && cap > 0 ? `${cap} volunteers` : ph("How many can join"))}
+            </div>
+        </div>
+    );
+}
+
+export function oppOf(e: QciEventPublic): QciOppInput {
+    return {
+        activityType: e.activityType,
+        title: e.title,
+        description: e.description,
+        eventDate: e.eventDate,
+        startTime: e.startTime,
+        endTime: e.endTime,
+        breakMinutes: e.breakMinutes,
+        mode: e.mode,
+        location: e.location,
+        city: e.city,
+        need: e.need,
+        beneficiaryGroups: e.beneficiaryGroups ?? [],
+        peopleTarget: e.peopleTarget,
+        sdgs: e.sdgs ?? [],
+        host: e.host,
+        capacity: e.capacity,
+    };
+}
+
+export function planFundsText(f: QciPlannedFunds | null | undefined): string {
+    if (!f?.any) return "None";
+    return [f.kinds.join(", "), f.amount !== "" ? `about PKR ${Number(f.amount).toLocaleString()}` : "", f.sources].filter(Boolean).join(" · ");
+}
+
+/** Faculty supervisor, host and planned support (team lead, faculty and CIEL PK). */
+export function EventContext({ e }: { e: QciEventPublic }) {
+    return (
+        <>
+            <Metric k="Faculty supervisor">{[e.facultyName, e.facultyEmail].filter(Boolean).join(" · ")}</Metric>
+            {e.host ? (
+                <>
+                    <Metric k="Host / partner">{[e.host, e.hostType].filter(Boolean).join(" · ")}</Metric>
+                    <Metric k="Contact">{[e.hostContact, e.hostReach].filter(Boolean).join(" · ") || "Not given"}</Metric>
+                    <Metric k="They provide">
+                        {(e.hostRoles ?? []).join(", ") || "Not specified"}
+                        {e.partnerRequired ? " · confirmation required" : ""}
+                    </Metric>
+                </>
+            ) : null}
+            <Metric k="Who can register">{e.audienceLabel}</Metric>
+            <Metric k="Funds and support planned">{planFundsText(e.plannedFunds)}</Metric>
+        </>
+    );
+}
+
+/* ---------------- impact snapshot and collective record ---------------- */
+
+/** The headline numbers for the event (live preview while wrapping up; every review screen). */
+export function Snapshot({
+    e,
+    volunteers,
+    minutes,
+    results,
+    reached,
+    summary,
+    sdgs,
+}: {
+    e: Pick<QciEventPublic, "activityType" | "title" | "eventDate" | "location">;
+    volunteers: number;
+    minutes: number;
+    results: Array<{ n: string; what: string }>;
+    reached: number | string | null;
+    summary: string;
+    sdgs: number[];
+}) {
+    const res = results.filter((x) => Number(x.n) > 0 && x.what.trim());
+    const people = reached === "" || reached == null ? null : Number(reached);
+    return (
+        <div className="oppcard" data-testid="qci-snapshot">
+            <div className="opphead">
+                <span className="tag">{e.activityType}</span>
+                <h3>{e.title}</h3>
+                <p>
+                    {e.eventDate} · {e.location}
+                </p>
+            </div>
+            <div className="oppbody">
+                <div className="snap">
+                    <div>
+                        <b>{volunteers}</b>
+                        <small>volunteers took part</small>
+                    </div>
+                    <div>
+                        <b>{fmtMinutes(minutes)}</b>
+                        <small>person-hours</small>
+                    </div>
+                    {res.map((x, i) => (
+                        <div key={`${x.what}-${i}`}>
+                            <b>{Number(x.n).toLocaleString()}</b>
+                            <small>{x.what}</small>
+                        </div>
+                    ))}
+                    {people != null && Number.isFinite(people) && people >= 0 ? (
+                        <div>
+                            <b>{people.toLocaleString()}</b>
+                            <small>people reached</small>
+                        </div>
+                    ) : null}
+                </div>
+                <p style={{ fontSize: 13 }} className={summary ? "" : "ph"}>
+                    {summary || "Your summary appears here."}
+                </p>
+                <div style={{ marginTop: 10 }}>
+                    {sdgs.map((n) => (
+                        <SdgDot n={n} key={n} />
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+export function fundsReceivedText(r: QciReport, withSources = true): string {
+    const f = r.funds;
+    if (!f?.any) return "None reported";
+    const cash = Number(f.cash) || 0;
+    const ink = Number(f.inkind) || 0;
+    return [
+        [cash ? `PKR ${cash.toLocaleString()} cash` : "", ink ? `PKR ${ink.toLocaleString()} in kind (estimate)` : ""].filter(Boolean).join(" + "),
+        f.kinds.join(", "),
+        withSources ? f.sources : "",
+        f.records ? "records held" : "",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+}
+
+/** "Collective impact record": snapshot, attendance check, hours, plan, partner, funds, difference, photos. */
+export function SummaryCard({ e, report, roster, stats, verified }: { e: QciEventPublic; report: QciReport; roster: QciParticipant[]; stats: QciStats; verified: boolean }) {
+    const listed = roster.filter((p) => p.state === "present" || p.state === "confirmed");
+    const auto = listed.filter((p) => p.source === "auto").length;
+    const byCode = listed.filter((p) => p.via === "code").length;
+    const byHand = listed.filter((p) => p.via === "lead" || p.via === "faculty").length;
+    return (
+        <Card title="Collective impact record" testId="qci-summary-card">
+            <div className="split">
+                <div>
+                    <Snapshot e={e} volunteers={stats.checkedIn} minutes={stats.minutes} results={report.results} reached={report.peopleReached} summary={report.summary} sdgs={report.sdgs.length ? report.sdgs : e.sdgs} />
+                </div>
+                <div>
+                    <Metric k={`${verified ? "Verified" : "Provisional"} person-hours`}>{fmtMinutes(stats.minutes)}</Metric>
+                    <Metric k="Attendance check">
+                        {byCode} by event code · {byHand} added by hand
+                    </Metric>
+                    <Metric k="Hours">
+                        {fmtMinutes(e.standardMinutes)} standard · {auto} automatic, {listed.length - auto} adjusted
+                    </Metric>
+                    <Metric k="Went as planned?">
+                        {report.status || "Not reported"}
+                        {report.changeNote ? ` — ${report.changeNote}` : ""}
+                    </Metric>
+                    {e.host ? (
+                        <Metric k={`${e.host} took part`}>
+                            {report.hostPart || "Not reported"}
+                            {report.hostNote ? ` — ${report.hostNote}` : ""}
+                        </Metric>
+                    ) : null}
+                    <Metric k="Funds and support">{fundsReceivedText(report)}</Metric>
+                    <h3 style={{ marginTop: 14 }}>Difference made</h3>
+                    <p>{report.difference || "Not reported"}</p>
+                    {report.next ? (
+                        <>
+                            <h3 style={{ marginTop: 12 }}>Next</h3>
+                            <p>{report.next}</p>
+                        </>
+                    ) : null}
+                </div>
+            </div>
+            {report.photos.length ? (
+                <div className="gallery">
+                    {report.photos.map((p, i) =>
+                        p.view ? (
+                            <a key={p.url} href={p.view} target="_blank" rel="noopener noreferrer">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={p.view} alt={`Event photo ${i + 1}`} />
+                            </a>
+                        ) : null,
+                    )}
+                </div>
+            ) : null}
+        </Card>
+    );
+}
+
+/* ---------------- event code ---------------- */
+
+export function CodeDigits({ code, big = false }: { code: string; big?: boolean }) {
+    return (
+        <div className={`codebox${big ? " big" : ""}`} aria-label={`Event code ${code.split("").join(" ")}`}>
+            {code.split("").map((d, i) => (
+                <b key={i}>{d}</b>
+            ))}
+        </div>
+    );
+}
+
+/** The event code on a big screen, with a QR that opens the event and fills the code in. */
+export function BigCodeModal({ title, code, joinCode, onClose }: { title: string; code: string; joinCode: string | null; onClose: () => void }) {
+    const link = typeof window !== "undefined" && joinCode ? `${window.location.origin}${QUICK_WORK_HREF}?join=${joinCode}&c=${code}` : "";
+    return (
+        <Modal title="Event code" onClose={onClose} wide>
+            <p className="muted" style={{ textAlign: "center" }}>
+                {title}
+            </p>
+            <CodeDigits code={code} big />
+            <p style={{ textAlign: "center" }}>Open CIEL PK → your event → enter this code</p>
+            {link ? (
+                <div className="qr" aria-label="QR code that opens the event with the code filled in">
+                    <QRCode value={link} size={168} />
+                    <small>Or scan to open the event with the code filled in</small>
+                </div>
+            ) : null}
+        </Modal>
+    );
+}
+
+/* ---------------- attendance list ---------------- */
+
+export type RosterFilter = "" | "present" | "waiting" | "asked" | "changed" | "signals" | "out";
+const FILTERS: Array<[RosterFilter, string]> = [
+    ["present", "Checked in"],
+    ["waiting", "No check-in"],
+    ["asked", "Asked to be added"],
+    ["changed", "Hours adjusted"],
+    ["signals", "Needs a look"],
+    ["out", "Left or not credited"],
+];
+const PAGE = 20;
+const listedOf = (p: QciParticipant) => p.state === "present" || p.state === "confirmed";
+
+export function rosterMatches(p: QciParticipant, query: string, filter: RosterFilter): boolean {
+    if (!`${p.name} ${p.studentId}`.toLowerCase().includes(query.trim().toLowerCase())) return false;
+    switch (filter) {
+        case "present":
+            return listedOf(p);
+        case "waiting":
+            return p.state === "registered";
+        case "asked":
+            return p.state === "registered" && p.asked;
+        case "changed":
+            return listedOf(p) && p.source !== "auto";
+        case "signals":
+            return listedOf(p) && p.flags.length > 0;
+        case "out":
+            return p.state === "withdrawn" || p.state === "removed";
+        default:
+            return true;
+    }
+}
+
+export function ParticipantBadge({ p, stage }: { p: QciParticipant; stage: QciStage }) {
+    const b = attendanceLabel(p.state, stage, p.asked);
+    return <Tag tone={b.tone}>{b.label}</Tag>;
+}
+
+/** Search, filter, page through and (for the team lead during wrap-up) select participants in bulk. */
+export function Roster({
+    rows,
+    stage,
+    canEdit,
+    bulk,
+    onReview,
+    onBulk,
+    filter: controlledFilter,
+    onFilterChange,
+}: {
+    rows: QciParticipant[];
+    stage: QciStage;
+    canEdit: boolean;
+    bulk: boolean;
+    onReview: (p: QciParticipant) => void;
+    onBulk?: (kind: "present" | "hours" | "remove", ids: string[]) => void;
+    /** Controlled filter (e.g. "Show" on the asked-to-be-added notice); uncontrolled when omitted. */
+    filter?: RosterFilter;
+    onFilterChange?: (f: RosterFilter) => void;
+}) {
+    const [query, setQuery] = useState("");
+    const [ownFilter, setOwnFilter] = useState<RosterFilter>("");
+    const filter = controlledFilter ?? ownFilter;
+    const setFilter = (f: RosterFilter) => (onFilterChange ? onFilterChange(f) : setOwnFilter(f));
+    const [page, setPage] = useState(0);
+    const [picked, setSelected] = useState<Set<string>>(new Set());
+    const matching = useMemo(() => rows.filter((p) => rosterMatches(p, query, filter)), [rows, query, filter]);
+    const pages = Math.max(1, Math.ceil(matching.length / PAGE));
+    const at = Math.min(page, pages - 1);
+    const slice = matching.slice(at * PAGE, at * PAGE + PAGE);
+    const canPick = (p: QciParticipant) => !p.isLead && (p.state === "registered" || p.state === "present");
+    const toggle = (id: string, on: boolean) =>
+        setSelected((s) => {
+            const n = new Set(s);
+            if (on) n.add(id);
+            else n.delete(id);
+            return n;
+        });
+    // Selections never outlive the rows (a refresh after a bulk change).
+    const selected = useMemo(() => new Set([...picked].filter((id) => rows.some((r) => r.id === id && canPick(r)))), [picked, rows]);
+    return (
+        <div data-testid="qci-roster">
+            <div className="row" style={{ margin: "14px 0" }}>
+                <div style={{ flex: 1, minWidth: 150 }}>
+                    <input
+                        aria-label="Search participants"
+                        placeholder="Search name or ID"
+                        value={query}
+                        onChange={(ev) => {
+                            setQuery(ev.target.value);
+                            setPage(0);
+                        }}
+                    />
+                </div>
+                <div style={{ flex: 1, minWidth: 140 }}>
+                    <select
+                        aria-label="Filter participants"
+                        value={filter}
+                        onChange={(ev) => {
+                            setFilter(ev.target.value as RosterFilter);
+                            setPage(0);
+                        }}
+                    >
+                        <option value="">Everyone</option>
+                        {FILTERS.map(([k, t]) => (
+                            <option key={k} value={k}>
+                                {t}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            </div>
+            {bulk && onBulk ? (
+                <div className="row between">
+                    <small>{selected.size} selected</small>
+                    <div className="row">
+                        <button
+                            type="button"
+                            className="btn outline small"
+                            onClick={() => setSelected((s) => new Set([...s, ...slice.filter(canPick).map((p) => p.id)]))}
+                        >
+                            Select page
+                        </button>
+                        <button type="button" className="btn small" disabled={!selected.size} onClick={() => onBulk("present", [...selected])}>
+                            Mark present
+                        </button>
+                        <button type="button" className="btn outline small" disabled={!selected.size} onClick={() => onBulk("hours", [...selected])}>
+                            Set hours
+                        </button>
+                        <button type="button" className="btn danger small" disabled={!selected.size} onClick={() => onBulk("remove", [...selected])}>
+                            Remove
+                        </button>
+                    </div>
+                </div>
+            ) : null}
+            <div className="tablewrap">
+                <table>
+                    <thead>
+                        <tr>
+                            {bulk ? <th>Select</th> : null}
+                            <th>Participant</th>
+                            <th>Attendance</th>
+                            <th>Hours</th>
+                            <th>Signals</th>
+                            <th />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {slice.map((p) => (
+                            <tr key={p.id}>
+                                {bulk ? (
+                                    <td>
+                                        {canPick(p) ? (
+                                            <input type="checkbox" aria-label={`Select ${p.name}`} checked={selected.has(p.id)} onChange={(ev) => toggle(p.id, ev.target.checked)} />
+                                        ) : (
+                                            "—"
+                                        )}
+                                    </td>
+                                ) : null}
+                                <td>
+                                    <b>{p.name}</b>
+                                    {p.isLead ? (
+                                        <>
+                                            {" "}
+                                            <Tag>Team lead</Tag>
+                                        </>
+                                    ) : null}
+                                    <div className="muted">{p.studentId || "—"}</div>
+                                </td>
+                                <td>
+                                    <ParticipantBadge p={p} stage={stage} />
+                                    {listedOf(p) && p.via !== "code" ? <div className="muted mini">{QCI_VIA_LABEL[p.via] || ""}</div> : null}
+                                </td>
+                                <td>
+                                    {listedOf(p) ? (
+                                        <>
+                                            {fmtMinutes(p.minutes)}
+                                            {p.source !== "auto" ? <div className="muted mini">{QCI_SOURCE_LABEL[p.source]}</div> : null}
+                                        </>
+                                    ) : (
+                                        "—"
+                                    )}
+                                </td>
+                                <td>{p.flags.join("; ") || "—"}</td>
+                                <td>
+                                    <button type="button" className="btn outline small" onClick={() => onReview(p)}>
+                                        {canEdit && !(bulk && p.isLead) ? "Edit" : "View"}
+                                    </button>
+                                </td>
+                            </tr>
+                        ))}
+                        {!slice.length ? (
+                            <tr>
+                                <td colSpan={bulk ? 6 : 5} className="empty">
+                                    No matching participants
+                                </td>
+                            </tr>
+                        ) : null}
+                    </tbody>
+                </table>
+            </div>
+            <div className="row between" style={{ marginTop: 12 }}>
+                <small>
+                    {matching.length} records · page {at + 1} of {pages}
+                </small>
+                <div className="row">
+                    <button type="button" className="btn outline small" disabled={at === 0} onClick={() => setPage(at - 1)}>
+                        Previous
+                    </button>
+                    <button type="button" className="btn outline small" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>
+                        Next
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/**
+ * One participant: badge, hours and source, check-in, signals, history. When `actor` may edit:
+ * set hours or remove (checked in), mark present or decline a request (no check-in). Always with a reason.
+ */
+export function ReviewModal({
+    p,
+    stage,
+    actor,
+    standard,
+    cap,
+    busy,
+    onAction,
+    onClose,
+}: {
+    p: QciParticipant;
+    stage: QciStage;
+    actor: "lead" | "faculty" | null;
+    standard: number;
+    cap: number;
+    busy: boolean;
+    onAction: (action: "hours" | "remove" | "present" | "decline", minutes: number | undefined, reason: string) => void;
+    onClose: () => void;
+}) {
+    const on = listedOf(p);
+    const h = on ? (p.minutes ?? standard) : standard;
+    const [hh, setHh] = useState(String(Math.floor(h / 60)));
+    const [mm, setMm] = useState(String(h % 60));
+    const [reason, setReason] = useState("");
+    const [err, setErr] = useState("");
+    const editable = actor && !(actor === "lead" && p.isLead) && (on || p.state === "registered");
+    const act = (kind: "hours" | "remove" | "present" | "decline") => {
+        if (!reason.trim()) return setErr("Add a short reason.");
+        let minutes: number | undefined;
+        if (kind === "hours") {
+            const r = readHours(hh, mm, cap);
+            if ("error" in r) return setErr(r.error);
+            if (r.minutes === p.minutes) return setErr("Hours are unchanged.");
+            minutes = r.minutes;
+        }
+        setErr("");
+        onAction(kind, minutes, reason.trim());
+    };
+    return (
+        <Modal title={p.name} onClose={onClose}>
+            <div className="row">
+                <ParticipantBadge p={p} stage={stage} />
+                {p.isLead ? <Tag>Team lead</Tag> : null}
+                {on ? <Tag>{`${fmtMinutes(p.minutes)} · ${QCI_SOURCE_LABEL[p.source]}`}</Tag> : null}
+            </div>
+            <Metric k="ID · department">{[p.studentId || "—", p.department || "—"].join(" · ")}</Metric>
+            <Metric k="Registered">
+                {pktTime(p.registeredAt)} PKT{p.late ? " · after the event" : ""}
+                {p.walkIn ? " · walk-in" : ""}
+            </Metric>
+            <Metric k="Check-in">{on ? `${QCI_VIA_LABEL[p.via] || "Recorded"}${p.checkInAt ? ` · ${pktTime(p.checkInAt)} PKT` : ""}` : "None recorded"}</Metric>
+            {p.flags.length ? <Notice tone="warn">{p.flags.join(" · ")}</Notice> : null}
+            {p.note ? <p className="muted">Latest note: {p.note}</p> : null}
+            {p.creditNote ? <p className="muted">Not credited: {p.creditNote}</p> : null}
+            {editable ? (
+                <>
+                    {on ? (
+                        <div className="grid">
+                            <Fld id="editH" label="Hours" type="number" value={hh} onChange={setHh} inputMode="numeric" min={0} step={1} />
+                            <Fld id="editM" label="Minutes" type="number" value={mm} onChange={setMm} inputMode="numeric" min={0} step={1} />
+                        </div>
+                    ) : null}
+                    <Fld
+                        id="decisionReason"
+                        label="Reason (required)"
+                        area
+                        max={300}
+                        value={reason}
+                        onChange={setReason}
+                        placeholder={on ? "What supports this change?" : "E.g. on the supervisor’s paper list; phone had no signal"}
+                        error={err}
+                    />
+                    <div className="row">
+                        {on ? (
+                            <>
+                                <button type="button" className="btn" disabled={busy} onClick={() => act("hours")}>
+                                    Save hours
+                                </button>
+                                <button type="button" className="btn danger" disabled={busy} onClick={() => act("remove")}>
+                                    Remove from attendance
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                <button type="button" className="btn" disabled={busy} onClick={() => act("present")}>
+                                    Mark present
+                                </button>
+                                {actor === "lead" && p.asked ? (
+                                    <button type="button" className="btn outline" disabled={busy} onClick={() => act("decline")}>
+                                        Decline request
+                                    </button>
+                                ) : null}
+                            </>
+                        )}
+                    </div>
+                </>
+            ) : actor === "lead" && p.isLead ? (
+                <Notice>You cannot change your own record here. Update your own hours from your participant view; faculty confirms them.</Notice>
+            ) : null}
+            <details>
+                <summary>History</summary>
+                {p.changes.length ? (
+                    p.changes.map((x, i) => (
+                        <p className="mini" key={`${x.at}-${i}`}>
+                            {pktTime(x.at)} · {x.decision}
+                            {x.basis ? ` — ${x.basis}` : ""}
+                        </p>
+                    ))
+                ) : (
+                    <p className="muted">No changes.</p>
+                )}
+            </details>
+        </Modal>
+    );
+}
+
+/** The same change to many participants; only those it applies to are changed. Reason required. */
+export function BulkModal({
+    kind,
+    rows,
+    ids,
+    standard,
+    cap,
+    busy,
+    onApply,
+    onClose,
+}: {
+    kind: "present" | "hours" | "remove";
+    rows: QciParticipant[];
+    ids: string[];
+    standard: number;
+    cap: number;
+    busy: boolean;
+    onApply: (targets: string[], minutes: number | undefined, reason: string) => void;
+    onClose: () => void;
+}) {
+    const targets = rows.filter((p) => ids.includes(p.id) && !p.isLead && p.state === (kind === "present" ? "registered" : "present"));
+    const [hh, setHh] = useState(String(Math.floor(standard / 60)));
+    const [mm, setMm] = useState(String(standard % 60));
+    const [reason, setReason] = useState("");
+    const [err, setErr] = useState("");
+    const title = { present: "Add to attendance", hours: "Set hours", remove: "Remove from attendance" }[kind];
+    const apply = () => {
+        if (!reason.trim()) return setErr("Add a short reason.");
+        let minutes: number | undefined;
+        if (kind === "hours") {
+            const r = readHours(hh, mm, cap);
+            if ("error" in r) return setErr(r.error);
+            minutes = r.minutes;
+        }
+        onApply(
+            targets.map((t) => t.id),
+            minutes,
+            reason.trim(),
+        );
+    };
+    return (
+        <Modal title={title} onClose={onClose}>
+            {targets.length ? (
+                <>
+                    <p>
+                        <b>{targets.length}</b> of {ids.length} selected{" "}
+                        {kind === "present"
+                            ? "did not check in. They will be marked present with the standard hours."
+                            : kind === "hours"
+                              ? "are checked in and will get these hours."
+                              : "are checked in. They will be removed and get no hours."}
+                    </p>
+                    {kind === "hours" ? (
+                        <>
+                            <div className="grid">
+                                <Fld id="bulkH" label="Hours" type="number" value={hh} onChange={setHh} inputMode="numeric" min={0} step={1} />
+                                <Fld id="bulkM" label="Minutes" type="number" value={mm} onChange={setMm} inputMode="numeric" min={0} step={1} />
+                            </div>
+                            <small>Maximum for this event: {fmtMinutes(cap)}.</small>
+                        </>
+                    ) : null}
+                    <Fld
+                        id="bulkReason"
+                        label="Reason (required)"
+                        area
+                        max={300}
+                        value={reason}
+                        onChange={setReason}
+                        placeholder={kind === "present" ? "E.g. on the supervisor’s paper list; phones had no signal" : kind === "hours" ? "E.g. this group left at 11:00" : "E.g. checked in but left straight away"}
+                        error={err}
+                    />
+                    <button type="button" className={`btn${kind === "remove" ? " danger" : ""}`} disabled={busy} onClick={apply}>
+                        Apply
+                    </button>
+                </>
+            ) : (
+                <p>{kind === "present" ? "None of the selected people are waiting to be added." : "None of the selected people are checked in."}</p>
+            )}
+        </Modal>
+    );
+}
+
+/** Standard hours for everyone whose hours are automatic (when the event ran shorter). */
+export function StandardHoursModal({ standard, cap, busy, onSave, onClose }: { standard: number; cap: number; busy: boolean; onSave: (minutes: number) => void; onClose: () => void }) {
+    const [hh, setHh] = useState(String(Math.floor(standard / 60)));
+    const [mm, setMm] = useState(String(standard % 60));
+    const [err, setErr] = useState("");
+    return (
+        <Modal title="Standard hours for this event" onClose={onClose}>
+            <p className="muted">Use this if the event ran shorter than scheduled. It applies to everyone whose hours are automatic; individual changes stay as they are.</p>
+            <div className="grid">
+                <Fld id="stdH" label="Hours" type="number" value={hh} onChange={setHh} inputMode="numeric" min={0} step={1} />
+                <Fld id="stdM" label="Minutes" type="number" value={mm} onChange={setMm} inputMode="numeric" min={0} step={1} error={err} />
+            </div>
+            <small>Scheduled maximum: {fmtMinutes(cap)}.</small>
+            <div className="row" style={{ marginTop: 12 }}>
+                <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => {
+                        const r = readHours(hh, mm, cap);
+                        if ("error" in r) return setErr(r.error);
+                        onSave(r.minutes);
+                    }}
+                >
+                    Save standard hours
+                </button>
+            </div>
+        </Modal>
+    );
+}
+
+/* ---------------- calendar ---------------- */
+
+/** "Add to calendar" (participants), plus the summary-due date for the team lead. */
+export function CalendarCard({ e, forLead }: { e: QciEventPublic; forLead: boolean }) {
+    const start = pktInstant(e.eventDate, e.startTime);
+    const end = pktInstant(e.eventDate, e.endTime);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+    const canSave = e.stage === "open" || e.stage === "live";
+    const due = e.summaryDueAt ? Date.parse(e.summaryDueAt) : Number.NaN;
+    const canDeadline = forLead && ["open", "live", "proof"].includes(e.stage) && Number.isFinite(due);
+    const part = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString("en", { ...o, timeZone: "Asia/Karachi" });
+    const save = (kind: "event" | "deadline") => {
+        const ics =
+            kind === "event"
+                ? qciIcs({
+                      uid: `${e.id}-event@cielpk.com`,
+                      start,
+                      end,
+                      summary: `${e.title} · CIEL PK QCI`,
+                      description: "Take part in the event. Check in once with the event code shown at the venue. No check-out or report. Your hours are added automatically afterwards.",
+                      location: e.location,
+                      alarms: ["-P1D", "-PT2H"],
+                  })
+                : qciIcs({
+                      uid: `${e.id}-deadline@cielpk.com`,
+                      start: due,
+                      end: due + 15 * 60000,
+                      summary: `QCI: Submit event summary — ${e.title}`,
+                      description: "Check attendance and submit the event summary. Participants are credited only after it is submitted.",
+                      location: "CIEL PK dashboard",
+                      alarms: ["-PT6H"],
+                  });
+        downloadFile(`${e.title.replace(/[^\w-]+/g, "-").slice(0, 40) || "event"}-${kind}.ics`, ics, "text/calendar;charset=utf-8");
+    };
+    if (!canSave && !canDeadline) return null;
+    return (
+        <Card title={forLead ? "Event calendar" : "Your calendar"} className="no-print">
+            <div className="calendar-line">
+                <div className="calendar-date">
+                    <b>{e.eventDate.slice(8, 10)}</b>
+                    <small>{part(start, { month: "short" })}</small>
+                </div>
+                <div>
+                    <strong>{e.title}</strong>
+                    <div className="muted">
+                        {e.eventDate} · {e.startTime}–{e.endTime} PKT
+                    </div>
+                    <div className="muted">{e.location}</div>
+                </div>
+            </div>
+            {canSave ? (
+                <>
+                    <button type="button" className="btn outline" onClick={() => save("event")}>
+                        Add event to calendar (.ics)
+                    </button>
+                    <p className="muted mini">Optional calendar alarms: 1 day and 2 hours before.</p>
+                </>
+            ) : null}
+            {canDeadline ? (
+                <>
+                    <div className="line" />
+                    <div className="calendar-line">
+                        <div className="calendar-date deadline">
+                            <b>{part(due, { day: "2-digit" })}</b>
+                            <small>{part(due, { month: "short" })}</small>
+                        </div>
+                        <div>
+                            <strong>Event summary due</strong>
+                            <div className="muted">{pktTime(e.summaryDueAt)} PKT</div>
+                            <div className="muted">Team lead only · attendance · what happened · support and proof</div>
+                        </div>
+                    </div>
+                    <button type="button" className="btn outline" onClick={() => save("deadline")}>
+                        Save summary due date (.ics)
+                    </button>
+                    <p className="muted mini">Optional alarm 6 hours before. Participants have no deadline.</p>
+                </>
+            ) : null}
+        </Card>
+    );
+}
+
+/* ---------------- faculty endorsement ---------------- */
+
 export type QciEndorseMode = "" | "return" | "reject";
 
 /**
- * Faculty's one decision before registration opens, on the dashboard and on the no-sign-in email
- * page: endorse, ask for changes (the lead revises and sends again), or reject (final). Asking for
- * changes and rejecting each need a note for the lead.
+ * Faculty's one decision before registration opens (dashboard and the no-sign-in email page):
+ * endorse, return to the team lead (needs feedback), or reject (final, needs a reason).
  */
 export function EndorseDecision({
     busy,
@@ -1108,14 +1302,10 @@ export function EndorseDecision({
     const [mode, setMode] = useState<QciEndorseMode>(initialMode);
     const [note, setNote] = useState("");
     const [localErr, setLocalErr] = useState("");
-    const pick = (m: QciEndorseMode) => {
-        setMode(m);
-        setLocalErr("");
-    };
     const send = () => {
         if (!mode) return;
         if (!note.trim()) {
-            setLocalErr(mode === "reject" ? "Add a short reason so the lead knows why." : "Add a short note so the lead knows what to change.");
+            setLocalErr(mode === "reject" ? "Add a short reason so the team lead knows why." : "Add feedback so the team lead knows what to change.");
             return;
         }
         onDecide(mode, note.trim());
@@ -1123,48 +1313,67 @@ export function EndorseDecision({
     const shown = localErr ? [localErr, ...errors.filter((e) => e !== localErr)] : errors;
     return (
         <div data-testid="qci-endorse-decision">
-            <Errors errors={shown} />
+            {shown.length ? <Notice tone="bad">{shown.join(" ")}</Notice> : null}
             {mode ? (
                 <>
-                    <label className="l" htmlFor="uiNote">
-                        {mode === "reject" ? "Reason for the lead" : "What should the lead change?"} <span className="req">*</span>
-                    </label>
-                    <textarea
-                        className="in"
-                        id="uiNote"
-                        autoFocus
-                        maxLength={400}
+                    <Fld
+                        id="facultyReason"
+                        label={mode === "reject" ? "Reason for the team lead" : "Feedback for the team lead"}
+                        area
+                        max={400}
                         value={note}
-                        onChange={(ev) => setNote(ev.target.value)}
-                        placeholder={mode === "reject" ? "For example: this is not a university-coordinated activity." : "For example: please move it to a Saturday and add the host email."}
+                        onChange={setNote}
+                        placeholder={mode === "reject" ? "For example: this is not a university-coordinated activity." : "For example: please move it to a Saturday and add the host."}
                     />
-                    <p className="hint">
+                    <p className="muted mini">
                         {mode === "reject"
-                            ? "Rejecting is final: registration never opens and the lead cannot send this event again."
-                            : "The event goes back to the lead as a draft. They edit it and send it to you again."}
+                            ? "Rejecting is final: registration never opens and the event cannot be sent again."
+                            : "The event goes back to the team lead as a draft. They edit it and send it again."}
                     </p>
-                    <div className="actbar">
-                        <button type="button" className={`btn${mode === "reject" ? " danger" : " primary"}`} disabled={busy} onClick={send} data-testid={mode === "reject" ? "qci-reject-confirm" : "qci-return-confirm"}>
-                            {busy ? "Saving…" : mode === "reject" ? "Reject the event" : "Send back for changes"}
+                    <div className="row" style={{ marginTop: 10 }}>
+                        <button type="button" className={`btn${mode === "reject" ? " danger" : ""}`} disabled={busy} onClick={send} data-testid={mode === "reject" ? "qci-reject-confirm" : "qci-return-confirm"}>
+                            {busy ? "Saving…" : mode === "reject" ? "Reject the event" : "Return to team lead"}
                         </button>
-                        <button type="button" className="btn" disabled={busy} onClick={() => pick("")}>
+                        <button type="button" className="btn outline" disabled={busy} onClick={() => setMode("")}>
                             Cancel
                         </button>
                     </div>
                 </>
             ) : (
-                <div className="actbar">
-                    <button type="button" className="btn primary" disabled={busy} onClick={() => onDecide("endorse", "")} data-testid="qci-endorse">
+                <div className="row">
+                    <button type="button" className="btn" disabled={busy} onClick={() => onDecide("endorse", "")} data-testid="qci-endorse">
                         {busy ? "Saving…" : "Endorse and open registration"}
                     </button>
-                    <button type="button" className="btn" disabled={busy} onClick={() => pick("return")} data-testid="qci-return">
-                        Ask for changes
+                    <button type="button" className="btn outline" disabled={busy} onClick={() => setMode("return")} data-testid="qci-return">
+                        Return to team lead
                     </button>
-                    <button type="button" className="btn danger" disabled={busy} onClick={() => pick("reject")} data-testid="qci-reject">
+                    <button type="button" className="btn danger" disabled={busy} onClick={() => setMode("reject")} data-testid="qci-reject">
                         Reject
                     </button>
                 </div>
             )}
+        </div>
+    );
+}
+
+/** The endorsement request faculty read: context, hours, how attendance works, and the card students see. */
+export function EndorsementRequest({ e, children }: { e: QciEventPublic; children: ReactNode }) {
+    return (
+        <div className="split">
+            <div>
+                <Card title="Endorsement request">
+                    <p className="muted">Check that this is genuine community work, the timing is right and you can supervise it.</p>
+                    <EventContext e={e} />
+                    <Metric k="Hours per volunteer">{fmtMinutes(e.scheduledMinutes)}</Metric>
+                    <Notice>
+                        Attendance check: each participant enters a 4-digit event code shown at the venue on the day. Hours are added only for those who check in; the team lead can add someone by hand, with a reason you will see.
+                    </Notice>
+                    {children}
+                </Card>
+            </div>
+            <div>
+                <OppCard e={oppOf(e)} />
+            </div>
         </div>
     );
 }

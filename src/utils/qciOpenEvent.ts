@@ -1,96 +1,117 @@
 /**
- * QCI open event (CIEL_PK_QCI_Open_Event_v4): constants, wording and pure helpers shared by the lead,
- * faculty and student screens. The backend repeats every rule; these only give instant feedback.
+ * QCI Express V11 (open event): constants, wording and pure helpers shared by the team lead,
+ * participant, faculty and CIEL PK screens. The backend repeats every rule; these only give instant
+ * feedback while typing.
  *
  * No imports, so the node:test suite loads it directly.
  */
 
-/** "rejected": faculty did not endorse it. Final: registration never opens and it cannot be sent again. */
-export type QciStage = "draft" | "endorse" | "open" | "live" | "proof" | "faculty" | "host" | "ciel" | "approved" | "rejected";
+/**
+ * Stored stages: draft → endorse → open (registration) → live (event day, check-in open) → proof
+ * (team lead wrap-up) → faculty → ciel (CIEL PK) → approved. `rejected` and `cancelled` are final;
+ * `host` is a legacy stage shown as CIEL PK review.
+ */
+export type QciStage = "draft" | "endorse" | "open" | "live" | "proof" | "faculty" | "host" | "ciel" | "approved" | "rejected" | "cancelled";
 export type QciAudience = "university" | "any";
+export type QciMode = "Physical" | "Online" | "Hybrid";
 
-export const QCI_MAX = { participants: 500, sdgs: 5 } as const;
-export const QCI_TRACK = ["Create", "Endorse", "Register", "Attend", "Proof", "Faculty", "CIEL PK"] as const;
-export const QCI_ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"] as const;
-export const QCI_TRACK_AT: Record<QciStage, number> = { draft: 0, endorse: 1, open: 2, live: 3, proof: 4, faculty: 5, host: 6, ciel: 6, approved: 7, rejected: 1 };
 export const QCI_STAGE_LABEL: Record<QciStage, string> = {
     draft: "Draft",
-    endorse: "Waiting for faculty endorsement",
+    endorse: "Faculty endorsement",
     open: "Registration open",
-    live: "Check-in live",
-    proof: "Proof window open",
-    faculty: "With faculty for review",
-    host: "Waiting for host acknowledgement",
-    ciel: "With CIEL PK for final approval",
-    approved: "Approved · hours credited",
-    rejected: "Not endorsed by faculty",
-};
-export const QCI_STAGE_PILL: Record<QciStage, string> = {
-    draft: "Draft",
-    endorse: "Endorsement",
-    open: "Open",
-    live: "Live",
-    proof: "Proof",
-    faculty: "Faculty",
-    host: "Host",
-    ciel: "CIEL PK",
+    live: "Event day · check-in open",
+    proof: "Team lead wrap-up",
+    faculty: "Faculty review",
+    host: "CIEL PK review",
+    ciel: "CIEL PK review",
     approved: "Approved",
-    rejected: "Rejected",
+    rejected: "Not endorsed",
+    cancelled: "Cancelled",
 };
 
-export const QCI_ACTIVITY_TYPES = [
-    "Tree plantation drive",
-    "Awareness campaign",
-    "Pinktober event",
-    "Community clean-up",
-    "Donation drive",
-    "Community outreach",
-    "Other service activity",
+/** The five-step timeline: Create · Register & check in · Wrap up · Verify · Recognize. */
+export const QCI_TIMELINE = ["Create", "Register & check in", "Wrap up", "Verify", "Recognize"] as const;
+export function qciTimelineAt(stage: QciStage): number {
+    switch (stage) {
+        case "open":
+        case "live":
+            return 1;
+        case "proof":
+            return 2;
+        case "faculty":
+        case "host":
+        case "ciel":
+            return 3;
+        case "approved":
+            return 4;
+        default:
+            return 0;
+    }
+}
+
+export const QCI_MAX = {
+    participants: 3000,
+    sdgs: 3,
+    title: 80,
+    description: 240,
+    need: 200,
+    venue: 80,
+    city: 50,
+    faculty: 60,
+    facultyEmail: 80,
+    partner: 80,
+    hostContact: 60,
+    hostReach: 80,
+    fundSources: 120,
+    changeNote: 160,
+    summary: 400,
+    resultWhat: 60,
+    results: 3,
+    difference: 300,
+    hostNote: 160,
+    next: 200,
+    rfSources: 160,
+    photos: 3,
+    reason: 300,
+} as const;
+
+export const QCI_TYPES = [
+    "Environmental conservation",
+    "Education and literacy",
+    "Healthcare and awareness",
+    "Food distribution",
+    "Fundraising",
+    "Digital literacy",
+    "Skills development",
+    "Inclusion and accessibility",
+    "Community research",
+    "Infrastructure improvement",
+    "Animal welfare",
+    "Other",
 ] as const;
-export const QCI_OTHER = "Other service activity";
-export const QCI_TEMPLATES: Array<{ label: string; type: string; sdg: number | null; icon: QciIconName; k: number }> = [
-    { label: "Tree drive", type: "Tree plantation drive", sdg: 15, icon: "tree", k: 7 },
-    { label: "Awareness campaign", type: "Awareness campaign", sdg: null, icon: "megaphone", k: 2 },
-    { label: "Pinktober", type: "Pinktober event", sdg: 3, icon: "ribbon", k: 3 },
-    { label: "Clean-up", type: "Community clean-up", sdg: 11, icon: "bin", k: 4 },
-    { label: "Donation drive", type: "Donation drive", sdg: 1, icon: "heart", k: 5 },
-    { label: "Other", type: QCI_OTHER, sdg: null, icon: "plus", k: 1 },
-];
-export const QCI_RADII = [100, 150, 300, 500] as const;
-export const QCI_IN_BEFORE = [15, 30, 60] as const;
-export const QCI_IN_CLOSE: Array<[string, string]> = [
-    ["15", "15 minutes after the start"],
-    ["30", "30 minutes after the start"],
-    ["60", "1 hour after the start"],
-    ["end", "When the event ends"],
-];
-export const QCI_OUT_OPEN: Array<[string, string]> = [
-    ["any", "Any time after check-in"],
-    ["30", "30 minutes before the end"],
-    ["15", "15 minutes before the end"],
-];
-export const QCI_OUT_AFTER = [15, 30, 60] as const;
+export const QCI_GROUPS = [
+    "Children",
+    "Youth / students",
+    "Women",
+    "Older people",
+    "Persons with disabilities",
+    "Low-income families",
+    "Patients",
+    "Local community",
+    "Animals",
+    "Environment",
+] as const;
+export const QCI_MODES: readonly QciMode[] = ["Physical", "Online", "Hybrid"];
+export const QCI_HOST_TYPES = ["University department", "School", "NGO", "Company", "Government", "Community organization", "Other"] as const;
+export const QCI_HOST_ROLES = ["Venue", "Supervision", "Materials", "Funding", "Access to beneficiaries"] as const;
+export const QCI_FUND_KINDS = ["Cash donations", "Sponsorship", "In-kind goods", "Equipment or venue", "Self-funded by the team"] as const;
+export const QCI_PLAN_OPTIONS = ["As planned", "With changes", "Only partly"] as const;
+export const QCI_HOST_PART = ["Yes", "Partly", "No"] as const;
 export const QCI_AUDIENCES: Array<[QciAudience, string]> = [
-    ["university", "Students of my university only"],
+    ["university", "Students of my university"],
     ["any", "Any CIEL student with the link"],
 ];
-export const QCI_DEPARTMENTS = [
-    "Computer Science",
-    "Software Engineering",
-    "Electrical Engineering",
-    "Business Administration",
-    "Economics",
-    "Education",
-    "Psychology",
-    "Social Work",
-    "Environmental Science",
-    "Public Health",
-    "Mass Communication",
-    "English",
-    "Law",
-    "Pharmacy",
-    "Architecture",
-];
+
 export const QCI_SDG_NAMES = [
     "No Poverty",
     "Zero Hunger",
@@ -109,377 +130,309 @@ export const QCI_SDG_NAMES = [
     "Life on Land",
     "Peace, Justice and Strong Institutions",
     "Partnerships for the Goals",
-];
-const SDG_COLORS = ["#E5243B", "#DDA63A", "#4C9F38", "#C5192D", "#FF3A21", "#26BDE2", "#FCC30B", "#A21942", "#FD6925", "#DD1367", "#FD9D24", "#BF8B2E", "#3F7E44", "#0A97D9", "#56C02B", "#00689D", "#19486A"];
-const SDG_INK = new Set([2, 3, 6, 7, 9, 11, 12, 14, 15]);
-export function sdgStyle(n: number): { background: string; color: string } {
-    return { background: SDG_COLORS[n - 1] || "#999", color: SDG_INK.has(n) ? "#14303B" : "#fff" };
+] as const;
+export const QCI_SDG_COLORS = [
+    "#E5243B",
+    "#DDA63A",
+    "#4C9F38",
+    "#C5192D",
+    "#FF3A21",
+    "#26BDE2",
+    "#FCC30B",
+    "#A21942",
+    "#FD6925",
+    "#DD1367",
+    "#FD9D24",
+    "#BF8B2E",
+    "#3F7E44",
+    "#0A97D9",
+    "#56C02B",
+    "#00689D",
+    "#19486A",
+] as const;
+
+/** Where hours came from, and how a check-in was recorded (design wording). */
+export const QCI_SOURCE_LABEL: Record<string, string> = {
+    auto: "Added automatically",
+    self: "Updated by participant",
+    lead: "Set by team lead",
+    faculty: "Set by faculty",
+};
+export const QCI_VIA_LABEL: Record<string, string> = {
+    code: "Event code",
+    host: "Running the event",
+    lead: "Added by team lead",
+    faculty: "Added by faculty",
+};
+
+/** "3h 0m". */
+export function fmtMinutes(mins: number | null | undefined): string {
+    const m = Math.max(0, Math.round(Number(mins) || 0));
+    return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-export type QciIconName = "tick" | "tree" | "megaphone" | "ribbon" | "bin" | "heart" | "plus" | "star" | "cap" | "user" | "shield" | "photo" | "bell";
-
-/** The event fields the lead edits (form state: numbers as typed strings). */
-export type QciEventForm = {
-    title: string;
-    activityType: string;
-    activityTypeOther: string;
-    eventDate: string;
-    startTime: string;
-    endTime: string;
-    online: boolean;
-    location: string;
-    locationPin: string;
-    radiusMeters: string;
-    host: string;
-    hostEmail: string;
-    sdgs: number[];
-    capacity: string;
-    audience: QciAudience;
-    breakMinutes: string;
-    checkInOpensBefore: string;
-    checkInCloses: string;
-    checkOutOpens: string;
-    checkOutClosesAfter: string;
-    leadStudentId: string;
-    university: string;
-    department: string;
-    facultyName: string;
-    facultyEmail: string;
-};
-
-export const QCI_BLANK_FORM: QciEventForm = {
-    title: "",
-    activityType: "",
-    activityTypeOther: "",
-    eventDate: "",
-    startTime: "",
-    endTime: "",
-    online: false,
-    location: "",
-    locationPin: "",
-    radiusMeters: "150",
-    host: "",
-    hostEmail: "",
-    sdgs: [],
-    capacity: "400",
-    audience: "university",
-    breakMinutes: "0",
-    checkInOpensBefore: "30",
-    checkInCloses: "30",
-    checkOutOpens: "any",
-    checkOutClosesAfter: "30",
-    leadStudentId: "",
-    university: "",
-    department: "",
-    facultyName: "",
-    facultyEmail: "",
-};
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PIN_RE = /^\s*-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?\s*$/;
-
-export function minutesOf(t: string): number {
-    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(t || ""));
+export function minutesOf(time: string): number {
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(time ?? ""));
     return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
 }
 
-/** "9:00 AM" from "09:00" or from minutes of the day. */
-export function t12(v: string | number): string {
-    const m = typeof v === "number" ? v : minutesOf(v);
-    if (!Number.isFinite(m)) return "—";
-    const mm = ((m % 1440) + 1440) % 1440;
-    const h = Math.floor(mm / 60);
-    return `${((h + 11) % 12) + 1}:${String(mm % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+/** Hours each volunteer earns: end − start − breaks (null until both times make sense). */
+export function scheduledMinutes(e: { startTime: string; endTime: string; breakMinutes: number | string }): number | null {
+    const s = minutesOf(e.startTime);
+    const en = minutesOf(e.endTime);
+    if (!Number.isFinite(s) || !Number.isFinite(en) || en <= s) return null;
+    return Math.max(0, en - s - (Number(e.breakMinutes) || 0));
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-export function longDate(d: string): string {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
-    if (!m) return "";
-    const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-    return `${DAYS[dt.getUTCDay()]}, ${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}`;
+/** The PKT instant (epoch ms) of a date and an HH:MM time. */
+export function pktInstant(date: string, time: string): number {
+    const mins = minutesOf(time);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? "")) || !Number.isFinite(mins)) return Number.NaN;
+    return Date.parse(`${date}T00:00:00Z`) + (mins - 5 * 60) * 60 * 1000;
 }
 
-export function pktToday(now: Date = new Date()): string {
-    return new Date(now.getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+/** Today in Pakistan, YYYY-MM-DD. */
+export function pktToday(now = Date.now()): string {
+    return new Date(now + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
-export function activityLabel(v: { activityType: string; activityTypeOther: string }): string {
-    return v.activityType === QCI_OTHER && v.activityTypeOther.trim() ? `Other: ${v.activityTypeOther.trim()}` : v.activityType;
+/** "Mon, 15 Dec 2026 · 09:00–12:00" (PKT). */
+export function whenLine(e: { eventDate: string; startTime: string; endTime: string }): string {
+    const st = pktInstant(e.eventDate, e.startTime);
+    if (!Number.isFinite(st)) return "";
+    const day = new Date(st).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    return `${day} · ${e.startTime}–${e.endTime || "?"}`;
 }
 
-type WindowInput = Pick<QciEventForm, "startTime" | "endTime" | "checkInOpensBefore" | "checkInCloses" | "checkOutOpens" | "checkOutClosesAfter">;
-export function windowsOf(v: WindowInput) {
-    const s = minutesOf(v.startTime);
-    const e = minutesOf(v.endTime);
-    if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null;
-    return {
-        inOpen: s - Number(v.checkInOpensBefore),
-        inClose: v.checkInCloses === "end" ? e : Math.min(e, s + Number(v.checkInCloses)),
-        outOpen: v.checkOutOpens === "any" ? null : Math.max(s, e - Number(v.checkOutOpens)),
-        outClose: e + Number(v.checkOutClosesAfter),
-    };
+/** "15 Dec, 09:00 am" in Pakistan time, for an ISO instant. */
+export function pktTime(iso: string | null | undefined): string {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true });
 }
 
-export function winLine(v: WindowInput): string {
-    const w = windowsOf(v);
-    if (!w) return "Set the start and end time to see the check-in and check-out windows.";
-    return `Check-in ${t12(w.inOpen)} to ${t12(w.inClose)}. Check-out ${w.outOpen === null ? "any time" : `from ${t12(w.outOpen)}`} until ${t12(w.outClose)}.`;
+export function parseSdgs(list: unknown): number[] {
+    return (Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 17);
 }
 
-export function winShort(v: WindowInput, kind: "in" | "out"): string {
-    const w = windowsOf(v);
-    if (!w) return "";
-    return kind === "in" ? `${t12(w.inOpen)} to ${t12(w.inClose)}` : `${w.outOpen === null ? "Any time" : `From ${t12(w.outOpen)}`}, until ${t12(w.outClose)}`;
-}
+const EMAIL_RE = /^\S+@\S+\.\S+$/;
 
-/** Same checks as the backend, in the design's wording. `leadEmail` is the lead's own account email. */
-export function qciCreateErrors(v: QciEventForm, today: string, leadEmail: string): string[] {
-    const e: string[] = [];
-    if (!v.title.trim() || !v.activityType || !v.location.trim() || !v.eventDate) e.push("Enter the event title, type, date and venue.");
-    if (v.eventDate && v.eventDate < today) e.push("Open events are created before they happen. For work already completed, use the Quick Impact Log.");
-    if (v.activityType === QCI_OTHER && !v.activityTypeOther.trim()) e.push("Describe the activity type for “Other”.");
-    const s = minutesOf(v.startTime);
-    const en = minutesOf(v.endTime);
-    if (!Number.isFinite(s) || !Number.isFinite(en) || en <= s) e.push("Choose an end time after the start time on the same day.");
-    if (!v.online && !PIN_RE.test(v.locationPin.trim())) e.push("Pin the venue on the map. Check-in uses the pin to confirm students are on site.");
-    if (v.sdgs.length > QCI_MAX.sdgs) e.push(`Choose up to ${QCI_MAX.sdgs} SDGs.`);
-    if (v.hostEmail.trim() && !EMAIL_RE.test(v.hostEmail.trim())) e.push("Enter a valid host email, or leave it empty.");
-    const cap = Number(v.capacity);
-    if (!Number.isInteger(cap) || cap < 2 || cap > QCI_MAX.participants) e.push(`Capacity must be a whole number between 2 and ${QCI_MAX.participants}.`);
-    const br = Number(v.breakMinutes);
-    if (v.breakMinutes === "" || !Number.isInteger(br) || br < 0 || (Number.isFinite(en - s) && br >= en - s)) e.push("Break minutes must be a whole number shorter than the event.");
-    if (!v.leadStudentId.trim()) e.push("Enter your student ID.");
-    if (!v.university.trim() || !v.department.trim()) e.push("Enter your university and department / programme.");
-    if (!v.facultyName.trim() || !EMAIL_RE.test(v.facultyEmail.trim())) e.push("Enter a coordinating faculty name and valid email.");
-    if (v.facultyEmail.trim() && v.facultyEmail.trim().toLowerCase() === String(leadEmail || "").trim().toLowerCase()) {
-        e.push("The coordinating faculty email cannot be a participant’s email.");
-    }
-    // The lead cannot confirm their own event as its host; the faculty may also be the host contact.
-    const host = v.hostEmail.trim().toLowerCase();
-    if (host && String(leadEmail || "").trim().toLowerCase() === host) {
-        e.push("The host email must be the host organisation’s, not yours.");
-    }
-    return e;
-}
-
-/** Form state → API body (numbers as numbers). */
-export function qciFormToBody(v: QciEventForm) {
-    const num = (x: string) => (x.trim() === "" || !Number.isFinite(Number(x)) ? undefined : Math.trunc(Number(x)));
-    return {
-        title: v.title,
-        activityType: v.activityType,
-        activityTypeOther: v.activityTypeOther,
-        eventDate: v.eventDate,
-        startTime: v.startTime,
-        endTime: v.endTime,
-        online: v.online,
-        location: v.location,
-        locationPin: v.locationPin,
-        radiusMeters: num(v.radiusMeters),
-        host: v.host,
-        hostEmail: v.hostEmail,
-        sdgs: v.sdgs,
-        capacity: num(v.capacity),
-        audience: v.audience,
-        breakMinutes: num(v.breakMinutes),
-        checkInOpensBefore: num(v.checkInOpensBefore),
-        checkInCloses: v.checkInCloses,
-        checkOutOpens: v.checkOutOpens,
-        checkOutClosesAfter: num(v.checkOutClosesAfter),
-        leadStudentId: v.leadStudentId,
-        university: v.university,
-        department: v.department,
-        facultyName: v.facultyName,
-        facultyEmail: v.facultyEmail,
-    };
-}
-
-/** API draft fields → form state. */
-export function qciFormFromDraft(d: Record<string, unknown>): QciEventForm {
-    const s = (k: keyof QciEventForm, fb = "") => (d[k] == null ? fb : String(d[k]));
-    return {
-        ...QCI_BLANK_FORM,
-        title: s("title"),
-        activityType: s("activityType"),
-        activityTypeOther: s("activityTypeOther"),
-        eventDate: s("eventDate"),
-        startTime: s("startTime"),
-        endTime: s("endTime"),
-        online: Boolean(d.online),
-        location: s("location"),
-        locationPin: s("locationPin"),
-        radiusMeters: s("radiusMeters", "150"),
-        host: s("host"),
-        hostEmail: s("hostEmail"),
-        sdgs: Array.isArray(d.sdgs) ? (d.sdgs as unknown[]).map(Number).filter((n) => n >= 1 && n <= 17) : [],
-        capacity: s("capacity", "400"),
-        audience: d.audience === "any" ? "any" : "university",
-        breakMinutes: s("breakMinutes", "0"),
-        checkInOpensBefore: s("checkInOpensBefore", "30"),
-        checkInCloses: s("checkInCloses", "30"),
-        checkOutOpens: s("checkOutOpens", "any"),
-        checkOutClosesAfter: s("checkOutClosesAfter", "30"),
-        leadStudentId: s("leadStudentId"),
-        university: s("university"),
-        department: s("department"),
-        facultyName: s("facultyName"),
-        facultyEmail: s("facultyEmail"),
-    };
-}
-
-/** Stable 1–7 colour index for a name (avatar tint), FNV-1a like the design. */
-export function nameTint(name: string): number {
-    let h = 2166136261;
-    for (let i = 0; i < name.length; i++) {
-        h ^= name.charCodeAt(i);
-        h = Math.imul(h, 16777619);
-    }
-    return 1 + ((h >>> 0) % 7);
-}
-
-export function qciJoinUrl(origin: string, code: string): string {
-    return `${origin.replace(/\/$/, "")}/qci/join/${encodeURIComponent(code)}`;
-}
-
-/* ---------------- phase 2: live check-in ---------------- */
-
-export type QciPersonStatus = "reg" | "onsite" | "left" | "noshow" | "noproof" | "verified" | "flagged" | "cleared" | "rejected";
-
-/** Design wording and pill colour for each attendance status. */
-export const QCI_STATUS_META: Record<QciPersonStatus, [string, "draft" | "ok" | "wait" | "bad"]> = {
-    reg: ["Registered", "draft"],
-    onsite: ["On site", "ok"],
-    left: ["Checked out", "draft"],
-    noshow: ["No-show", "draft"],
-    noproof: ["No proof", "wait"],
-    verified: ["Auto-verified", "ok"],
-    flagged: ["Needs review", "wait"],
-    cleared: ["Cleared by lead", "ok"],
-    rejected: ["Not credited", "bad"],
+/** The create form as the screen holds it (numbers as typed). */
+export type QciEventForm = {
+    title: string;
+    activityType: string;
+    description: string;
+    need: string;
+    beneficiaryGroups: string[];
+    peopleTarget: string;
+    eventDate: string;
+    startTime: string;
+    endTime: string;
+    breakMinutes: string;
+    mode: QciMode;
+    location: string;
+    city: string;
+    capacity: string;
+    audience: QciAudience;
+    facultyName: string;
+    facultyEmail: string;
+    hasHost: boolean;
+    host: string;
+    hostType: string;
+    hostContact: string;
+    hostEmail: string;
+    hostRoles: string[];
+    partnerRequired: boolean;
+    sdgs: number[];
+    fundsAny: boolean;
+    fundKinds: string[];
+    fundAmount: string;
+    fundSources: string;
 };
 
-export const qciEnded = (stage: QciStage) => !["draft", "endorse", "open", "live", "rejected"].includes(stage);
-/** Before registration opens (no join code, no roster): draft, waiting for faculty, or rejected. */
-export const qciPreOpen = (stage: QciStage) => stage === "draft" || stage === "endorse" || stage === "rejected";
+export type QciFieldError = [field: string, message: string];
 
-type AttendanceLike = { checkInAt?: string | null; checkOutAt?: string | null; flags?: string[]; status?: string };
+const wholeOrEmpty = (v: string) => v === "" || (Number.isInteger(Number(v)) && Number(v) >= 0);
 
-/** Before the end: registered / on site / checked out. After: the server's status (no-show, proof, flags, decisions). */
-export function qciStatusOf(p: AttendanceLike, stage: QciStage): QciPersonStatus {
-    if (!qciEnded(stage)) return !p.checkInAt ? "reg" : p.checkOutAt ? "left" : "onsite";
-    if (p.status && p.status in QCI_STATUS_META) return p.status as QciPersonStatus;
-    if (!p.checkInAt) return "noshow";
-    return "noproof";
+/** Missing or invalid fields for each of the three create steps, as [field, message] pairs. */
+export function eventStepErrors(e: QciEventForm, today = ""): [QciFieldError[], QciFieldError[], QciFieldError[]] {
+    const a: QciFieldError[] = [];
+    const b: QciFieldError[] = [];
+    const c: QciFieldError[] = [];
+    if (!e.title.trim()) a.push(["title", "Give the event a short title."]);
+    if (!e.activityType) a.push(["activityType", "Choose the closest type."]);
+    if (!e.description.trim()) a.push(["description", "Say what volunteers will do."]);
+    if (!e.need.trim()) a.push(["need", "Say what need this addresses."]);
+    if (!e.beneficiaryGroups.length) a.push(["beneficiaryGroups", "Choose at least one."]);
+    if (!wholeOrEmpty(e.peopleTarget)) a.push(["peopleTarget", "Use a whole number, or leave it empty."]);
+
+    const s = minutesOf(e.startTime);
+    const en = minutesOf(e.endTime);
+    const breaks = e.breakMinutes === "" ? 0 : Number(e.breakMinutes);
+    if (!e.eventDate) b.push(["eventDate", "Choose the date."]);
+    else if (today && e.eventDate < today) b.push(["eventDate", "Choose a date from today on. Past work goes in the Quick Impact Log."]);
+    if (!e.startTime) b.push(["startTime", "Add a start time."]);
+    if (!e.endTime) b.push(["endTime", "Add an end time."]);
+    else if (Number.isFinite(s) && Number.isFinite(en) && en <= s) b.push(["endTime", "Must be after the start."]);
+    if (!Number.isInteger(breaks) || breaks < 0 || (Number.isFinite(s) && Number.isFinite(en) && en > s && breaks >= en - s)) {
+        b.push(["breakMinutes", "Must be shorter than the event."]);
+    }
+    if (!e.location.trim()) b.push(["location", "Say where it takes place."]);
+    const cap = Number(e.capacity);
+    if (e.capacity === "" || !Number.isInteger(cap) || cap < 1 || cap > QCI_MAX.participants) b.push(["capacity", `Enter a number from 1 to ${QCI_MAX.participants}.`]);
+    if (!e.facultyName.trim()) b.push(["facultyName", "Name the faculty supervisor."]);
+    if (!EMAIL_RE.test(e.facultyEmail.trim())) b.push(["facultyEmail", "Enter a valid email."]);
+    if (e.hasHost && !e.host.trim()) b.push(["host", "Name the organization."]);
+    if (e.hasHost && e.partnerRequired && !e.hostEmail.trim()) b.push(["hostEmail", "Needed to ask for their confirmation."]);
+
+    if (!e.sdgs.length) c.push(["sdgs", "Choose at least one goal."]);
+    if (e.fundsAny && !e.fundKinds.length) c.push(["fundKinds", "Choose at least one."]);
+    if (e.fundsAny && e.fundAmount !== "" && !(Number(e.fundAmount) >= 0)) c.push(["fundAmount", "Use a number, or leave it empty."]);
+    return [a, b, c];
 }
 
-/** Pill wording: "Proof pending" while the proof window is open, "Hours credited" once approved. */
-export function qciStatusLabel(st: QciPersonStatus, stage: QciStage): string {
-    if (st === "noproof" && stage === "proof") return "Proof pending";
-    if (stage === "approved" && (st === "verified" || st === "cleared")) return "Hours credited";
-    return QCI_STATUS_META[st][0];
-}
-
-/** Errors before the lead may submit the record (the server checks the same, in the same words). */
-export function qciCloseErrors(c: {
+/** The wrap-up form as the screen holds it. */
+export type QciReportForm = {
+    status: string;
+    changeNote: string;
     summary: string;
-    evidence: Array<{ caption: string }>;
+    results: Array<{ n: string; what: string }>;
     peopleReached: string;
-    peopleTarget: string;
-    flaggedWaiting: number;
-    consent: boolean;
-    honest: boolean;
-}): string[] {
-    const e: string[] = [];
-    if (!c.summary.trim()) e.push("Describe what the group did.");
-    if (!c.evidence.length) e.push("Attach at least one event photo or document.");
-    if (c.evidence.some((x) => !x.caption.trim())) e.push("Add a short caption to each evidence file.");
-    const n = (v: string) => (v.trim() === "" ? null : Number(v));
-    const reached = n(c.peopleReached);
-    const target = n(c.peopleTarget);
-    if (reached !== null && (!Number.isInteger(reached) || reached < 0)) e.push("People reached must be a non-negative whole number.");
-    else if (reached !== null && reached > 10_000_000) e.push("People reached cannot be more than 10,000,000.");
-    if (target !== null && (!Number.isInteger(target) || target < 1)) e.push("People target must be a whole number of 1 or more, or leave it empty.");
-    else if (target !== null && target > 10_000_000) e.push("People target cannot be more than 10,000,000.");
-    if (c.flaggedWaiting) e.push(`Clear or reject every flagged student: ${c.flaggedWaiting} still waiting.`);
-    if (!c.consent || !c.honest) e.push("Confirm evidence consent and the attendance declaration.");
-    return e;
-}
+    difference: string;
+    sdgs: number[];
+    hostPart: string;
+    hostNote: string;
+    next: string;
+    fundsAny: boolean;
+    fundKinds: string[];
+    cash: string;
+    inkind: string;
+    sources: string;
+    records: boolean;
+    photos: number;
+    listChecked: boolean;
+};
 
-export const QCI_VISIBILITY = ["Faculty, University & CIEL PK only", "Public with consent"] as const;
-export const QCI_CLOSE_MAX = { summary: 1000, caption: 160, evidence: 10 } as const;
-
-export function qciCrowd(rows: AttendanceLike[], stage: QciStage) {
-    const by: Record<QciPersonStatus, number> = { reg: 0, onsite: 0, left: 0, noshow: 0, noproof: 0, verified: 0, flagged: 0, cleared: 0, rejected: 0 };
-    let attended = 0;
-    for (const p of rows) {
-        by[qciStatusOf(p, stage)] += 1;
-        if (p.checkInAt) attended += 1;
+/** Missing items for the wrap-up steps (step 1, attendance, has none of its own). */
+export function reportStepErrors(r: QciReportForm, ctx: { hasPartner: boolean; onList: number }): [QciFieldError[], QciFieldError[], QciFieldError[]] {
+    const b: QciFieldError[] = [];
+    const c: QciFieldError[] = [];
+    if (r.status !== QCI_PLAN_OPTIONS[0] && !r.changeNote.trim()) b.push(["changeNote", "Say briefly what changed."]);
+    if (!r.summary.trim()) b.push(["summary", "Add a short summary."]);
+    const res = r.results.filter((x) => x.n !== "" || x.what.trim());
+    if (!res.length) b.push(["results", "Add at least one result in numbers."]);
+    else if (res.some((x) => !(Number(x.n) > 0) || !x.what.trim())) b.push(["results", "Each result needs a number above zero and what was counted."]);
+    if (!wholeOrEmpty(r.peopleReached)) b.push(["peopleReached", "Use a whole number, or leave it empty."]);
+    if (!r.difference.trim()) b.push(["difference", "Say what difference it made, or that it is too early to tell."]);
+    if (!r.sdgs.length) b.push(["rsdgs", "Choose at least one goal."]);
+    if (ctx.hasPartner && !r.hostPart) b.push(["hostPart", "Choose one."]);
+    if (r.fundsAny) {
+        const cash = r.cash === "" ? 0 : Number(r.cash);
+        const ink = r.inkind === "" ? 0 : Number(r.inkind);
+        if (!r.fundKinds.length) c.push(["rfKinds", "Choose at least one."]);
+        if (!(cash >= 0)) c.push(["rfCash", "Use a number."]);
+        else if (!(ink >= 0)) c.push(["rfInkind", "Use a number."]);
+        else if (cash + ink <= 0) c.push(["rfCash", "Enter the cash received or the value of donated items."]);
+        if (!r.sources.trim()) c.push(["rfSources", "Say who gave it."]);
+        if (!r.records) c.push(["rfRecords", "Confirm that you hold receipts or records."]);
     }
-    return { total: rows.length, attended, by };
+    if (!r.photos) c.push(["photos", "Add at least one photo."]);
+    if (!ctx.onList) c.push(["listChecked", "Nobody is on the attendance list."]);
+    else if (!r.listChecked) c.push(["listChecked", "Tick to confirm the attendance list."]);
+    return [[], b, c];
 }
 
-/** Clock time in Pakistan for an ISO instant ("9:05 AM"). */
-export function qciTimeOf(iso: string | null | undefined): string {
-    if (!iso) return "";
-    const ms = Date.parse(iso);
-    if (!Number.isFinite(ms)) return "";
-    const d = new Date(ms + 5 * 3600 * 1000);
-    return t12(d.getUTCHours() * 60 + d.getUTCMinutes());
+/** Hours typed as hours + minutes: a whole number of minutes from 1 to the maximum, or an error. */
+export function readHours(h: string, m: string, max: number): { minutes: number } | { error: string } {
+    const hh = Number(h);
+    const mm = Number(m);
+    const mins = hh * 60 + mm;
+    if (h === "" || m === "" || !Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || mm < 0 || mm > 59 || mins <= 0 || mins > max) {
+        return { error: `Enter a time between 1 minute and ${fmtMinutes(max)}.` };
+    }
+    return { minutes: mins };
 }
 
-export const qciFormatHours = (m: number) => (Number.isFinite(m) ? Number((m / 60).toFixed(2)).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "0");
-
-/** A random id this browser keeps for itself, so one phone used for two accounts can be spotted. */
-export function qciDeviceId(): string {
-    const KEY = "ciel_qci_device";
-    try {
-        const have = localStorage.getItem(KEY);
-        if (have && /^[A-Za-z0-9_-]{16,80}$/.test(have)) return have;
-        const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-        const bytes = new Uint8Array(24);
-        crypto.getRandomValues(bytes);
-        const id = Array.from(bytes, (b) => abc[b % abc.length]).join("");
-        localStorage.setItem(KEY, id);
-        return id;
-    } catch {
-        return "";
+/** A participant's attendance badge (design wording). */
+export function attendanceLabel(state: string, stage: QciStage, asked: boolean): { label: string; tone: "" | "good" | "warn" | "bad" } {
+    const before = stage === "open" || stage === "live";
+    switch (state) {
+        case "registered":
+            return { label: before ? "Registered" : asked ? "Asked to be added" : "No check-in", tone: before ? "" : "warn" };
+        case "present":
+            return { label: "Checked in", tone: "good" };
+        case "confirmed":
+            return { label: "Confirmed", tone: "good" };
+        case "withdrawn":
+            return { label: "Left before the event", tone: "warn" };
+        default:
+            return { label: "Not credited", tone: "bad" };
     }
 }
 
-/** The phone's location for the venue-radius check, or null when refused or unavailable. */
-export function qciLocation(timeoutMs = 9000): Promise<{ lat: number; lng: number } | null> {
-    return new Promise((resolve) => {
-        if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
-        let done = false;
-        const finish = (v: { lat: number; lng: number } | null) => {
-            if (!done) {
-                done = true;
-                resolve(v);
-            }
-        };
-        const t = setTimeout(() => finish(null), timeoutMs + 500);
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                clearTimeout(t);
-                finish({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-            },
-            () => {
-                clearTimeout(t);
-                finish(null);
-            },
-            { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 },
-        );
-    });
+/** A spreadsheet cell that cannot run as a formula. */
+export function csvCell(x: unknown): string {
+    let s = String(x ?? "");
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
 }
 
-/** The link inside the live QR: the phone's camera opens it and the app checks the student in or out. */
-export function qciCheckUrl(origin: string, joinCode: string, liveCode: string): string {
-    return `${origin.replace(/\/+$/, "")}/qci/check/${encodeURIComponent(joinCode)}?c=${encodeURIComponent(liveCode)}`;
+export function toCsv(rows: unknown[][]): string {
+    return rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
 }
 
-/** Where the event happens: the venue, or for an online event the platform the lead named. */
-export function qciWhere(e: { online: boolean; location: string }): string {
-    return e.location?.trim() || (e.online ? "Online event" : "");
+/* ---------------- calendar (.ics) ---------------- */
+
+function icsStamp(ms: number): string {
+    return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+function icsEscape(v: string): string {
+    return String(v ?? "")
+        .replace(/\\/g, "\\\\")
+        .replace(/\r?\n/g, "\\n")
+        .replace(/,/g, "\\,")
+        .replace(/;/g, "\\;");
+}
+/** Lines longer than 75 bytes are folded (RFC 5545). */
+function icsFold(line: string): string {
+    const out: string[] = [];
+    let part = "";
+    let bytes = 0;
+    const enc = new TextEncoder();
+    for (const ch of line) {
+        const n = enc.encode(ch).length;
+        if (bytes + n > 75) {
+            out.push(part);
+            part = " ";
+            bytes = 1;
+        }
+        part += ch;
+        bytes += n;
+    }
+    out.push(part);
+    return out.join("\r\n");
+}
+
+/** One calendar entry with display alarms (e.g. ["-P1D", "-PT2H"]). Times are epoch ms. */
+export function qciIcs(input: { uid: string; start: number; end: number; summary: string; description: string; location: string; alarms: string[]; now?: number }): string {
+    const lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//CIEL PK//QCI Express//EN",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "BEGIN:VEVENT",
+        `UID:${icsEscape(input.uid)}`,
+        `DTSTAMP:${icsStamp(input.now ?? Date.now())}`,
+        `DTSTART:${icsStamp(input.start)}`,
+        `DTEND:${icsStamp(input.end)}`,
+        `SUMMARY:${icsEscape(input.summary)}`,
+        `DESCRIPTION:${icsEscape(input.description)}`,
+        `LOCATION:${icsEscape(input.location)}`,
+        "STATUS:CONFIRMED",
+    ];
+    for (const trigger of input.alarms) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `TRIGGER:${trigger}`, `DESCRIPTION:${icsEscape(input.summary)}`, "END:VALARM");
+    lines.push("END:VEVENT", "END:VCALENDAR");
+    return `${lines.map(icsFold).join("\r\n")}\r\n`;
 }

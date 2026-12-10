@@ -1,135 +1,199 @@
 import { authenticatedFetch } from "@/utils/api";
-import type { QciAudience, QciStage } from "@/utils/qciOpenEvent";
+import type { QciAudience, QciMode, QciStage } from "@/utils/qciOpenEvent";
 
+/** Planned support on the create form (rough figures). */
+export type QciPlannedFunds = { any: boolean; kinds: string[]; amount: string; sources: string };
+
+/** Event facts. Contacts (faculty email, host contact) only reach the team lead, faculty and CIEL PK. */
 export type QciEventPublic = {
     id: string;
     stage: QciStage;
     title: string;
     leadName: string;
-    leadStudentId?: string;
     activityType: string;
     activityTypeOther: string;
+    description: string;
+    need: string;
+    beneficiaryGroups: string[];
+    peopleTarget: number | null;
     eventDate: string;
     startTime: string;
     endTime: string;
+    breakMinutes: number;
+    /** End − start − breaks: what each volunteer can earn. */
+    scheduledMinutes: number | null;
+    /** What everyone who checked in is credited automatically (the team lead may lower it). */
+    standardMinutes: number;
+    mode: QciMode;
     online: boolean;
     location: string;
-    locationPin: string;
-    radiusMeters: number;
-    host: string;
-    /** The host is asked to confirm after the event (design: "(confirms after the event)"). */
-    hostConfirms?: boolean;
-    sdgs: number[];
+    city: string;
     capacity: number;
     audience: QciAudience;
     audienceLabel: string;
-    breakMinutes: number;
-    checkInOpensBefore: number;
-    checkInCloses: string;
-    checkOutOpens: string;
-    checkOutClosesAfter: number;
+    facultyName: string;
+    host: string;
+    hostType: string;
+    hostRoles: string[];
+    partnerRequired: boolean;
+    sdgs: number[];
+    plannedFunds: QciPlannedFunds;
     university: string;
     department: string;
-    facultyName: string;
     joinCode: string | null;
     sentAt: string | null;
     endorsedAt: string | null;
-    /** Phase 2: when check-in started / the event ended, and when the lead may start check-in. */
-    liveStartedAt?: string | null;
-    endedAt?: string | null;
-    checkInUnlockAt?: string | null;
+    endedAt: string | null;
+    cancelledAt: string | null;
+    checkInOpensAt: string | null;
+    checkInClosesAt: string | null;
+    summaryDueAt: string | null;
+    facultyEmail?: string;
+    hostContact?: string;
+    hostReach?: string;
 };
 
-/** Attendance on a roster row or the student's own registration (phase 2). */
-export type QciAttendance = {
-    marshal: boolean;
+export type QciParticipantState = "registered" | "present" | "confirmed" | "withdrawn" | "removed";
+export type QciChange = { at: string; by: "student" | "lead" | "faculty" | "system"; byUserId: string; decision: string; basis?: string };
+
+/** One participant as the team lead, faculty and CIEL PK see them. */
+export type QciParticipant = {
+    id: string;
+    name: string;
+    studentId: string;
+    department: string;
+    isLead: boolean;
+    walkIn: boolean;
+    late: boolean;
+    asked: boolean;
+    registeredAt: string;
     checkInAt: string | null;
-    checkOutAt: string | null;
-    /** qr | manual | lead | "" */
-    checkInMode: string;
-    gpsOk: boolean | null;
-    sharedDevice: boolean;
-    minutes: number;
+    state: QciParticipantState;
+    via: "code" | "host" | "lead" | "faculty" | "";
+    source: "auto" | "self" | "lead" | "faculty";
+    minutes: number | null;
+    verifiedMinutes: number | null;
+    note: string;
     flags: string[];
-    /* phase 3 */
-    adjustedOutAt?: string | null;
-    status?: string;
-    hasProof?: boolean;
-    proofCaption?: string;
-    proofAt?: string | null;
-    leadDecision?: string;
-    facultyRejected?: boolean;
-    creditedMinutes?: number;
-    creditNote?: string;
+    changes: QciChange[];
+    creditedMinutes: number;
+    creditNote: string;
 };
 
-/** Summary counts every stakeholder sees (no names). */
-export type QciStats = { checkedIn: number; proofs: number; credited: number; minutes: number };
-/** One line of the record trail: who did what, when (ISO). */
+/** Counts every stakeholder sees (no names). */
+export type QciStats = { registered: number; checkedIn: number; waiting: number; asked: number; credited: number; minutes: number };
 export type QciTrailLine = { who: string; what: string; at: string };
 
-export type QciEvidenceFile = { url: string; name: string; type: string; size: number; caption: string };
-export type QciRecord = {
+export type QciPhoto = { url: string; view: string; name: string; type: string; size: number };
+export type QciReportFunds = { any: boolean; kinds: string[]; cash: string; inkind: string; sources: string; records: boolean };
+
+/** The team lead's event summary (wrap-up). */
+export type QciReport = {
+    status: string;
+    changeNote: string;
     summary: string;
-    peopleTarget: number | null;
+    results: Array<{ n: string; what: string }>;
     peopleReached: number | null;
-    visibility: string;
-    evidence: QciEvidenceFile[];
-    consent: boolean;
-    honest: boolean;
+    difference: string;
+    sdgs: number[];
+    hostPart: string;
+    hostNote: string;
+    next: string;
+    funds: QciReportFunds;
+    photos: QciPhoto[];
+    listChecked: boolean;
     submittedAt: string | null;
     returnNote: string;
-    hostConfirmedAt: string | null;
     facultyApprovedAt: string | null;
     cielApprovedAt: string | null;
-    kpis: { attended: number; credited: number; minutes: number; by: Record<string, number> };
 };
-export type QciReviewRow = QciRosterRow & { proofUrl: string };
-/** `proofUrl`: a short-lived link to the photo, sent to the lead only for flagged rows while closing the record. */
-export type QciRosterRow = { id: string; name: string; studentId: string; department: string; isLead: boolean; walkIn: boolean; registeredAt: string; proofUrl?: string } & Partial<QciAttendance>;
-export type QciDeskRow = { id: string; name: string; studentId: string; checkedIn: boolean };
 
-export type QciLeadView = {
+type Shared = { event: QciEventPublic; roster: QciParticipant[]; stats: QciStats; trail: QciTrailLine[]; report: QciReport | null };
+
+export type QciLeadView = Shared & {
     role: "lead";
-    event: QciEventPublic;
+    /** The 4-digit event code (registration and event day only). */
+    eventCode: string | null;
     facultyNote: string;
-    registered: number;
-    roster: QciRosterRow[];
-    record?: QciRecord | null;
-    /** Summary counts and the record trail (every stakeholder). */
-    stats?: QciStats | null;
-    trail?: QciTrailLine[] | null;
 };
-export type QciFacultyView = {
-    role: "faculty";
-    event: QciEventPublic;
-    /** Faculty's own note when they asked for changes or rejected the event. */
-    facultyNote?: string;
-    registered: number;
-    roster: QciRosterRow[];
-    record?: QciRecord | null;
-    review?: { exceptions: QciReviewRow[]; sample: QciReviewRow[]; autoVerified: number } | null;
-    /** Summary counts and the record trail (every stakeholder). */
-    stats?: QciStats | null;
-    trail?: QciTrailLine[] | null;
+export type QciFacultyView = Shared & { role: "faculty"; facultyNote: string };
+export type QciAdminView = Shared & {
+    role: "ciel";
+    facultyNote: string;
+    history: Array<{ action: string; at: string; byUserId: string; note?: string }>;
+    partner: { decision: string; basis: string; hostConfirmedAt: string | null };
+    quickWorkLogId: string | null;
+};
+
+/** The participant's own record (never anyone else's). */
+export type QciMyRegistration = {
+    id: string;
+    state: QciParticipantState;
+    isLead: boolean;
+    walkIn: boolean;
+    late: boolean;
+    asked: boolean;
+    via: QciParticipant["via"];
+    checkInAt: string | null;
+    registeredAt: string;
+    source: QciParticipant["source"];
+    minutes: number | null;
+    note: string;
+    creditedMinutes: number;
+    creditNote: string;
 };
 export type QciJoinView = {
     role: "student";
     event: QciEventPublic;
     registered: number;
     spotsLeft: number;
-    registration: ({ id: string; registeredAt: string; walkIn: boolean; isLead: boolean; proofName?: string; proofUrl?: string } & Partial<QciAttendance>) | null;
-    /** After the event: the lead's description of what the group did. */
-    summary?: string;
-    /** Marshals only, while check-in is live: names and IDs to mark students without a phone. */
-    desk?: QciDeskRow[] | null;
+    standardMinutes: number;
+    registration: QciMyRegistration | null;
+    summary: string;
+    quickWorkLogId: string | null;
     blockReason: string | null;
-    me: { name: string; email: string; studentId: string; department: string; university: string; phone: string } | null;
-    /** Summary counts and the record trail (every stakeholder). */
-    stats?: QciStats | null;
-    trail?: QciTrailLine[] | null;
+    me: { name: string; email: string; studentId: string; department: string; university: string } | null;
 };
-export type QciDraft = Record<string, unknown> & { id: string; stage: QciStage; facultyNote: string; joinCode: string };
+
+/** The team lead's own draft (all editable fields). */
+export type QciDraft = {
+    id: string;
+    stage: QciStage;
+    facultyNote: string;
+    joinCode: string;
+    leadName: string;
+    leadEmail: string;
+    leadUniversity: string;
+    title: string;
+    activityType: string;
+    description: string;
+    need: string;
+    beneficiaryGroups: string[];
+    peopleTarget: number | null;
+    eventDate: string;
+    startTime: string;
+    endTime: string;
+    breakMinutes: number;
+    mode: QciMode;
+    location: string;
+    city: string;
+    capacity: number;
+    audience: QciAudience;
+    facultyName: string;
+    facultyEmail: string;
+    host: string;
+    hostType: string;
+    hostContact: string;
+    hostEmail: string;
+    hostRoles: string[];
+    partnerRequired: boolean;
+    sdgs: number[];
+    plannedFunds: QciPlannedFunds;
+};
+
+/** What the create form saves. */
+export type QciEventSave = Partial<Omit<QciDraft, "id" | "stage" | "facultyNote" | "joinCode" | "leadName" | "leadEmail" | "leadUniversity">>;
+
 export type QciEventCard = {
     id: string;
     title: string;
@@ -142,58 +206,36 @@ export type QciEventCard = {
     capacity: number;
     registered: number;
 };
-export type QciFacultyCard = QciEventCard & { department: string; sentAt: string | null };
+export type QciFacultyCard = QciEventCard & { department: string; leadName: string; sentAt: string | null };
+export type QciAdminCard = QciEventCard & { leadName: string; facultyName: string; university: string; checkedIn: number; updatedAt: string };
+
+export type QciRecordSave = Partial<{
+    status: string;
+    changeNote: string;
+    summary: string;
+    results: Array<{ n: string; what: string }>;
+    peopleReached: number | null;
+    difference: string;
+    sdgs: number[];
+    hostPart: string;
+    hostNote: string;
+    next: string;
+    funds: QciReportFunds;
+    photos: Array<{ url: string; name: string; type: string; size: number }>;
+    listChecked: boolean;
+}>;
+
+export type QciParticipantAction = { action: "hours" | "remove" | "present" | "decline"; minutes?: number; reason: string };
 
 export class QciApiError extends Error {
     constructor(
         public readonly messages: string[],
-        /** Machine-readable reason from the server, e.g. NOT_REGISTERED for a walk-in. */
         public readonly code: string = "",
     ) {
         super(messages[0] || "Something went wrong.");
     }
 }
 
-export type QciLiveCode = { code: string; secondsLeft: number; periodSeconds: number; eventId: string };
-export type QciCheckResult = { kind: "in" | "out"; at: string | null; walkIn: boolean; checks: Array<{ ok: boolean; label: string }>; view: QciJoinView };
-export type QciAdminCard = {
-    id: string;
-    title: string;
-    stage: QciStage;
-    eventDate: string;
-    startTime: string;
-    endTime: string;
-    location: string;
-    leadName: string;
-    facultyName: string;
-    university: string;
-    capacity: number;
-    registered: number;
-    checkedIn: number;
-    updatedAt: string;
-};
-export type QciAdminView = {
-    role: "ciel";
-    event: QciEventPublic;
-    facultyEmail: string;
-    hostEmail: string;
-    registered: number;
-    roster: QciRosterRow[];
-    history: Array<{ action: string; at: string; byUserId: string; note?: string }>;
-    record?: QciRecord | null;
-    host?: { asked: boolean; confirmedAt: string | null; expiresAt: string | null; locked: boolean };
-    review?: {
-        attended: number;
-        signals: Array<{ label: string; count: number }>;
-        reasons: Array<{ reason: string; count: number; cleared: number }>;
-        facultyRejected: number;
-        doubleClaims: string[];
-    } | null;
-    quickWorkLogId?: string | null;
-    /** Summary counts and the record trail (every stakeholder). */
-    stats?: QciStats | null;
-    trail?: QciTrailLine[] | null;
-};
 export type QciHostView = {
     stage: QciStage;
     title: string;
@@ -237,67 +279,53 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 const body = (b: unknown) => JSON.stringify(b ?? {});
+const enc = encodeURIComponent;
 
 export const qciApi = {
+    /* team lead */
     mine: () => call<{ leading: QciEventCard[]; registered: QciEventCard[] }>("/quick-work/open-events/mine"),
-    create: (b: unknown) => call<QciLeadView>("/quick-work/open-events", { method: "POST", body: body(b) }),
-    draft: (id: string) => call<QciDraft>(`/quick-work/open-events/${encodeURIComponent(id)}/draft`),
-    get: (id: string) => call<QciLeadView | QciJoinView>(`/quick-work/open-events/${encodeURIComponent(id)}`),
-    save: (id: string, b: unknown) => call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}`, { method: "PATCH", body: body(b) }),
-    remove: (id: string) => call<{ deleted: boolean }>(`/quick-work/open-events/${encodeURIComponent(id)}`, { method: "DELETE" }),
-    send: (id: string) => call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/send`, { method: "POST" }),
-    withdraw: (id: string) => call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/withdraw`, { method: "POST" }),
-    join: (code: string) => call<QciJoinView>(`/quick-work/open-events/join/${encodeURIComponent(code)}`),
-    register: (code: string, b: { consent: boolean; whatsappReminders?: boolean }) =>
-        call<QciJoinView>(`/quick-work/open-events/join/${encodeURIComponent(code)}/register`, { method: "POST", body: body(b) }),
-    cancel: (id: string) => call<QciJoinView>(`/quick-work/open-events/${encodeURIComponent(id)}/registration/cancel`, { method: "POST" }),
+    create: (b: QciEventSave) => call<QciLeadView>("/quick-work/open-events", { method: "POST", body: body(b) }),
+    draft: (id: string) => call<QciDraft>(`/quick-work/open-events/${enc(id)}/draft`),
+    get: (id: string) => call<QciLeadView | QciJoinView>(`/quick-work/open-events/${enc(id)}`),
+    save: (id: string, b: QciEventSave) => call<QciLeadView>(`/quick-work/open-events/${enc(id)}`, { method: "PATCH", body: body(b) }),
+    remove: (id: string) => call<{ deleted: boolean }>(`/quick-work/open-events/${enc(id)}`, { method: "DELETE" }),
+    send: (id: string) => call<QciLeadView>(`/quick-work/open-events/${enc(id)}/send`, { method: "POST" }),
+    withdraw: (id: string) => call<QciLeadView>(`/quick-work/open-events/${enc(id)}/withdraw`, { method: "POST" }),
+    cancelEvent: (id: string) => call<QciLeadView>(`/quick-work/open-events/${enc(id)}/cancel`, { method: "POST" }),
+    end: (id: string) => call<QciLeadView>(`/quick-work/open-events/${enc(id)}/end`, { method: "POST" }),
+    standardHours: (id: string, minutes: number) => call<QciLeadView>(`/quick-work/open-events/${enc(id)}/standard-hours`, { method: "PUT", body: body({ minutes }) }),
+    participant: (id: string, regId: string, b: QciParticipantAction) =>
+        call<QciLeadView>(`/quick-work/open-events/${enc(id)}/participants/${enc(regId)}`, { method: "POST", body: body(b) }),
+    bulk: (id: string, b: { action: "present" | "hours" | "remove"; regIds: string[]; minutes?: number; reason: string }) =>
+        call<QciLeadView>(`/quick-work/open-events/${enc(id)}/participants/bulk`, { method: "POST", body: body(b) }),
+    saveRecord: (id: string, b: QciRecordSave) => call<QciLeadView>(`/quick-work/open-events/${enc(id)}/record`, { method: "PATCH", body: body(b) }),
+    submitRecord: (id: string) => call<QciLeadView>(`/quick-work/open-events/${enc(id)}/record/submit`, { method: "POST" }),
+    /* participants */
+    join: (code: string) => call<QciJoinView | QciLeadView>(`/quick-work/open-events/join/${enc(code)}`),
+    register: (code: string) => call<QciJoinView>(`/quick-work/open-events/join/${enc(code)}/register`, { method: "POST", body: body({ consent: true }) }),
+    leave: (id: string) => call<QciJoinView>(`/quick-work/open-events/${enc(id)}/registration/cancel`, { method: "POST" }),
+    checkIn: (id: string, code: string) => call<QciJoinView>(`/quick-work/open-events/${enc(id)}/check-in`, { method: "POST", body: body({ code }) }),
+    askToBeAdded: (id: string) => call<QciJoinView>(`/quick-work/open-events/${enc(id)}/attendance-request`, { method: "POST" }),
+    myHours: (id: string, minutes: number) => call<QciJoinView>(`/quick-work/open-events/${enc(id)}/participants/me`, { method: "PATCH", body: body({ minutes }) }),
+    /* faculty */
     facultyList: () => call<QciFacultyCard[]>("/faculty/quick-work/open-events"),
-    facultyGet: (id: string) => call<QciFacultyView>(`/faculty/quick-work/open-events/${encodeURIComponent(id)}`),
-    endorse: (id: string, b: { action: QciEndorseAction; note?: string }) =>
-        call<QciFacultyView>(`/faculty/quick-work/open-events/${encodeURIComponent(id)}/endorse`, { method: "POST", body: body(b) }),
-    /* phase 2: live check-in */
-    startCheckin: (id: string) => call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/checkin/start`, { method: "POST" }),
-    live: (id: string) => call<QciLiveCode>(`/quick-work/open-events/${encodeURIComponent(id)}/live`),
-    check: (
-        id: string,
-        b: { kind: "in" | "out"; code: string; lat?: number; lng?: number; deviceId?: string; consent?: boolean; whatsappReminders?: boolean },
-    ) => call<QciCheckResult>(`/quick-work/open-events/${encodeURIComponent(id)}/check`, { method: "POST", body: body(b) }),
-    present: (id: string, regId: string) =>
-        call<QciLeadView | QciJoinView>(`/quick-work/open-events/${encodeURIComponent(id)}/roster/${encodeURIComponent(regId)}/present`, { method: "POST" }),
-    marshal: (id: string, regId: string, on: boolean) =>
-        call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/roster/${encodeURIComponent(regId)}/marshal`, { method: "POST", body: body({ on }) }),
-    removeFromRoster: (id: string, regId: string) =>
-        call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/roster/${encodeURIComponent(regId)}/remove`, { method: "POST" }),
-    end: (id: string) => call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/end`, { method: "POST" }),
-    /** Lead, during the event: check-out stays open 15 minutes longer. */
-    extendCheckout: (id: string) => call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/checkout/extend`, { method: "POST" }),
-    /* phase 3: record (lead), proof (students), review (faculty), final approval (CIEL PK) */
-    saveRecord: (
-        id: string,
-        b: Partial<{ summary: string; peopleTarget: number | null; peopleReached: number | null; visibility: string; evidence: QciEvidenceFile[]; consent: boolean; honest: boolean }>,
-    ) => call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/record`, { method: "PATCH", body: body(b) }),
-    decide: (id: string, items: Array<{ regId: string; decision: "approved" | "rejected" | ""; leftAt?: string }>) =>
-        call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/record/decisions`, { method: "POST", body: body({ items }) }),
-    submitRecord: (id: string) => call<QciLeadView>(`/quick-work/open-events/${encodeURIComponent(id)}/record/submit`, { method: "POST" }),
-    saveProof: (id: string, b: { url: string; name: string; type: string; size: number; caption: string; honest: boolean; sha256?: string }) =>
-        call<QciJoinView>(`/quick-work/open-events/${encodeURIComponent(id)}/proof`, { method: "POST", body: body(b) }),
-    facultyReject: (id: string, regId: string, on: boolean) =>
-        call<QciFacultyView>(`/faculty/quick-work/open-events/${encodeURIComponent(id)}/roster/${encodeURIComponent(regId)}/reject`, { method: "POST", body: body({ on }) }),
+    facultyGet: (id: string) => call<QciFacultyView>(`/faculty/quick-work/open-events/${enc(id)}`),
+    endorse: (id: string, b: { action: QciEndorseAction; note?: string }) => call<QciFacultyView>(`/faculty/quick-work/open-events/${enc(id)}/endorse`, { method: "POST", body: body(b) }),
+    facultyParticipant: (id: string, regId: string, b: QciParticipantAction) =>
+        call<QciFacultyView>(`/faculty/quick-work/open-events/${enc(id)}/participants/${enc(regId)}`, { method: "POST", body: body(b) }),
     facultyReview: (id: string, b: { action: "approve" | "return"; note?: string; confirm?: boolean }) =>
-        call<QciFacultyView>(`/faculty/quick-work/open-events/${encodeURIComponent(id)}/review`, { method: "POST", body: body(b) }),
-    /* CIEL PK Super Admin */
+        call<QciFacultyView>(`/faculty/quick-work/open-events/${enc(id)}/review`, { method: "POST", body: body(b) }),
+    /* CIEL PK */
     adminList: () => call<QciAdminCard[]>("/admin/quick-work/open-events"),
-    adminGet: (id: string) => call<QciAdminView>(`/admin/quick-work/open-events/${encodeURIComponent(id)}`),
-    adminDecide: (id: string, b: { action: "approve" | "return"; note?: string; confirm?: boolean }) =>
-        call<QciAdminView>(`/admin/quick-work/open-events/${encodeURIComponent(id)}/decision`, { method: "POST", body: body(b) }),
-    adminResendHost: (id: string) => call<QciAdminView>(`/admin/quick-work/open-events/${encodeURIComponent(id)}/host/resend`, { method: "POST" }),
+    adminGet: (id: string) => call<QciAdminView>(`/admin/quick-work/open-events/${enc(id)}`),
+    adminDecide: (id: string, b: { action: "approve" | "return"; note?: string; confirm?: boolean; partnerDecision?: string; partnerBasis?: string }) =>
+        call<QciAdminView>(`/admin/quick-work/open-events/${enc(id)}/decision`, { method: "POST", body: body(b) }),
 };
 
-/** Presign paths for the shared upload helper (`uploadFileViaPresign`). */
-export const qciRecordPresignPath = (id: string) => `/api/v1/quick-work/open-events/${encodeURIComponent(id)}/record/evidence/presign`;
-export const qciProofPresignPath = (id: string) => `/api/v1/quick-work/open-events/${encodeURIComponent(id)}/proof/presign`;
+/** Presign path for event photos (shared upload helper `uploadFileViaPresign`). */
+export const qciRecordPresignPath = (id: string) => `/api/v1/quick-work/open-events/${enc(id)}/record/evidence/presign`;
 
-/** Host confirmation (public, no account): plain same-origin calls. */
+/** Public pages (no account): plain same-origin calls. */
 async function publicCall<T>(path: string, init: RequestInit = {}): Promise<T> {
     let res: Response;
     try {
@@ -312,7 +340,8 @@ async function publicCall<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     return (json?.data ?? json) as T;
 }
-/** Faculty endorsement: endorse (registration opens), return (the lead revises), reject (final). */
+
+/** Faculty endorsement: endorse (registration opens), return (the team lead revises), reject (final). */
 export type QciEndorseAction = "endorse" | "return" | "reject";
 /** The no-sign-in endorsement page: the event while it waits; afterwards only what happened. */
 export type QciEndorseLinkView = {
@@ -325,11 +354,11 @@ export type QciEndorseLinkView = {
     event: QciEventPublic | null;
 };
 export const qciEndorseLinkApi = {
-    view: (token: string) => publicCall<QciEndorseLinkView>(`/public/qci/endorse/${encodeURIComponent(token)}`),
+    view: (token: string) => publicCall<QciEndorseLinkView>(`/public/qci/endorse/${enc(token)}`),
     decide: (token: string, b: { action: QciEndorseAction; note?: string }) =>
-        publicCall<QciEndorseLinkView>(`/public/qci/endorse/${encodeURIComponent(token)}/decide`, { method: "POST", body: JSON.stringify(b) }),
+        publicCall<QciEndorseLinkView>(`/public/qci/endorse/${enc(token)}/decide`, { method: "POST", body: JSON.stringify(b) }),
 };
 export const qciHostApi = {
-    view: (token: string) => publicCall<QciHostView>(`/public/qci/host/${encodeURIComponent(token)}`),
-    confirm: (token: string, code: string) => publicCall<QciHostView>(`/public/qci/host/${encodeURIComponent(token)}/confirm`, { method: "POST", body: JSON.stringify({ code }) }),
+    view: (token: string) => publicCall<QciHostView>(`/public/qci/host/${enc(token)}`),
+    confirm: (token: string, code: string) => publicCall<QciHostView>(`/public/qci/host/${enc(token)}/confirm`, { method: "POST", body: JSON.stringify({ code }) }),
 };
