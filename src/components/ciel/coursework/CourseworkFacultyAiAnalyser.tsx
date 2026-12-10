@@ -232,7 +232,7 @@ export default function CourseworkFacultyAiAnalyser({
                 </button>
                 {showSubmission ? (
                     <div className="mt-3">
-                        <CourseworkCard entry={entry} studentName={model.name} defaultOpen={false} hideScore={false} />
+                        <CourseworkCard entry={entry} studentName={model.name} defaultOpen={false} hideScore={false} flashcardViewer="faculty" />
                     </div>
                 ) : null}
             </article>

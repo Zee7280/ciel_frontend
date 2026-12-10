@@ -24,6 +24,7 @@ import { mailtoHref, whatsappShareHref, whatsappTargetedHref } from "@/utils/rem
 import { courseworkApprovedFiles, fileNameFromUrl } from "@/utils/courseworkFlashCard";
 import { courseworkStudentNudge } from "@/utils/courseworkNudge";
 import { CourseworkNudgeButtons } from "@/components/ciel/coursework/CourseworkNudgeButtons";
+import CourseworkFlashCardModal from "@/components/ciel/coursework/CourseworkFlashCardModal";
 
 const BADGE_EMOJI: Record<string, string> = { Gold: "🥇", Silver: "🥈", Bronze: "🥉", Participant: "🎖️" };
 
@@ -46,6 +47,7 @@ export default function CourseworkCard({
     hideScore = true,
     onRemindFaculty,
     contactStudent,
+    flashcardViewer,
 }: {
     entry: CourseProjectEntry;
     defaultOpen?: boolean;
@@ -73,8 +75,12 @@ export default function CourseworkCard({
      * any stage (the message follows the record's status). WhatsApp opens the student's own chat when
      * `whatsappDigits` is known. Supersedes `remindDraftOwner` when both are given. */
     contactStudent?: { email?: string | null; whatsappDigits?: string } | null;
+    /** Opt-in: renders "Open flashcard", which opens the full coursework portfolio package
+     * (Flashcard · Detailed report · Evidence) worded for this viewer. Off by default. */
+    flashcardViewer?: "student" | "faculty";
 }) {
     const [open, setOpen] = useState(defaultOpen);
+    const [flashOpen, setFlashOpen] = useState(false);
     const [shareOpen, setShareOpen] = useState(false);
     const [remindingFaculty, setRemindingFaculty] = useState(false);
 
@@ -326,13 +332,36 @@ export default function CourseworkCard({
                     ) : null}
                 </div>
 
+                {flashcardViewer ? (
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setFlashOpen(true);
+                        }}
+                        className="ciel-transition mt-4 flex w-full items-center justify-center gap-2 rounded-ciel-sm border border-[#092e35] bg-[#092e35] py-2.5 text-xs font-bold text-white hover:bg-[#0c625e]"
+                    >
+                        <span>🃏</span>
+                        <span>Open flashcard — full report &amp; evidence</span>
+                    </button>
+                ) : null}
+                {flashcardViewer && flashOpen ? (
+                    // The modal is portaled, but React still bubbles its clicks up this tree — keep them from reaching clickable parents.
+                    <div onClick={(e) => e.stopPropagation()}>
+                        <CourseworkFlashCardModal entry={entry} viewer={flashcardViewer} studentName={displayName} onClose={() => setFlashOpen(false)} />
+                    </div>
+                ) : null}
+
                 <button
                     type="button"
                     onClick={(e) => {
                         e.stopPropagation();
                         setOpen((o) => !o);
                     }}
-                    className="ciel-transition mt-4 flex w-full items-center justify-center gap-2 rounded-ciel-sm border border-[#dde8e5] py-2.5 text-xs font-bold text-[#174b43] hover:border-[#087c75]/40 hover:bg-[#f7fbfa]"
+                    className={clsx(
+                        flashcardViewer ? "mt-2" : "mt-4",
+                        "ciel-transition flex w-full items-center justify-center gap-2 rounded-ciel-sm border border-[#dde8e5] py-2.5 text-xs font-bold text-[#174b43] hover:border-[#087c75]/40 hover:bg-[#f7fbfa]",
+                    )}
                 >
                     <span>📖</span>
                     <span>{open ? "Close" : "View all — summary of every section"}</span>

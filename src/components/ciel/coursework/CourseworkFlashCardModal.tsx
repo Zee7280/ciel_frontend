@@ -240,7 +240,20 @@ function ChapterArt({ gradientId }: { gradientId: string }) {
     );
 }
 
-export default function CourseworkFlashCardModal({ entry, onClose }: { entry: CourseProjectEntry; onClose: () => void }) {
+export default function CourseworkFlashCardModal({
+    entry,
+    onClose,
+    viewer = "student",
+    studentName: studentNameOverride,
+}: {
+    entry: CourseProjectEntry;
+    onClose: () => void;
+    /** Who is reading: the student's own record ("Your name…") or faculty reviewing a student's record. */
+    viewer?: "student" | "faculty";
+    /** Account name of the record's owner, when the viewer is not the student (falls back to studentInfo). */
+    studentName?: string;
+}) {
+    const isFaculty = viewer === "faculty";
     const [mounted, setMounted] = useState(false);
     const [tab, setTab] = useState<Tab>("flashcard");
     const [query, setQuery] = useState("");
@@ -286,7 +299,7 @@ export default function CourseworkFlashCardModal({ entry, onClose }: { entry: Co
     const summaries = resolveSectionSummaries(entry);
 
     const code = courseworkRecordCode(entry);
-    const status = courseworkStatusLabel(entry, "student");
+    const status = courseworkStatusLabel(entry, isFaculty ? "other" : "student");
     const approved = status.tone === "approved";
     const statusText = approved ? "Approved · Faculty verified" : status.label;
     const approvedOn = formatFlashDate(entry.facultyApprovalAt);
@@ -294,7 +307,8 @@ export default function CourseworkFlashCardModal({ entry, onClose }: { entry: Co
     const history = courseworkHistoryLines(entry);
     const files = courseworkApprovedFiles(entry);
 
-    const studentName = si.studentName?.trim() || "Student";
+    const studentName = studentNameOverride?.trim() || si.studentName?.trim() || "Student";
+    const your = (label: string, other: string) => (isFaculty ? other : label);
     const members = normalizeGroupMembers(si.groupMembers)
         .map((m) => (m.name || "").trim())
         .filter(Boolean);
@@ -404,13 +418,13 @@ export default function CourseworkFlashCardModal({ entry, onClose }: { entry: Co
             body: (
                 <>
                     <dl className="cwp-fields">
-                        <Field label="Your name">
-                            <Text value={si.studentName} />
+                        <Field label={your("Your name", "Student name")}>
+                            <Text value={si.studentName || studentNameOverride} />
                         </Field>
                         <Field label="Roll no.">
                             <Text value={si.rollNumber} />
                         </Field>
-                        <Field label="Your email">
+                        <Field label={your("Your email", "Student email")}>
                             <Text value={si.studentEmail} />
                         </Field>
                         <Field label="Course name">
@@ -448,7 +462,7 @@ export default function CourseworkFlashCardModal({ entry, onClose }: { entry: Co
                         <Field label="Type of coursework" full>
                             <Chips items={courseworkTypes} />
                         </Field>
-                        <Field label="Anything else about you or the course?" full>
+                        <Field label={your("Anything else about you or the course?", "Anything else about the student or the course?")} full>
                             <Text value={si.notes} />
                         </Field>
                     </dl>
@@ -735,7 +749,9 @@ export default function CourseworkFlashCardModal({ entry, onClose }: { entry: Co
                     </div>
                 </header>
 
-                <div className="cwp-crumb">My Paths / Coursework / Portfolio package</div>
+                <div className="cwp-crumb">
+                    {isFaculty ? `Faculty / Coursework / ${studentName} / Portfolio package` : "My Paths / Coursework / Portfolio package"}
+                </div>
                 <div className="cwp-intro">
                     <div>
                         <h1>Coursework portfolio</h1>
@@ -868,8 +884,8 @@ export default function CourseworkFlashCardModal({ entry, onClose }: { entry: Co
                                         </div>
                                     ) : (
                                         <p className="cwp-muted">
-                                            No ranking badge yet — badges arrive when your faculty or university publish a final ranking, and CIEL PK&apos;s live
-                                            rank updates continuously.
+                                            No ranking badge yet — badges arrive when {isFaculty ? "faculty" : "your faculty"} or university publish a final
+                                            ranking, and CIEL PK&apos;s live rank updates continuously.
                                         </p>
                                     )}
                                 </>

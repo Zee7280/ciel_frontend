@@ -410,6 +410,7 @@ function FacultyCourseworkHub() {
                                     entry={entry}
                                     studentName={entry.student?.name}
                                     hideScore={false}
+                                    flashcardViewer="faculty"
                                     contactStudent={{
                                         email: entry.student?.email || entry.studentInfo?.studentEmail,
                                         whatsappDigits: contactWhatsappDigits(entry.student?.countryCode, entry.student?.phone),

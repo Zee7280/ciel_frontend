@@ -190,7 +190,7 @@ export default function FacultyImpactWallPage() {
                         ))}
                     {showCoursework &&
                         coursework.map((entry) => (
-                            <CourseworkCard key={`cw-${entry.id}`} entry={entry} studentName={entry.student?.name} hideScore={false} />
+                            <CourseworkCard key={`cw-${entry.id}`} entry={entry} studentName={entry.student?.name} hideScore={false} flashcardViewer="faculty" />
                         ))}
                     {showFyp &&
                         fyp.map((entry) => (
