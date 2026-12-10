@@ -1,0 +1,1250 @@
+/* Coursework portfolio package (Flashcard · Detailed report · Evidence) — from the approved
+   CIEL PK Coursework Package mockup. Every class is prefixed cwp- and scoped under .cwp-root so
+   nothing here can leak into the rest of the dashboard. */
+
+.cwp-root {
+    --cwp-ink: #102d32;
+    --cwp-muted: #627477;
+    --cwp-paper: #f4f6f3;
+    --cwp-teal: #087b74;
+    --cwp-dark: #092e35;
+    --cwp-line: #dce5e1;
+    --cwp-soft: #e8f3ed;
+    --cwp-shadow: 0 12px 38px #153b3210;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 22px;
+    background: rgba(7, 28, 35, 0.62);
+    color: var(--cwp-ink);
+    font: 15px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.cwp-root *,
+.cwp-root *::before,
+.cwp-root *::after {
+    box-sizing: border-box;
+}
+
+.cwp-root button {
+    font: inherit;
+    cursor: pointer;
+}
+
+.cwp-root button:focus-visible,
+.cwp-root a:focus-visible,
+.cwp-root input:focus-visible {
+    outline: 3px solid #c59a53;
+    outline-offset: 3px;
+}
+
+.cwp-root a {
+    color: var(--cwp-teal);
+}
+
+.cwp-shell {
+    position: relative;
+    max-width: 1350px;
+    margin: 0 auto;
+    padding: 0 34px 40px;
+    border-radius: 20px;
+    background: var(--cwp-paper);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+}
+
+/* Masthead */
+.cwp-mast {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 23px 0;
+    border-bottom: 1px solid var(--cwp-line);
+}
+
+.cwp-brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+
+.cwp-brand-mark {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 1px solid #8fb7ac;
+    border-radius: 10px;
+    background: #dfeee8;
+    color: #0b5c55;
+    font-size: 18px;
+    font-weight: 900;
+}
+
+.cwp-brand strong {
+    display: block;
+    font-size: 21px;
+    letter-spacing: -1px;
+    line-height: 1.1;
+}
+
+.cwp-brand small,
+.cwp-eyebrow {
+    display: block;
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    color: var(--cwp-muted);
+}
+
+.cwp-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.cwp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 14px;
+    border: 1px solid #cddbd5;
+    border-radius: 8px;
+    background: #fff;
+    color: var(--cwp-ink);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.4;
+    text-decoration: none;
+}
+
+.cwp-root a.cwp-btn {
+    color: var(--cwp-ink);
+}
+
+.cwp-btn:hover {
+    background: #e9f4ee;
+}
+
+.cwp-btn--primary,
+.cwp-root a.cwp-btn--primary {
+    border-color: var(--cwp-dark);
+    background: var(--cwp-dark);
+    color: #fff;
+}
+
+.cwp-btn--primary:hover {
+    background: #0c625e;
+}
+
+.cwp-btn--small {
+    padding: 6px 10px;
+}
+
+.cwp-crumb {
+    margin: 24px 0 8px;
+    font-size: 12px;
+    color: var(--cwp-muted);
+}
+
+.cwp-intro {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    margin: 0 0 20px;
+}
+
+.cwp-intro h1 {
+    margin: 0 0 7px;
+    font-size: clamp(26px, 3.3vw, 45px);
+    font-weight: 710;
+    line-height: 1.12;
+    letter-spacing: -1.8px;
+}
+
+.cwp-intro p {
+    margin: 0;
+    color: var(--cwp-muted);
+}
+
+.cwp-status {
+    padding: 7px 12px;
+    border: 1px solid #e2cda6;
+    border-radius: 5px;
+    background: #fff9e9;
+    color: #805b25;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.cwp-status--approved {
+    border-color: #a9d8c3;
+    background: #e9f7ef;
+    color: #0b6a4f;
+}
+
+/* Tabs */
+.cwp-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 25px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--cwp-line);
+}
+
+.cwp-tab {
+    padding: 13px 16px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: transparent;
+    color: var(--cwp-muted);
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.cwp-tab--active {
+    border-bottom-color: var(--cwp-teal);
+    color: var(--cwp-teal);
+}
+
+.cwp-tab span {
+    margin-left: 6px;
+    font-size: 10px;
+    color: var(--cwp-muted);
+}
+
+.cwp-panel[hidden] {
+    display: none;
+}
+
+/* Flashcard hero */
+.cwp-flash {
+    position: relative;
+    overflow: hidden;
+    border-radius: 20px;
+    background: #092f35;
+    color: #fff;
+    box-shadow: 0 20px 45px #123e3324;
+}
+
+.cwp-flash-top {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: 1.7fr 1fr;
+    gap: 25px;
+    padding: 30px 36px 28px;
+}
+
+.cwp-flash-top::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+        radial-gradient(ellipse at 88% 30%, #146f66 0, transparent 55%),
+        linear-gradient(125deg, #092d33 25%, #0c4244 100%);
+}
+
+.cwp-flash .cwp-eyebrow {
+    color: #a9d3c8;
+}
+
+.cwp-flash-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 17px 0;
+}
+
+.cwp-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border: 1px solid #d6e4dd;
+    border-radius: 5px;
+    background: #f5faf7;
+    color: #36544c;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.cwp-flash .cwp-pill {
+    border-color: #ffffff30;
+    background: #ffffff0c;
+    color: #c8e9df;
+}
+
+.cwp-flash h2 {
+    max-width: 760px;
+    margin: 13px 0 15px;
+    font-size: clamp(30px, 4.2vw, 58px);
+    font-weight: 650;
+    line-height: 1.04;
+    letter-spacing: -2.4px;
+    overflow-wrap: anywhere;
+}
+
+.cwp-desc {
+    max-width: 680px;
+    margin: 0 0 18px;
+    color: #c6ded9;
+    font-size: 15px;
+}
+
+.cwp-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    color: #b4d1cb;
+    font-size: 12px;
+}
+
+.cwp-avatar {
+    display: grid;
+    place-items: center;
+    width: 39px;
+    height: 39px;
+    border-radius: 50%;
+    background: #ffffff18;
+    color: #fff;
+    font-weight: 800;
+}
+
+.cwp-identity strong {
+    display: block;
+    color: #fff;
+    font-size: 14px;
+}
+
+.cwp-art {
+    position: relative;
+    align-self: center;
+    width: 100%;
+    max-width: 320px;
+    margin: auto;
+}
+
+.cwp-art svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.cwp-art-note {
+    margin-top: -10px;
+    color: #a6d1c5;
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.cwp-flash-bottom {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-top: 1px solid #ffffff24;
+    background: #061f254f;
+}
+
+.cwp-metric {
+    min-width: 0;
+    padding: 22px 28px;
+    border-right: 1px solid #ffffff22;
+}
+
+.cwp-metric:last-child {
+    border: 0;
+}
+
+.cwp-metric strong {
+    display: block;
+    color: #e6f4e9;
+    font-size: 34px;
+    line-height: 1.1;
+    letter-spacing: -1.2px;
+    overflow-wrap: anywhere;
+}
+
+.cwp-metric span {
+    display: block;
+    margin-top: 4px;
+    color: #b6d5ce;
+    font-size: 12px;
+}
+
+.cwp-metric small {
+    color: #7fb0a5;
+    font-size: 10px;
+}
+
+.cwp-metric--full {
+    grid-column: 1 / -1;
+}
+
+/* Cards */
+.cwp-subgrid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 18px;
+    margin-top: 20px;
+}
+
+.cwp-card {
+    min-width: 0;
+    padding: 23px;
+    border: 1px solid var(--cwp-line);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: var(--cwp-shadow);
+}
+
+.cwp-card h3 {
+    margin: 4px 0 13px;
+    font-size: 19px;
+    line-height: 1.25;
+    letter-spacing: -0.4px;
+}
+
+.cwp-card p {
+    margin: 5px 0 12px;
+}
+
+.cwp-muted {
+    color: var(--cwp-muted);
+    font-size: 12px;
+}
+
+.cwp-wide {
+    grid-column: 1 / -1;
+}
+
+/* Faculty verification strip (approval, note, ranking badges) */
+.cwp-verify {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: 20px;
+}
+
+.cwp-verify-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--cwp-soft);
+    color: var(--cwp-teal);
+    font-weight: 900;
+}
+
+.cwp-verify-body {
+    flex: 1 1 320px;
+    min-width: 0;
+    font-size: 13px;
+}
+
+.cwp-verify-body p {
+    margin: 2px 0 0;
+}
+
+.cwp-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 10px;
+}
+
+.cwp-badge {
+    display: inline-flex;
+    flex-direction: column;
+    padding: 6px 10px;
+    border: 1px solid #f1d68a;
+    border-radius: 8px;
+    background: #fff6df;
+    color: #7a5a08;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1.3;
+}
+
+.cwp-badge small {
+    font-size: 9px;
+    font-weight: 700;
+    opacity: 0.8;
+}
+
+.cwp-badge--uni {
+    border-color: #c9d6ff;
+    background: #eef3ff;
+    color: #2b3f8f;
+}
+
+.cwp-badge--live {
+    border-color: #dccfff;
+    background: #f3edff;
+    color: #5a2fd1;
+}
+
+.cwp-trend--up {
+    color: #15966d;
+}
+
+.cwp-trend--down {
+    color: #cc5260;
+}
+
+.cwp-trend--new {
+    color: #6d3df5;
+}
+
+.cwp-trend--same {
+    color: #85939b;
+}
+
+/* Results ladder */
+.cwp-ladder {
+    display: grid;
+    gap: 9px;
+    margin-top: 14px;
+}
+
+.cwp-step {
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    gap: 10px;
+    padding: 8px 0 12px;
+    border-bottom: 1px solid #e9efec;
+}
+
+.cwp-step:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.cwp-stepnum {
+    display: grid;
+    place-items: center;
+    width: 29px;
+    height: 29px;
+    border-radius: 50%;
+    background: #e8f3ed;
+    color: var(--cwp-teal);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.cwp-step b {
+    font-size: 12px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+
+.cwp-step p {
+    margin: 2px 0 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.cwp-step--last .cwp-stepnum {
+    background: #f7edda;
+    color: #9c6d25;
+}
+
+/* SDG tiles */
+.cwp-sdg-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin: 12px 0 15px;
+}
+
+.cwp-sdg {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 108px;
+    min-height: 110px;
+    padding: 10px;
+    border-radius: 8px;
+    color: #fff;
+    box-shadow: inset 0 0 0 1px #0000000c;
+}
+
+.cwp-sdg strong {
+    font-size: 30px;
+    line-height: 1;
+}
+
+.cwp-sdg span {
+    font-size: 11px;
+    font-weight: 750;
+    line-height: 1.2;
+}
+
+.cwp-sdg small {
+    margin-top: 5px;
+    font-size: 9px;
+}
+
+.cwp-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.cwp-note {
+    margin-top: 16px;
+    padding: 11px 14px;
+    border-left: 3px solid #b98b48;
+    border-radius: 3px;
+    background: #fffaf0;
+    color: #6f5836;
+    font-size: 12px;
+}
+
+/* Section titles */
+.cwp-section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 6px 0 15px;
+}
+
+.cwp-section-title h2 {
+    margin: 0;
+    font-size: 24px;
+    letter-spacing: -0.7px;
+}
+
+.cwp-section-title p {
+    margin: 0;
+    color: var(--cwp-muted);
+    font-size: 13px;
+}
+
+/* Detailed report */
+.cwp-report {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    align-items: start;
+    gap: 20px;
+}
+
+.cwp-contents {
+    position: sticky;
+    top: 16px;
+    padding: 16px;
+}
+
+.cwp-contents button {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    border: 0;
+    border-bottom: 1px solid #edf1ee;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--cwp-ink);
+    font-size: 13px;
+    text-align: left;
+}
+
+.cwp-contents button:hover {
+    background: var(--cwp-soft);
+}
+
+.cwp-contents button b {
+    margin-right: 6px;
+    color: var(--cwp-teal);
+    font-size: 11px;
+}
+
+.cwp-chapter {
+    overflow: hidden;
+    margin-bottom: 17px;
+    padding: 0;
+    scroll-margin-top: 18px;
+}
+
+.cwp-chapter-head {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 17px 23px;
+    border-bottom: 1px solid var(--cwp-line);
+    background: #eaf3ee;
+}
+
+.cwp-chapter-num {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid #96bfb1;
+    border-radius: 8px;
+    color: #08766e;
+    font-weight: 800;
+}
+
+.cwp-chapter-head h3 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.cwp-chapter-body {
+    padding: 19px 23px;
+}
+
+.cwp-chapter-body h4 {
+    margin: 18px 0 0;
+    color: #0d6c63;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.cwp-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 23px;
+    margin: 0;
+}
+
+.cwp-field {
+    min-width: 0;
+    padding: 12px 0;
+    border-bottom: 1px solid #e9efeb;
+}
+
+.cwp-field--full {
+    grid-column: 1 / -1;
+}
+
+.cwp-field dt {
+    margin: 0 0 6px;
+    color: var(--cwp-muted);
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 0.55px;
+    text-transform: uppercase;
+}
+
+.cwp-field dd {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.cwp-field dd ol,
+.cwp-field dd ul {
+    margin: 2px 0;
+    padding-left: 20px;
+    white-space: normal;
+}
+
+.cwp-field dd li {
+    margin-bottom: 5px;
+}
+
+.cwp-summary {
+    margin-top: 18px;
+    padding: 13px 15px;
+    border: 1px solid #e2ebe4;
+    border-radius: 8px;
+    background: #f5f8f5;
+}
+
+.cwp-summary p {
+    margin: 5px 0 0;
+    font-size: 13px;
+}
+
+/* Tables */
+.cwp-table-wrap {
+    overflow-x: auto;
+}
+
+.cwp-root table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    white-space: normal;
+}
+
+.cwp-root th,
+.cwp-root td {
+    padding: 10px 9px;
+    border-bottom: 1px solid #e2eae4;
+    text-align: left;
+    vertical-align: top;
+}
+
+.cwp-root th {
+    color: var(--cwp-muted);
+    font-size: 10px;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+}
+
+.cwp-root td:first-child {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* Evidence */
+.cwp-evidence-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 17px;
+}
+
+.cwp-evidence-toolbar input {
+    flex: 1;
+    min-width: 160px;
+    max-width: 340px;
+    padding: 9px 11px;
+    border: 1px solid #cddbd5;
+    border-radius: 7px;
+    background: #fff;
+    color: var(--cwp-ink);
+    font: inherit;
+}
+
+.cwp-evidence-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.cwp-e-card {
+    overflow: hidden;
+    padding: 0;
+}
+
+.cwp-e-preview {
+    position: relative;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    height: 140px;
+    background: #eaf2ed;
+    color: #0b615a;
+}
+
+.cwp-e-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #e9eeeb;
+}
+
+.cwp-file-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 66px;
+    height: 82px;
+    border: 1px solid #b1c9bd;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 5px 12px #1b392b0d;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.cwp-file-icon::after {
+    content: "";
+    position: absolute;
+    bottom: 18px;
+    width: 34px;
+    height: 2px;
+    background: #c9d9d0;
+    box-shadow: 0 6px 0 #c9d9d0;
+}
+
+.cwp-e-tag {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 4px 8px;
+    border: 1px solid #d9e4dd;
+    border-radius: 4px;
+    background: #fff;
+    color: #587268;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.cwp-e-body {
+    padding: 16px;
+}
+
+.cwp-e-body h3 {
+    margin: 4px 0 6px;
+    font-size: 16px;
+    overflow-wrap: anywhere;
+}
+
+.cwp-e-body p {
+    margin: 5px 0 10px;
+    color: var(--cwp-muted);
+    font-size: 13px;
+}
+
+.cwp-e-meta {
+    display: grid;
+    gap: 3px;
+    color: var(--cwp-muted);
+    font-size: 11px;
+}
+
+.cwp-e-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 13px;
+}
+
+.cwp-empty {
+    padding: 20px;
+    border: 1px dashed #cddbd5;
+    border-radius: 10px;
+    color: var(--cwp-muted);
+}
+
+/* Image preview (in-page lightbox) */
+.cwp-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: grid;
+    place-items: center;
+    padding: 22px;
+    background: #092d35a0;
+}
+
+.cwp-lightbox-panel {
+    width: 100%;
+    max-width: min(700px, 94vw);
+    padding: 22px;
+    border: 1px solid var(--cwp-line);
+    border-radius: 15px;
+    background: #fff;
+    box-shadow: 0 20px 70px #062c3540;
+}
+
+.cwp-lightbox-panel h2 {
+    margin: 0;
+    font-size: 21px;
+    overflow-wrap: anywhere;
+}
+
+.cwp-lightbox-content {
+    max-height: 65vh;
+    overflow: auto;
+}
+
+.cwp-lightbox-content img {
+    display: block;
+    max-width: 100%;
+    margin: 0 auto;
+}
+
+.cwp-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    margin: 35px 0 0;
+    padding-top: 15px;
+    border-top: 1px solid var(--cwp-line);
+    color: var(--cwp-muted);
+    font-size: 11px;
+}
+
+@media (max-width: 900px) {
+    .cwp-shell {
+        padding: 0 18px 35px;
+    }
+
+    .cwp-subgrid,
+    .cwp-report {
+        grid-template-columns: 1fr;
+    }
+
+    .cwp-contents {
+        position: static;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .cwp-contents .cwp-eyebrow {
+        width: 100%;
+    }
+
+    .cwp-contents button {
+        width: auto;
+        padding: 6px 8px;
+    }
+
+    .cwp-evidence-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cwp-flash-top {
+        grid-template-columns: 1.5fr 0.8fr;
+        padding: 26px;
+    }
+
+    .cwp-flash h2 {
+        letter-spacing: -1.6px;
+    }
+
+    .cwp-metric {
+        padding: 17px;
+    }
+
+    .cwp-intro {
+        align-items: flex-start;
+    }
+}
+
+@media (max-width: 600px) {
+    .cwp-root {
+        padding: 8px;
+    }
+
+    .cwp-mast,
+    .cwp-intro {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .cwp-actions {
+        justify-content: flex-start;
+    }
+
+    .cwp-flash-top {
+        grid-template-columns: 1fr;
+    }
+
+    .cwp-art {
+        max-width: 170px;
+    }
+
+    .cwp-flash-bottom {
+        grid-template-columns: 1fr;
+    }
+
+    .cwp-metric {
+        border-right: 0;
+        border-bottom: 1px solid #ffffff22;
+    }
+
+    .cwp-metric strong {
+        font-size: 28px;
+    }
+
+    .cwp-evidence-grid,
+    .cwp-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .cwp-flash h2 {
+        font-size: 34px;
+    }
+
+    .cwp-chapter-body,
+    .cwp-card {
+        padding: 17px;
+    }
+
+    .cwp-chapter-head {
+        padding: 14px;
+    }
+
+    .cwp-e-card,
+    .cwp-chapter {
+        padding: 0;
+    }
+
+    .cwp-section-title {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .cwp-footer {
+        flex-direction: column;
+    }
+}
+
+/* Print / Save PDF: the whole package (all three views) prints, nothing else on the page. */
+@media print {
+    @page {
+        size: A4;
+        margin: 12mm;
+    }
+
+    body.cwp-printing {
+        overflow: visible !important;
+    }
+
+    body.cwp-printing > *:not(.cwp-root) {
+        display: none !important;
+    }
+
+    body.cwp-printing .cwp-root {
+        position: static !important;
+        overflow: visible !important;
+        padding: 0 !important;
+        background: #fff !important;
+        font-size: 11px;
+    }
+
+    body.cwp-printing .cwp-shell {
+        max-width: none;
+        padding: 0;
+        border-radius: 0;
+        background: #fff;
+        box-shadow: none;
+    }
+
+    body.cwp-printing .cwp-actions,
+    body.cwp-printing .cwp-tabs,
+    body.cwp-printing .cwp-contents,
+    body.cwp-printing .cwp-evidence-toolbar,
+    body.cwp-printing .cwp-e-buttons,
+    body.cwp-printing .cwp-noprint,
+    body.cwp-printing .cwp-lightbox {
+        display: none !important;
+    }
+
+    body.cwp-printing .cwp-panel[hidden] {
+        display: block !important;
+    }
+
+    body.cwp-printing .cwp-mast {
+        padding: 0 0 10px;
+    }
+
+    body.cwp-printing .cwp-intro {
+        margin: 10px 0;
+    }
+
+    body.cwp-printing .cwp-flash {
+        box-shadow: none;
+        break-inside: avoid;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    body.cwp-printing .cwp-flash h2 {
+        font-size: 35px;
+    }
+
+    body.cwp-printing .cwp-flash-top {
+        grid-template-columns: 1.6fr 0.8fr;
+        padding: 20px;
+    }
+
+    body.cwp-printing .cwp-flash-bottom {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    body.cwp-printing .cwp-metric {
+        padding: 12px;
+        border-right: 1px solid #ffffff22;
+        border-bottom: 0;
+    }
+
+    body.cwp-printing .cwp-metric strong {
+        font-size: 24px;
+    }
+
+    body.cwp-printing .cwp-subgrid {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+
+    body.cwp-printing .cwp-card {
+        padding: 14px;
+        box-shadow: none;
+        break-inside: avoid;
+    }
+
+    body.cwp-printing .cwp-chapter,
+    body.cwp-printing .cwp-e-card {
+        padding: 0;
+        break-inside: auto;
+    }
+
+    body.cwp-printing .cwp-chapter-head,
+    body.cwp-printing .cwp-sdg,
+    body.cwp-printing .cwp-e-preview,
+    body.cwp-printing .cwp-stepnum,
+    body.cwp-printing .cwp-badge,
+    body.cwp-printing .cwp-status {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    body.cwp-printing .cwp-report {
+        display: block;
+    }
+
+    body.cwp-printing .cwp-chapter-body {
+        padding: 13px;
+    }
+
+    body.cwp-printing .cwp-field {
+        padding: 8px 0;
+        break-inside: avoid;
+    }
+
+    body.cwp-printing .cwp-chapter-head {
+        padding: 12px;
+        break-after: avoid;
+    }
+
+    body.cwp-printing .cwp-section-title {
+        margin-top: 14px;
+    }
+
+    body.cwp-printing .cwp-panel--report,
+    body.cwp-printing .cwp-panel--evidence {
+        break-before: page;
+    }
+
+    body.cwp-printing .cwp-evidence-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    body.cwp-printing .cwp-e-card {
+        break-inside: avoid;
+    }
+
+    body.cwp-printing .cwp-e-preview {
+        height: 85px;
+    }
+
+    body.cwp-printing .cwp-footer {
+        margin-top: 18px;
+    }
+}
