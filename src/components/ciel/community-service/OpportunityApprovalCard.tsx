@@ -26,60 +26,134 @@ export type ApprovalChainContact = {
     /** Public code (CS-2026-316A); omitted when the row has none yet. */
     code?: string;
     /**
-     * CIEL PK admin view only: who the partner request goes to and the student who chose them. The
-     * waiting Partner box then opens with the admin → partner approval request message.
+     * CIEL PK admin view only: the partner organisation the request goes to, the email its approval
+     * link was sent to, and the opportunity code. The waiting Partner box (and the admin's "WhatsApp
+     * partner" button) then open with the admin → partner approval request message.
      */
-    partnerInvite?: { recipientName?: string; studentName?: string };
+    partnerInvite?: { organizationName?: string; email?: string; code?: string };
     /**
-     * CIEL PK admin view only: the reviewer the opportunity is waiting on. The Student box then opens
-     * with a message asking the student to contact that reviewer for the approval.
+     * CIEL PK admin view only: the faculty supervisor and the opportunity code. The waiting Faculty box
+     * (and the admin's "WhatsApp faculty" button) then open with the admin → faculty approval request.
      */
-    studentNudge?: { studentName?: string; reviewer: "Faculty" | "Partner"; reviewerName?: string };
+    facultyInvite?: { facultyName?: string; code?: string };
+    /**
+     * CIEL PK admin view only: the stage the opportunity is waiting on. The Student box (WhatsApp and
+     * email) then opens with the message asking the student to chase that approval.
+     */
+    studentNudge?: { studentName?: string; waitingOn: StudentNudgeWaitingOn };
 };
 
-/** CIEL PK admin → student: please contact the reviewer the opportunity is waiting on. */
+/** Who a student-created opportunity is waiting on, for the admin's message to the student. */
+export type StudentNudgeWaitingOn = "faculty" | "partner" | "faculty_and_partner";
+
+/**
+ * CIEL PK admin → student while the opportunity waits on faculty and/or the partner organisation. The
+ * same text goes by WhatsApp and email; only the "Kindly request your …" line follows the stage.
+ */
 export function studentReviewerNudgeMessage(input: {
     studentName?: string;
-    reviewer: "Faculty" | "Partner";
-    reviewerName?: string;
+    waitingOn: StudentNudgeWaitingOn;
     title: string;
     code?: string;
 }): string {
-    const first = (input.studentName || "").trim().split(/\s+/)[0] || "there";
-    const about = `"${input.title.trim() || "your opportunity"}"${input.code ? ` (${input.code})` : ""}`;
-    const reviewerName = (input.reviewerName || "").trim();
-    const partner = input.reviewer === "Partner";
-    const waitingOn = partner
-        ? reviewerName || "your partner organization"
-        : `your faculty supervisor${reviewerName ? ` (${reviewerName})` : ""}`;
+    const name = (input.studentName || "").trim().replace(/\s+/g, " ") || "Student";
+    const title = input.title.trim() || "your opportunity";
+    const code = (input.code || "").trim();
+    const reviewer =
+        input.waitingOn === "partner"
+            ? "partner organization"
+            : input.waitingOn === "faculty_and_partner"
+              ? "faculty member and partner organization"
+              : "faculty member";
     return [
-        `Hello ${first},`,
+        `Dear ${name},`,
         "",
-        `This is CIEL PK. Your opportunity ${about} is still waiting for approval from ${waitingOn}.`,
+        "Your opportunity is currently undergoing the approval process on CIEL PK.",
         "",
-        partner
-            ? "Please contact them and request them to approve it. They have received an email from CIEL PK with the approval link; if they don’t have an account yet, they can register at cielpk.com under Organization or NGO and approve it from their dashboard."
-            : "Please contact them and request them to approve it. They have received an email from CIEL PK with the approval link, and can also approve it from their CIEL PK faculty dashboard.",
+        `📌 Opportunity: ${title}`,
+        ...(code ? [`🆔 Opportunity ID: ${code}`] : []),
         "",
-        "Once they approve, CIEL PK completes the final verification. Thank you!",
+        `Kindly request your ${reviewer} to check their email and review and approve your opportunity.`,
+        "",
+        "Approval Sequence:",
+        "1️⃣ Faculty Approval",
+        "2️⃣ Partner Organization Approval (if applicable)",
+        "3️⃣ CIEL PK Admin Approval",
+        "",
+        "Once all approvals are complete and your opportunity is published, you can:",
+        "",
+        "✅ Click on Start Report.",
+        "✅ Add your team members in Section 1.",
+        "✅ Record individual service hours with evidence.",
+        "✅ Complete the remaining report sections collectively.",
+        "",
+        "Please follow up with the concerned stakeholders to avoid unnecessary delays.",
+        "",
+        "Your journey towards meaningful community impact starts here!",
+        "",
+        "Best regards,",
+        "CIEL PK Admin Team",
+        "🌐 https://cielpk.com",
+    ].join("\n");
+}
+
+/** CIEL PK admin → faculty supervisor: the opportunity is waiting for the faculty's approval. */
+export function facultyApprovalRequestMessage(input: { facultyName?: string; code?: string; title: string }): string {
+    const name = (input.facultyName || "").trim().replace(/\s+/g, " ") || "Faculty Member";
+    const title = input.title.trim() || "this opportunity";
+    const code = (input.code || "").trim();
+    return [
+        `Dear ${name},`,
+        "",
+        "The following opportunity is awaiting your approval on CIEL PK:",
+        "",
+        `Opportunity: ${title}`,
+        ...(code ? [`Opportunity ID: ${code}`] : []),
+        "",
+        "Kindly review it at your earliest convenience. If any changes are required, you may select Request Revision and provide your feedback.",
+        "",
+        "Once approved, the opportunity will automatically proceed to the next stage of the approval process.",
+        "",
+        "Thank you for supporting meaningful community engagement.",
+        "",
+        "Best regards,",
+        "CIEL PK Team",
+        "🌐 cielpk.com",
     ].join("\n");
 }
 
 /** CIEL PK admin → partner organisation: the opportunity is waiting for the partner's approval. */
-export function partnerApprovalRequestMessage(input: { recipientName?: string; studentName?: string; title: string }): string {
-    const name = (input.recipientName || "").trim() || "there";
-    const student = (input.studentName || "").trim() || "A student";
+export function partnerApprovalRequestMessage(input: { organizationName?: string; email?: string; code?: string; title: string }): string {
+    const org = (input.organizationName || "").trim() || "Partner";
     const title = input.title.trim() || "this opportunity";
+    const code = (input.code || "").trim();
+    const email = (input.email || "").trim();
     return [
-        `Hello ${name},`,
+        `Dear ${org} Team,`,
         "",
-        `${student} has selected your organization as a partner for ${title}, and the opportunity is awaiting your approval.`,
+        "Greetings from CIEL PK – Community Impact Education Lab Pakistan!",
         "",
-        "Please check your email from CIEL PK and approve it there. If you don’t have an account yet, register at cielpk.com under Organization or NGO, whichever best fits your organization. Then review the opportunity in your dashboard.",
+        "We are delighted to have you as a community impact partner. Through this collaboration, you have now started building your digital repository of community engagement, institutional collaborations and verified social impact.",
         "",
-        "CIEL PK helps document and showcase community service projects, your organization’s contribution, and the impact created. Your approval will help the student move forward and ensure the project is recorded on the platform.",
+        "The following opportunity is awaiting your approval:",
         "",
-        "If you have any questions, please visit cielpk.com or reply to this message. Thank you for supporting student and community impact.",
+        `Project: ${title}`,
+        ...(code ? [`Opportunity ID: ${code}`] : []),
+        ...(email ? [`Your Registered Email: ${email}`] : []),
+        "",
+        // No address on the form means no approval link was sent; registering is then the only way.
+        email
+            ? "An approval link has been sent to the above email address. Alternatively, you can register at cielpk.com under Organization or NGO using the same email address and approve the opportunity through your dashboard."
+            : "You can register at cielpk.com under Organization or NGO and approve the opportunity through your dashboard.",
+        "",
+        "Your timely approval will enable students to proceed with their impact reporting while contributing to your organization's growing repository of community initiatives, volunteer contributions and measurable social impact.",
+        "",
+        "Together, let's make every contribution visible, measurable and meaningful.",
+        "",
+        "We look forward to building a lasting impact together!",
+        "",
+        "Team CIEL PK",
+        "🌐 cielpk.com",
     ].join("\n");
 }
 
@@ -97,6 +171,9 @@ export function approvalChainMessage(step: Pick<ApprovalCardStep, "role" | "who"
     const about = `"${contact.title}"${contact.code ? ` (${contact.code})` : ""}`;
     if (step.state === "cur" && contact.partnerInvite && (step.role === "Partner" || step.role === "NGO")) {
         return partnerApprovalRequestMessage({ ...contact.partnerInvite, title: contact.title });
+    }
+    if (step.state === "cur" && contact.facultyInvite && step.role === "Faculty") {
+        return facultyApprovalRequestMessage({ ...contact.facultyInvite, title: contact.title });
     }
     if (step.role === "Student" && contact.studentNudge) {
         return studentReviewerNudgeMessage({ ...contact.studentNudge, title: contact.title, code: contact.code });
@@ -329,13 +406,6 @@ export function buildOpportunityApprovalModel(
         isPlaceholderOpportunityOrgName(partnerNameRaw) || isPlaceholderOpportunityOrg(partnerOrg)
             ? ""
             : partnerNameRaw;
-    // The partner's contact person, for "Hello <name>" — a phone number typed into that field is not a name.
-    const partnerContactName = [
-        pickStr(row, "partner_contact_name"),
-        pickStr(supervision, "partner_contact_person"),
-        pickStr(collab, "contact_person", "contact_name"),
-        pickStr(partnerOrg, "contact_person", "contact_person_name"),
-    ].find((v) => v && !/^[+\d][\d\s().-]{6,}$/.test(v)) || "";
     const orgName = pickStr(organization, "name", "organization_name");
     const universityName =
         pickStr(row, "university", "institution", "creator_university") ||
@@ -561,14 +631,22 @@ export function buildOpportunityApprovalModel(
             title: pickStr(row, "title", "project_title", "projectTitle", "name") || "Opportunity",
             code: formatOpportunityCode(row) || undefined,
             ...(viewer === "admin" && requiresPartner
-                ? { partnerInvite: { recipientName: partnerContactName || partnerName || undefined, studentName: studentName || undefined } }
+                ? {
+                      partnerInvite: {
+                          organizationName: partnerName || undefined,
+                          email: partnerEmail || undefined,
+                          code: formatOpportunityCode(row) || undefined,
+                      },
+                  }
+                : {}),
+            ...(viewer === "admin"
+                ? { facultyInvite: { facultyName: facultyName || undefined, code: formatOpportunityCode(row) || undefined } }
                 : {}),
             ...(viewer === "admin" && studentCreated && !facultyCreated && (workflow.stage === "pending_partner" || workflow.stage === "pending_faculty")
                 ? {
                       studentNudge: {
                           studentName: studentName || undefined,
-                          reviewer: workflow.stage === "pending_partner" ? ("Partner" as const) : ("Faculty" as const),
-                          reviewerName: (workflow.stage === "pending_partner" ? partnerName : facultyName) || undefined,
+                          waitingOn: workflow.stage === "pending_partner" ? ("partner" as const) : ("faculty" as const),
                       },
                   }
                 : {}),

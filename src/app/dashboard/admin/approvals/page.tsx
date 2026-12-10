@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { authenticatedFetch } from "@/utils/api";
-import { formatDisplayId } from "@/utils/displayIds";
+import { formatDisplayId, formatOpportunityCode } from "@/utils/displayIds";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -31,7 +31,12 @@ import {
     StudentOpportunityFlashcard,
 } from "@/app/dashboard/student/create-opportunity/StudentOpportunityFlashcard";
 import { OpportunityWhatsAppLinks } from "@/components/opportunities/OpportunityWhatsAppLinks";
-import OpportunityApprovalCard, { buildOpportunityApprovalModel, partnerApprovalRequestMessage } from "@/components/ciel/community-service/OpportunityApprovalCard";
+import OpportunityApprovalCard, {
+    buildOpportunityApprovalModel,
+    facultyApprovalRequestMessage,
+    partnerApprovalRequestMessage,
+    studentReviewerNudgeMessage,
+} from "@/components/ciel/community-service/OpportunityApprovalCard";
 import { ApprovalFollowUpActions } from "@/components/ciel/community-service/ApprovalFollowUpActions";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import ApprovalInstructionsField from "@/app/dashboard/admin/_shared/ApprovalInstructionsField";
@@ -447,36 +452,6 @@ function buildOpportunityReminderText(row: Record<string, unknown>): string {
     const title = readOpportunityReminderTitle(row);
     const kind = pickOpportunityReminderKind(row);
 
-    if (kind === "partner") {
-        return [
-            `Dear ${studentName},`,
-            "",
-            `Reminder from CIEL PK: your opportunity, "${title}," is currently awaiting partner approval.`,
-            "",
-            "Please request your partner organization representative to register or log in to the CIEL PK dashboard using the same email ID you mentioned in the system and approve your project.",
-            "",
-            "Once approved, you will be able to add team members, if you are working in a team, and start your report.",
-            "",
-            "Thank you,",
-            "Team CIEL PK",
-        ].join("\n");
-    }
-
-    if (kind === "faculty_and_partner") {
-        return [
-            `Dear ${studentName},`,
-            "",
-            `Reminder from CIEL PK: your opportunity, "${title}," is currently awaiting both faculty and partner approval.`,
-            "",
-            "Please request your faculty supervisor and partner organization representative to register or log in to the CIEL PK dashboard using the same email IDs you mentioned in the system and approve your project.",
-            "",
-            "Once both approvals are completed, you will be able to add team members, if you are working in a team, and start your report.",
-            "",
-            "Thank you,",
-            "Team CIEL PK",
-        ].join("\n");
-    }
-
     if (kind === "admin_review") {
         return [
             `Dear ${studentName},`,
@@ -490,18 +465,8 @@ function buildOpportunityReminderText(row: Record<string, unknown>): string {
         ].join("\n");
     }
 
-    return [
-        `Dear ${studentName},`,
-        "",
-        `Reminder from CIEL PK: your opportunity, "${title}," is currently awaiting faculty approval.`,
-        "",
-        "Please request your faculty supervisor to register or log in to the CIEL PK dashboard using the same email ID you mentioned in the system and approve your project.",
-        "",
-        "Once approved, you will be able to add team members, if you are working in a team, and start your report.",
-        "",
-        "Thank you,",
-        "Team CIEL PK",
-    ].join("\n");
+    // Waiting on faculty and/or the partner: the same message as the approval chain's Student box.
+    return studentReviewerNudgeMessage({ studentName, waitingOn: kind, title, code: formatOpportunityCode(row) || undefined });
 }
 
 function buildOpportunityReminderWhatsAppUrl(row: Record<string, unknown>): string {
@@ -1480,6 +1445,7 @@ export default function AdminApprovalsPage() {
                             mode: showApproveButton ? "pending" : "decided",
                         });
                         const partnerInvite = approvalModel.chainContact.partnerInvite;
+                        const facultyInvite = approvalModel.chainContact.facultyInvite;
                         return (
                         <OpportunityApprovalCard
                             key={proj.id}
@@ -1602,7 +1568,9 @@ export default function AdminApprovalsPage() {
                                         whatsappMessage={
                                             waiterRole === "partner" && partnerInvite
                                                 ? partnerApprovalRequestMessage({ ...partnerInvite, title: approvalModel.chainContact.title })
-                                                : undefined
+                                                : waiterRole === "faculty" && facultyInvite
+                                                  ? facultyApprovalRequestMessage({ ...facultyInvite, title: approvalModel.chainContact.title })
+                                                  : undefined
                                         }
                                         className="flex flex-wrap items-center gap-2"
                                     />
