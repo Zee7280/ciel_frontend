@@ -24,7 +24,7 @@ import { mailtoHref, whatsappShareHref, whatsappTargetedHref } from "@/utils/rem
 import { courseworkApprovedFiles, fileNameFromUrl } from "@/utils/courseworkFlashCard";
 import { courseworkStudentNudge } from "@/utils/courseworkNudge";
 import { CourseworkNudgeButtons } from "@/components/ciel/coursework/CourseworkNudgeButtons";
-import CourseworkFlashCardModal from "@/components/ciel/coursework/CourseworkFlashCardModal";
+import CourseworkFlashCardModal, { type CourseworkFlashcardViewer } from "@/components/ciel/coursework/CourseworkFlashCardModal";
 
 const BADGE_EMOJI: Record<string, string> = { Gold: "🥇", Silver: "🥈", Bronze: "🥉", Participant: "🎖️" };
 
@@ -77,7 +77,7 @@ export default function CourseworkCard({
     contactStudent?: { email?: string | null; whatsappDigits?: string } | null;
     /** Opt-in: renders "Open flashcard", which opens the full coursework portfolio package
      * (Flashcard · Detailed report · Evidence) worded for this viewer. Off by default. */
-    flashcardViewer?: "student" | "faculty";
+    flashcardViewer?: CourseworkFlashcardViewer;
 }) {
     const [open, setOpen] = useState(defaultOpen);
     const [flashOpen, setFlashOpen] = useState(false);

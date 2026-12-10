@@ -866,6 +866,7 @@ function UniversityShowcaseHub() {
                                     key={entry.id}
                                     entry={entry}
                                     studentName={entry.student?.name}
+                                    flashcardViewer="university"
                                     remindDraftOwner={view === "progress" || entry.facultyApprovalStatus === "revision_requested"}
                                     studentReminder={view === "pending" && entry.facultyApprovalStatus === "pending" ? "faculty" : undefined}
                                     studentEmail={entry.student?.email || entry.studentInfo?.studentEmail}

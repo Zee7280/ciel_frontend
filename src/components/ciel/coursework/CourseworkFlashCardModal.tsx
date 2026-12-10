@@ -35,6 +35,15 @@ import "./coursework-flashcard.css";
 
 type Tab = "flashcard" | "report" | "evidence";
 
+export type CourseworkFlashcardViewer = "student" | "faculty" | "admin" | "university";
+
+const STAFF_CRUMB: Record<CourseworkFlashcardViewer, string> = {
+    student: "My Paths",
+    faculty: "Faculty",
+    admin: "CIEL PK Admin",
+    university: "University",
+};
+
 type EvidenceItem = {
     id: string;
     url: string;
@@ -248,12 +257,12 @@ export default function CourseworkFlashCardModal({
 }: {
     entry: CourseProjectEntry;
     onClose: () => void;
-    /** Who is reading: the student's own record ("Your name…") or faculty reviewing a student's record. */
-    viewer?: "student" | "faculty";
+    /** Who is reading: the student's own record ("Your name…") or staff (faculty, CIEL PK admin, university) viewing a student's record. */
+    viewer?: CourseworkFlashcardViewer;
     /** Account name of the record's owner, when the viewer is not the student (falls back to studentInfo). */
     studentName?: string;
 }) {
-    const isFaculty = viewer === "faculty";
+    const isStaff = viewer !== "student";
     const [mounted, setMounted] = useState(false);
     const [tab, setTab] = useState<Tab>("flashcard");
     const [query, setQuery] = useState("");
@@ -299,7 +308,7 @@ export default function CourseworkFlashCardModal({
     const summaries = resolveSectionSummaries(entry);
 
     const code = courseworkRecordCode(entry);
-    const status = courseworkStatusLabel(entry, isFaculty ? "other" : "student");
+    const status = courseworkStatusLabel(entry, isStaff ? "other" : "student");
     const approved = status.tone === "approved";
     const statusText = approved ? "Approved · Faculty verified" : status.label;
     const approvedOn = formatFlashDate(entry.facultyApprovalAt);
@@ -308,7 +317,7 @@ export default function CourseworkFlashCardModal({
     const files = courseworkApprovedFiles(entry);
 
     const studentName = studentNameOverride?.trim() || si.studentName?.trim() || "Student";
-    const your = (label: string, other: string) => (isFaculty ? other : label);
+    const your = (label: string, other: string) => (isStaff ? other : label);
     const members = normalizeGroupMembers(si.groupMembers)
         .map((m) => (m.name || "").trim())
         .filter(Boolean);
@@ -750,7 +759,7 @@ export default function CourseworkFlashCardModal({
                 </header>
 
                 <div className="cwp-crumb">
-                    {isFaculty ? `Faculty / Coursework / ${studentName} / Portfolio package` : "My Paths / Coursework / Portfolio package"}
+                    {isStaff ? `${STAFF_CRUMB[viewer]} / Coursework / ${studentName} / Portfolio package` : "My Paths / Coursework / Portfolio package"}
                 </div>
                 <div className="cwp-intro">
                     <div>
@@ -884,7 +893,7 @@ export default function CourseworkFlashCardModal({
                                         </div>
                                     ) : (
                                         <p className="cwp-muted">
-                                            No ranking badge yet — badges arrive when {isFaculty ? "faculty" : "your faculty"} or university publish a final
+                                            No ranking badge yet — badges arrive when {isStaff ? "faculty" : "your faculty"} or university publish a final
                                             ranking, and CIEL PK&apos;s live rank updates continuously.
                                         </p>
                                     )}

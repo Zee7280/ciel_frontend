@@ -790,7 +790,7 @@ function AdminPathSubmissionsHub() {
                             ) : (
                                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                                     {approvedMeritEntries.map((entry) => (
-                                        <CourseworkCard key={entry.id} entry={entry} studentName={entry.student?.name} hideScore={false} />
+                                        <CourseworkCard key={entry.id} entry={entry} studentName={entry.student?.name} hideScore={false} flashcardViewer="admin" />
                                     ))}
                                 </div>
                             )}
@@ -821,6 +821,7 @@ function AdminPathSubmissionsHub() {
                                     key={entry.id}
                                     entry={entry}
                                     studentName={entry.student?.name}
+                                    flashcardViewer="admin"
                                     remindDraftOwner
                                     studentEmail={entry.student?.email || entry.studentInfo?.studentEmail}
                                 />
@@ -863,6 +864,7 @@ function AdminPathSubmissionsHub() {
                                             key={entry.id}
                                             entry={entry}
                                             studentName={entry.student?.name}
+                                            flashcardViewer="admin"
                                             studentReminder={entry.facultyApprovalStatus === "pending" ? "faculty" : undefined}
                                             remindDraftOwner={entry.facultyApprovalStatus === "revision_requested"}
                                             studentEmail={entry.student?.email || entry.studentInfo?.studentEmail}
@@ -885,7 +887,7 @@ function AdminPathSubmissionsHub() {
                     ) : (
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                             {approvedMeritEntries.map((entry) => (
-                                <CourseworkCard key={entry.id} entry={entry} studentName={entry.student?.name} hideScore={false} />
+                                <CourseworkCard key={entry.id} entry={entry} studentName={entry.student?.name} hideScore={false} flashcardViewer="admin" />
                             ))}
                         </div>
                     )}
