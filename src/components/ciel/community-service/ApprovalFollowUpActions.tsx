@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { authenticatedFetch } from "@/utils/api";
-import { whatsappDigits, whatsappShareHref } from "@/utils/reminderLinks";
+import { mailtoHref, whatsappDigits, whatsappShareHref } from "@/utils/reminderLinks";
 
 export type FollowUpRole = "student" | "faculty" | "partner" | "admin" | "none" | string | null | undefined;
 
@@ -132,41 +132,70 @@ export function ApprovalFollowUpActions({
 
 export function ContactStudentActions({
     studentEmail,
+    studentPhone,
     title,
     publicCode,
+    /** When the student still needs to resubmit after a revision request. */
+    reason = "draft",
 }: {
     studentEmail?: string | null;
+    /** Opens WhatsApp straight into the student's chat when known. */
+    studentPhone?: string | null;
     title: string;
     publicCode?: string | null;
+    reason?: "draft" | "revision";
 }) {
     const code = publicCode || "";
-    const subject = code ? `CIEL PK · ${code} — draft still in progress` : `CIEL PK reminder — ${title}`;
+    const subject =
+        reason === "revision"
+            ? code
+                ? `CIEL PK · ${code} — revision still needed`
+                : `CIEL PK reminder — ${title}`
+            : code
+              ? `CIEL PK · ${code} — draft still in progress`
+              : `CIEL PK reminder — ${title}`;
     const body = [
-        "CIEL PK · Linked draft",
+        reason === "revision" ? "CIEL PK · Revision reminder" : "CIEL PK · Linked draft",
         `Opportunity: ${title}`,
         code ? `ID: ${code}` : "",
-        "This is still a student draft. Approval is not requested yet.",
-        "Please submit the opportunity when it is ready.",
+        reason === "revision"
+            ? "A revision was requested on this opportunity. Please update and resubmit it from your CIEL PK dashboard."
+            : "This is still a student draft. Approval is not requested yet.",
+        reason === "revision"
+            ? "Open your dashboard, edit the returned version, and submit again when ready."
+            : "Please submit the opportunity when it is ready.",
     ]
         .filter(Boolean)
         .join("\n");
-    const mailto = studentEmail
-        ? `mailto:${encodeURIComponent(studentEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-        : "";
+    const to = studentEmail && studentEmail.includes("@") ? studentEmail.trim() : "";
+    const mailto = to ? mailtoHref(to, subject, body) : "";
+    const waDigits = whatsappDigits(studentPhone || "");
+    const waHref = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(body)}` : whatsappShareHref(body);
     return (
-        <div className="grid w-full gap-2">
+        <div className="flex flex-wrap gap-1.5">
             {mailto ? (
-                <a href={mailto} className="block w-full rounded-[9px] bg-[#edf4fb] px-2.5 py-2 text-center text-[10px] font-black text-[#376d9f]">
-                    Email Student
+                <a href={mailto} className="rounded-[10px] bg-[#edf4fb] px-3 py-2 text-[12px] font-black text-[#376d9f]">
+                    ✉ Remind
                 </a>
-            ) : null}
+            ) : (
+                <button
+                    type="button"
+                    disabled
+                    title="No student email on this record"
+                    className="cursor-not-allowed rounded-[10px] bg-[#edf4fb] px-3 py-2 text-[12px] font-black text-[#376d9f] opacity-50"
+                >
+                    ✉ Remind
+                </button>
+            )}
             <a
-                href={whatsappShareHref(body)}
+                href={waHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block w-full rounded-[9px] bg-[#e8f8ee] px-2.5 py-2 text-center text-[10px] font-black text-[#1f7a46]"
+                data-ciel-followup-whatsapp={waDigits ? "direct" : "share"}
+                title={waDigits ? `WhatsApp the student (${studentPhone})` : "No WhatsApp number saved — choose the chat in WhatsApp"}
+                className="rounded-[10px] bg-[#e8f8ee] px-3 py-2 text-[12px] font-black text-[#1f7a46]"
             >
-                WhatsApp Student
+                WhatsApp
             </a>
         </div>
     );

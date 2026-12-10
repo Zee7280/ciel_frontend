@@ -21,8 +21,10 @@ import {
     type FacultyCsMineRow,
     type FacultyCsReportRow,
 } from "./useFacultyCommunityServiceData";
-import ProjectMonitorCard, { RemindButtons, projectReportHref } from "@/components/ciel/community-service/ProjectMonitorCard";
+import ProjectMonitorCard, { projectReportHref } from "@/components/ciel/community-service/ProjectMonitorCard";
+import { ContactStudentActions } from "@/components/ciel/community-service/ApprovalFollowUpActions";
 import { describeRemindNowResult, postRemindNow } from "@/utils/projectTracking";
+import { facultyApprovalRowToCardInput } from "@/utils/facultyApprovals";
 import { toast } from "sonner";
 import { useFacultyHubView } from "@/components/ciel/coursework/CourseworkHubChrome";
 import { FACULTY_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
@@ -751,26 +753,7 @@ function FacultyCommunityServiceHub() {
                             <div className="grid gap-3">
                                 {linkedDraftRows.map((row) => {
                                     const model = buildOpportunityApprovalModel(
-                                        {
-                                            id: row.id,
-                                            title: row.projectTitle,
-                                            student_name: row.studentName,
-                                            version: row.version,
-                                            faculty_approval_status: row.facultyApprovalStatus,
-                                            partner_approval_status: row.partnerApprovalStatus,
-                                            admin_approval_status: row.adminApprovalStatus,
-                                            requires_partner_approval: row.requiresPartnerApproval,
-                                            created_by_role: row.createdByRole,
-                                            status: row.opportunityStatus,
-                                            workflow_stage: row.workflowStage,
-                                            public_code: row.publicCode,
-                                            currently_with: row.currentlyWith,
-                                            currently_with_role: row.currentlyWithRole,
-                                            next_step: row.nextStep,
-                                            waiting_since: row.waitingSince,
-                                            linked_draft: true,
-                                            isStudentCreated: true,
-                                        },
+                                        { ...facultyApprovalRowToCardInput(row), linked_draft: true },
                                         "faculty",
                                         { mode: "waiting" },
                                     );
@@ -779,15 +762,24 @@ function FacultyCommunityServiceHub() {
                                             key={row.id}
                                             {...model}
                                             actions={
-                                                <button
-                                                    type="button"
-                                                    className={approvalActionClass.soft}
-                                                    onClick={() =>
-                                                        void reviewActions.openOpportunityDetail(row.id, { showActions: false })
-                                                    }
-                                                >
-                                                    View same record
-                                                </button>
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        className={approvalActionClass.soft}
+                                                        onClick={() =>
+                                                            void reviewActions.openOpportunityDetail(row.id, { showActions: false })
+                                                        }
+                                                    >
+                                                        View same record
+                                                    </button>
+                                                    <ContactStudentActions
+                                                        studentEmail={row.studentEmail}
+                                                        studentPhone={row.studentPhone}
+                                                        title={row.projectTitle}
+                                                        publicCode={row.publicCode}
+                                                        reason="draft"
+                                                    />
+                                                </>
                                             }
                                         />
                                     );
@@ -800,31 +792,9 @@ function FacultyCommunityServiceHub() {
                         ) : (
                             <div className="grid gap-3">
                                 {pendingOppRows.map((row) => {
-                                    const model = buildOpportunityApprovalModel(
-                                        {
-                                            id: row.id,
-                                            title: row.projectTitle,
-                                            student_name: row.studentName,
-                                            version: row.version,
-                                            faculty_approval_status: row.facultyApprovalStatus,
-                                            partner_approval_status: row.partnerApprovalStatus,
-                                            admin_approval_status: row.adminApprovalStatus,
-                                            requires_partner_approval: row.requiresPartnerApproval,
-                                            created_by_role: row.createdByRole,
-                                            status: row.opportunityStatus,
-                                            workflow_stage: row.workflowStage,
-                                            total_hours: row.totalHours,
-                                            submitted_at: row.submittedDate,
-                                            public_code: row.publicCode,
-                                            currently_with: row.currentlyWith,
-                                            currently_with_role: row.currentlyWithRole,
-                                            next_step: row.nextStep,
-                                            waiting_since: row.waitingSince,
-                                            isStudentCreated: true,
-                                        },
-                                        "faculty",
-                                        { mode: "pending" },
-                                    );
+                                    const model = buildOpportunityApprovalModel(facultyApprovalRowToCardInput(row), "faculty", {
+                                        mode: "pending",
+                                    });
                                     return (
                                         <OpportunityApprovalCard
                                             key={row.id}
@@ -859,28 +829,15 @@ function FacultyCommunityServiceHub() {
                         ) : (
                             <div className="grid gap-3">
                                 {revisionOpps.map((row) => {
-                                    const model = buildOpportunityApprovalModel(
-                                        {
-                                            id: row.id,
-                                            title: row.projectTitle,
-                                            student_name: row.studentName,
-                                            version: row.version,
-                                            faculty_approval_status: row.facultyApprovalStatus,
-                                            partner_approval_status: row.partnerApprovalStatus,
-                                            admin_approval_status: row.adminApprovalStatus,
-                                            requires_partner_approval: row.requiresPartnerApproval,
-                                            status: row.opportunityStatus,
-                                            workflow_stage: row.workflowStage,
-                                            isStudentCreated: true,
-                                        },
-                                        "faculty",
-                                        { mode: "revision" },
-                                    );
+                                    const model = buildOpportunityApprovalModel(facultyApprovalRowToCardInput(row), "faculty", {
+                                        mode: "revision",
+                                    });
                                     return (
-                                        <div key={row.id}>
-                                            <OpportunityApprovalCard
-                                                {...model}
-                                                actions={
+                                        <OpportunityApprovalCard
+                                            key={row.id}
+                                            {...model}
+                                            actions={
+                                                <>
                                                     <button
                                                         type="button"
                                                         className={approvalActionClass.soft}
@@ -892,10 +849,16 @@ function FacultyCommunityServiceHub() {
                                                     >
                                                         View Flashcard
                                                     </button>
-                                                }
-                                            />
-                                            <RemindButtons email={row.studentEmail} title={row.projectTitle} roleLabel="your faculty supervisor" />
-                                        </div>
+                                                    <ContactStudentActions
+                                                        studentEmail={row.studentEmail}
+                                                        studentPhone={row.studentPhone}
+                                                        title={row.projectTitle}
+                                                        publicCode={row.publicCode}
+                                                        reason="revision"
+                                                    />
+                                                </>
+                                            }
+                                        />
                                     );
                                 })}
                             </div>
@@ -921,23 +884,9 @@ function FacultyCommunityServiceHub() {
                     ) : (
                         <div className="grid gap-3">
                             {historyOppRows.map((row) => {
-                                const model = buildOpportunityApprovalModel(
-                                    {
-                                        id: row.id,
-                                        title: row.projectTitle,
-                                        student_name: row.studentName,
-                                        version: row.version,
-                                        faculty_approval_status: row.facultyApprovalStatus,
-                                        partner_approval_status: row.partnerApprovalStatus,
-                                        admin_approval_status: row.adminApprovalStatus,
-                                        requires_partner_approval: row.requiresPartnerApproval,
-                                        status: row.opportunityStatus,
-                                        workflow_stage: row.workflowStage,
-                                        isStudentCreated: true,
-                                    },
-                                    "faculty",
-                                    { mode: "decided" },
-                                );
+                                const model = buildOpportunityApprovalModel(facultyApprovalRowToCardInput(row), "faculty", {
+                                    mode: "decided",
+                                });
                                 return (
                                     <OpportunityApprovalCard
                                         key={`opp-${row.id}`}

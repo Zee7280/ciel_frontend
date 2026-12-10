@@ -23,6 +23,7 @@ import {
     type FacultyApprovalAction,
     type FacultyApprovalRow,
     type FacultyApprovalVisibility,
+    facultyApprovalRowToCardInput,
     normalizeFacultyApprovalsResponse,
 } from "@/utils/facultyApprovals";
 import { formatDisplayId } from "@/utils/displayIds";
@@ -469,45 +470,24 @@ export default function FacultyApprovalsPage() {
 
             <div className="grid gap-6">
                 {tab === "pending" && justApproved.length > 0
-                    ? justApproved.map((project) => (
+                    ? justApproved.map((project) => {
+                          const model = buildOpportunityApprovalModel(
+                              facultyApprovalRowToCardInput(project),
+                              project.approvalAction === "partner_ack" ? "partner" : "faculty",
+                              { mode: "decided" },
+                          );
+                          const metricFacts = [
+                              project.sdgIds?.length ? project.sdgIds.map((id) => `SDG ${id}`).join(" + ") : project.sdg ? `SDG ${project.sdg}` : "",
+                              project.totalHours != null ? `${project.totalHours}h` : "",
+                              project.eisScore != null ? `EIS ${project.eisScore}` : "",
+                          ]
+                              .filter(Boolean)
+                              .join(" · ");
+                          return (
                           <Card key={`just-${project.id}`} className="overflow-hidden border-0 bg-transparent shadow-none">
                               <OpportunityApprovalCard
-                                  {...buildOpportunityApprovalModel(
-                                      {
-                                          id: project.id,
-                                          title: project.projectTitle,
-                                          student_name: project.studentName,
-                                          version: project.version,
-                                          faculty_approval_status: project.facultyApprovalStatus,
-                                          partner_approval_status: project.partnerApprovalStatus,
-                                          admin_approval_status: project.adminApprovalStatus,
-                                          requires_partner_approval: project.requiresPartnerApproval,
-                                          created_by_role: project.createdByRole,
-                                          status: project.opportunityStatus,
-                                          workflow_stage: project.workflowStage,
-                                          total_hours: project.totalHours,
-                                          submitted_at: project.submittedDate,
-                                          sdg: project.sdg,
-                                          public_code: project.publicCode,
-                                          currently_with: project.currentlyWith,
-                                          currently_with_role: project.currentlyWithRole,
-                                          next_step: project.nextStep,
-                                          waiting_since: project.waitingSince,
-                                          student_contact_phone: project.studentPhone,
-                                          faculty_contact_phone: project.facultyPhone,
-                                          partner_contact_phone: project.partnerPhone,
-                                          isStudentCreated: true,
-                                      },
-                                      project.approvalAction === "partner_ack" ? "partner" : "faculty",
-                                      { mode: "decided" },
-                                  )}
-                                  facts={[
-                                      project.sdgIds?.length ? project.sdgIds.map((id) => `SDG ${id}`).join(" + ") : project.sdg ? `SDG ${project.sdg}` : "",
-                                      project.totalHours != null ? `${project.totalHours}h` : "",
-                                      project.eisScore != null ? `EIS ${project.eisScore}` : "",
-                                  ]
-                                      .filter(Boolean)
-                                      .join(" · ")}
+                                  {...model}
+                                  facts={[model.facts, metricFacts].filter(Boolean).join(" · ")}
                                   actions={
                                       <div className="grid w-full gap-2">
                                           <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
@@ -532,7 +512,8 @@ export default function FacultyApprovalsPage() {
                                   }
                               />
                           </Card>
-                      ))
+                          );
+                      })
                     : null}
                 {isLoading ? (
                     <div className="text-center py-12 text-slate-500 text-sm">Loading…</div>
@@ -561,52 +542,33 @@ export default function FacultyApprovalsPage() {
                         </p>
                     </div>
                 ) : (
-                    filtered.map((project) => (
+                    filtered.map((project) => {
+                        const model = buildOpportunityApprovalModel(
+                            facultyApprovalRowToCardInput(project),
+                            project.approvalAction === "partner_ack" ? "partner" : "faculty",
+                            {
+                                mode:
+                                    tab === "history"
+                                        ? "decided"
+                                        : tab === "revision"
+                                          ? "revision"
+                                          : tab === "linked"
+                                            ? "waiting"
+                                            : "pending",
+                            },
+                        );
+                        const metricFacts = [
+                            project.sdgIds?.length ? project.sdgIds.map((id) => `SDG ${id}`).join(" + ") : project.sdg ? `SDG ${project.sdg}` : "",
+                            project.totalHours != null ? `${project.totalHours}h` : "",
+                            project.eisScore != null ? `EIS ${project.eisScore}` : "",
+                        ]
+                            .filter(Boolean)
+                            .join(" · ");
+                        return (
                         <Card key={project.id} className="overflow-hidden border-0 bg-transparent shadow-none">
                             <OpportunityApprovalCard
-                                {...buildOpportunityApprovalModel(
-                                    {
-                                        id: project.id,
-                                        title: project.projectTitle,
-                                        student_name: project.studentName,
-                                        version: project.version,
-                                        faculty_approval_status: project.facultyApprovalStatus,
-                                        partner_approval_status: project.partnerApprovalStatus,
-                                        admin_approval_status: project.adminApprovalStatus,
-                                        requires_partner_approval: project.requiresPartnerApproval,
-                                        created_by_role: project.createdByRole,
-                                        status: project.opportunityStatus,
-                                        workflow_stage: project.workflowStage,
-                                        total_hours: project.totalHours,
-                                        submitted_at: project.submittedDate,
-                                        sdg: project.sdg,
-                                        public_code: project.publicCode,
-                                        currently_with: project.currentlyWith,
-                                        currently_with_role: project.currentlyWithRole,
-                                        next_step: project.nextStep,
-                                        waiting_since: project.waitingSince,
-                                        student_contact_phone: project.studentPhone,
-                                        faculty_contact_phone: project.facultyPhone,
-                                        partner_contact_phone: project.partnerPhone,
-                                        isStudentCreated: true,
-                                    },
-                                    project.approvalAction === "partner_ack" ? "partner" : "faculty",
-                                    {
-                                        mode:
-                                            tab === "history"
-                                                ? "decided"
-                                                : tab === "revision"
-                                                  ? "revision"
-                                                  : "pending",
-                                    },
-                                )}
-                                facts={[
-                                    project.sdgIds?.length ? project.sdgIds.map((id) => `SDG ${id}`).join(" + ") : project.sdg ? `SDG ${project.sdg}` : "",
-                                    project.totalHours != null ? `${project.totalHours}h` : "",
-                                    project.eisScore != null ? `EIS ${project.eisScore}` : "",
-                                ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
+                                {...model}
+                                facts={[model.facts, metricFacts].filter(Boolean).join(" · ")}
                                 actions={
                                     <div className="grid w-full gap-2">
                                         <ApprovalVisibilityBadges visibility={project.approvalVisibility} />
@@ -672,8 +634,10 @@ export default function FacultyApprovalsPage() {
                                     {tab === "linked" || tab === "revision" ? (
                                         <ContactStudentActions
                                             studentEmail={project.studentEmail}
+                                            studentPhone={project.studentPhone}
                                             title={project.projectTitle}
                                             publicCode={project.publicCode}
+                                            reason={tab === "revision" ? "revision" : "draft"}
                                         />
                                     ) : null}
                                     {tab !== "pending" && tab !== "revision" && !project.linkedDraft ? (
@@ -702,7 +666,8 @@ export default function FacultyApprovalsPage() {
                                 }
                             />
                         </Card>
-                    ))
+                        );
+                    })
                 )}
             </div>
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { FacultyCsReportRow } from "@/app/dashboard/faculty/community-service/useFacultyCommunityServiceData";
-import { mailtoHref, whatsappShareHref } from "@/utils/reminderLinks";
+import { mailtoHref, whatsappDigits, whatsappShareHref } from "@/utils/reminderLinks";
 import { isFacultyCommunityLiveCard, normalizeReviewStatus } from "@/utils/reviewQueue";
 import { REPORT_PACKAGE_LOCK_MESSAGE, isReportPackageReleased } from "@/utils/reportPackageRelease";
 import { formatDisplayId } from "@/utils/displayIds";
@@ -23,11 +23,14 @@ function personInitials(name: string): string {
 /** Reviewer's own Email / WhatsApp nudge (opens their mail app / WhatsApp with the text ready). */
 export function RemindButtons({
     email,
+    phone,
     title,
     roleLabel,
     whatsappRow,
 }: {
     email?: string | null;
+    /** When set, WhatsApp opens that chat instead of the contact picker. */
+    phone?: string | null;
     title: string;
     roleLabel: string;
     /** The project row: WhatsApp then says where the report stands (and opens the student's chat for CIEL PK). */
@@ -36,19 +39,38 @@ export function RemindButtons({
     const to = email && email.includes("@") ? email : "";
     const subject = `Community Service reminder — ${title}`;
     const body = `A reminder from ${roleLabel} about “${title}”. Please continue the pending Community Service step in your signed-in CIEL PK dashboard.`;
+    const waDigits = whatsappDigits(phone || "");
+    const waHref = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(body)}` : whatsappShareHref(body);
     return (
-        <>
-            <a href={mailtoHref(to, subject, body)} className="rounded-[10px] bg-[#edf4fb] px-3 py-2 text-[12px] font-black text-[#376d9f]">
-                ✉ Remind
-            </a>
+        <div className="flex flex-wrap gap-1.5">
+            {to ? (
+                <a href={mailtoHref(to, subject, body)} className="rounded-[10px] bg-[#edf4fb] px-3 py-2 text-[12px] font-black text-[#376d9f]">
+                    ✉ Remind
+                </a>
+            ) : (
+                <button
+                    type="button"
+                    disabled
+                    title="No email on this record"
+                    className="cursor-not-allowed rounded-[10px] bg-[#edf4fb] px-3 py-2 text-[12px] font-black text-[#376d9f] opacity-50"
+                >
+                    ✉ Remind
+                </button>
+            )}
             {whatsappRow ? (
                 <StudentWhatsAppRemind row={whatsappRow} from={roleLabel} className="py-2 text-[12px]" />
             ) : (
-                <a href={whatsappShareHref(body)} className="rounded-[10px] bg-[#e8f8ee] px-3 py-2 text-[12px] font-black text-[#1f7a46]">
+                <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={waDigits ? `WhatsApp (+${waDigits})` : "Opens WhatsApp with the reminder ready"}
+                    className="rounded-[10px] bg-[#e8f8ee] px-3 py-2 text-[12px] font-black text-[#1f7a46]"
+                >
                     WhatsApp
                 </a>
             )}
-        </>
+        </div>
     );
 }
 

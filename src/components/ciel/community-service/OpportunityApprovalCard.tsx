@@ -469,13 +469,21 @@ export function buildOpportunityApprovalModel(
               ? row.waitingSince
               : null,
     );
-    const summary =
+    const summaryRaw =
         pickStr(row, "summary", "description", "short_description") ||
-        pickStr(asObj(row.activity_details), "summary", "description");
+        pickStr(asObj(row.objectives), "description") ||
+        pickStr(asObj(row.activity_details), "summary", "description", "student_responsibilities");
+    const summary =
+        summaryRaw.length > 280 ? `${summaryRaw.slice(0, 277).trimEnd()}…` : summaryRaw;
     const start = pickStr(timeline, "start_date", "start");
     const end = pickStr(timeline, "end_date", "end");
     const place = pickStr(row, "location_name", "location_text") || pickStr(location, "address", "name", "city") || pickStr(timeline, "location");
-    const hours = timeline?.hours_per_student ?? timeline?.required_hours ?? row.totalHours ?? row.total_hours;
+    const hours =
+        timeline?.hours_per_student ??
+        timeline?.expected_hours ??
+        timeline?.required_hours ??
+        row.totalHours ??
+        row.total_hours;
     const facts = [
         start && end ? `Project dates · ${start}–${end}` : start ? `Project start · ${start}` : end ? `Project end · ${end}` : "",
         place,
@@ -671,8 +679,10 @@ export default function OpportunityApprovalCard({
                     />
                 </div>
                 {summary ? (
-                    <p className="mt-2 text-[12.5px] leading-relaxed text-[#3e515b]">
-                        <span className="mr-1 text-[10px] font-black uppercase tracking-[0.04em] text-[#7b8a91]">Summary</span>
+                    <p className="mt-2.5 text-[12.5px] leading-relaxed text-[#3e515b]">
+                        <span className="mb-0.5 mr-1 block text-[10px] font-black uppercase tracking-[0.04em] text-[#7b8a91]">
+                            Opportunity detail
+                        </span>
                         {summary}
                     </p>
                 ) : null}

@@ -27,6 +27,20 @@ export type FacultyApprovalRow = {
     studentPhone?: string | null;
     facultyPhone?: string | null;
     partnerPhone?: string | null;
+    facultyName?: string | null;
+    facultyEmail?: string | null;
+    partnerName?: string | null;
+    partnerEmail?: string | null;
+    /** Short opportunity blurb for the approval card body. */
+    summary?: string | null;
+    timeline?: Record<string, unknown> | null;
+    location?: Record<string, unknown> | null;
+    objectives?: Record<string, unknown> | null;
+    activityDetails?: Record<string, unknown> | null;
+    supervision?: Record<string, unknown> | null;
+    partnerOrganization?: Record<string, unknown> | null;
+    externalPartnerCollaboration?: Record<string, unknown> | null;
+    executingContext?: Record<string, unknown> | null;
     submittedDate: string;
     totalHours?: number;
     eisScore?: number;
@@ -95,6 +109,14 @@ function pickBool(raw: Record<string, unknown>, ...keys: string[]): boolean | un
     return undefined;
 }
 
+function pickObj(raw: Record<string, unknown>, ...keys: string[]): Record<string, unknown> | null {
+    for (const k of keys) {
+        const v = raw[k];
+        if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
+    }
+    return null;
+}
+
 function pickApprovalHistory(raw: Record<string, unknown>): ApprovalHistoryEntry[] | undefined {
     const v = raw.approvalHistory ?? raw.approval_history;
     if (!Array.isArray(v)) return undefined;
@@ -135,10 +157,24 @@ export function mapFacultyApprovalBackendRow(raw: unknown): FacultyApprovalRow |
         projectTitle: pickStr(r, "projectTitle", "project_title", "title") || "Student opportunity",
         studentName: pickStr(r, "studentName", "student_name", "creator_name", "student", "submitted_by_name") || "—",
         studentId: pickStr(r, "studentId", "student_id", "creator_id", "creatorId", "student_user_id") || "—",
-        studentEmail: pickStr(r, "studentEmail", "student_email", "creator_email", "email") || null,
+        studentEmail:
+            pickStr(r, "studentEmail", "student_email", "student_contact_email", "creator_email", "email") || null,
         studentPhone: pickStr(r, "studentPhone", "student_contact_phone") || null,
         facultyPhone: pickStr(r, "facultyPhone", "faculty_contact_phone") || null,
         partnerPhone: pickStr(r, "partnerPhone", "partner_contact_phone") || null,
+        facultyName: pickStr(r, "facultyName", "faculty_contact_name", "faculty_name") || null,
+        facultyEmail: pickStr(r, "facultyEmail", "faculty_contact_email", "faculty_email") || null,
+        partnerName: pickStr(r, "partnerName", "partner_contact_name", "partner_org_name") || null,
+        partnerEmail: pickStr(r, "partnerEmail", "partner_contact_email", "partner_email") || null,
+        summary: pickStr(r, "summary", "description", "short_description") || null,
+        timeline: pickObj(r, "timeline"),
+        location: pickObj(r, "location"),
+        objectives: pickObj(r, "objectives"),
+        activityDetails: pickObj(r, "activityDetails", "activity_details"),
+        supervision: pickObj(r, "supervision"),
+        partnerOrganization: pickObj(r, "partnerOrganization", "partner_organization"),
+        externalPartnerCollaboration: pickObj(r, "externalPartnerCollaboration", "external_partner_collaboration"),
+        executingContext: pickObj(r, "executingContext", "executing_context"),
         submittedDate: formatSubmitted(r),
         totalHours: pickNum(r, "totalHours", "total_hours", "verified_hours"),
         eisScore: pickNum(r, "eisScore", "eis_score"),
@@ -163,6 +199,53 @@ export function mapFacultyApprovalBackendRow(raw: unknown): FacultyApprovalRow |
         nextStep: pickStr(r, "nextStep", "next_step") || null,
         waitingSince: pickStr(r, "waitingSince", "waiting_since") || null,
         linkedDraft: pickBool(r, "linkedDraft", "linked_draft"),
+    };
+}
+
+/** Shape expected by `buildOpportunityApprovalModel` from a normalized faculty approvals row. */
+export function facultyApprovalRowToCardInput(row: FacultyApprovalRow): Record<string, unknown> {
+    return {
+        id: row.id,
+        title: row.projectTitle,
+        project_title: row.projectTitle,
+        student_name: row.studentName,
+        student_contact_email: row.studentEmail,
+        student_contact_phone: row.studentPhone,
+        faculty_contact_name: row.facultyName,
+        faculty_contact_email: row.facultyEmail,
+        faculty_contact_phone: row.facultyPhone,
+        partner_contact_name: row.partnerName,
+        partner_contact_email: row.partnerEmail,
+        partner_contact_phone: row.partnerPhone,
+        summary: row.summary,
+        description: row.summary,
+        timeline: row.timeline,
+        location: row.location,
+        objectives: row.objectives,
+        activity_details: row.activityDetails,
+        supervision: row.supervision,
+        partner_organization: row.partnerOrganization,
+        external_partner_collaboration: row.externalPartnerCollaboration,
+        executing_context: row.executingContext,
+        version: row.version,
+        faculty_approval_status: row.facultyApprovalStatus,
+        partner_approval_status: row.partnerApprovalStatus,
+        admin_approval_status: row.adminApprovalStatus,
+        requires_partner_approval: row.requiresPartnerApproval,
+        created_by_role: row.createdByRole,
+        status: row.opportunityStatus,
+        workflow_stage: row.workflowStage,
+        total_hours: row.totalHours,
+        submitted_at: row.submittedDate,
+        sdg: row.sdg,
+        public_code: row.publicCode,
+        currently_with: row.currentlyWith,
+        currently_with_role: row.currentlyWithRole,
+        next_step: row.nextStep,
+        waiting_since: row.waitingSince,
+        linked_draft: row.linkedDraft,
+        isStudentCreated: true,
+        is_student_created: true,
     };
 }
 
