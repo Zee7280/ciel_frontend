@@ -195,7 +195,8 @@ export type ApprovalCardPerson = {
 };
 
 export type ApprovalViewer = "ngo" | "partner" | "faculty" | "university" | "admin" | "student";
-export type ApprovalCardMode = "pending" | "revision" | "decided" | "waiting";
+/** `draft`: saved, never submitted (oversight only). `closed`: published, then closed by CIEL PK. */
+export type ApprovalCardMode = "pending" | "revision" | "decided" | "waiting" | "draft" | "closed";
 
 function lower(value: unknown): string {
     return String(value ?? "")
@@ -439,6 +440,8 @@ export function buildOpportunityApprovalModel(
     // WhatsApp numbers so they can contact each other; a university monitor does not.
     const stakeholderViewer = viewer !== "university";
 
+    // A draft was never submitted: only its creator can act, every reviewer stays locked.
+    const isDraft = lower(row.status) === "draft" || mode === "draft";
     if (studentCreated && !facultyCreated) {
         // The student's email stays CIEL PK admin only (asks them to chase a slow reviewer).
         const studentEmail = viewer === "admin" ? pickStr(row, "student_contact_email") || pickStr(creator, "email") : "";
@@ -448,11 +451,15 @@ export function buildOpportunityApprovalModel(
         steps.push({
             role: "Student",
             who: studentName || undefined,
-            state: lower(row.status) === "draft" ? "cur" : "done",
+            state: isDraft ? "cur" : "done",
+            ...(isDraft ? { pill: "Draft" } : {}),
             email: studentEmail.includes("@") ? studentEmail : undefined,
             phone: studentPhone || undefined,
         });
-        if (lower(row.status) !== "draft") cursor.value = false;
+        if (isDraft) cursor.value = true;
+    } else if (isDraft) {
+        steps.push({ role: "Creator", who: pickStr(creator, "name") || undefined, state: "cur", pill: "Draft" });
+        cursor.value = true;
     }
 
     // Contact points for each stage, so whoever reads the chain knows where a reminder goes.
@@ -568,7 +575,7 @@ export function buildOpportunityApprovalModel(
     let statusText = activity ? `Opp v${version} · ${activity}` : `Opp v${version}`;
     let nextTitle = "Approve, request revision or reject";
     let nextText = "Your decision stays on this same opportunity. The next reviewer is notified only after you decide.";
-    let accent: "act" | "rev" | "ok" = rejected ? "rev" : workflow.stage === "live" ? "ok" : "act";
+    let accent: "act" | "rev" | "ok" | "" = rejected ? "rev" : workflow.stage === "live" ? "ok" : "act";
     let statusTone: "warn" | "bad" | "ok" | "" = rejected ? "bad" : workflow.stage === "live" ? "ok" : "warn";
 
     if (viewer === "university" || viewer === "student") {
@@ -608,7 +615,21 @@ export function buildOpportunityApprovalModel(
         statusTone = "warn";
     }
 
-    if (mode === "revision") {
+    if (mode === "draft") {
+        statusTitle = "Draft — not submitted";
+        statusText = activity ? `Saved by the creator · ${activity}` : "Saved by the creator";
+        nextTitle = "Oversight only";
+        nextText = "Faculty, partner and CIEL PK review start only after the creator submits it.";
+        accent = "act";
+        statusTone = "";
+    } else if (mode === "closed") {
+        statusTitle = "Closed";
+        statusText = "CIEL PK closed this listing. Its approval record is kept.";
+        nextTitle = "Listing closed";
+        nextText = "No new applications. Teams, attendance and reports already submitted stay.";
+        accent = "";
+        statusTone = "";
+    } else if (mode === "revision") {
         statusTitle = "Revision requested";
         statusText = "Waiting for the creator to resubmit this version.";
         nextTitle = "Waiting for resubmission";
@@ -653,11 +674,17 @@ export function buildOpportunityApprovalModel(
         } satisfies ApprovalChainContact,
         versionLabel: `Opp v${version}`,
         statusPill: statusTitle,
-        lastActivity: waitingStamp
-            ? waitingStamp
-            : activity
-              ? `Last activity ${activity}`
-              : "",
+        // "Sent … · Waiting …" only while someone is meant to act on it; a draft was never sent.
+        lastActivity:
+            mode === "draft"
+                ? activity
+                    ? `Last saved ${activity}`
+                    : ""
+                : waitingStamp && mode !== "decided" && mode !== "closed"
+                  ? waitingStamp
+                  : activity
+                    ? `Last activity ${activity}`
+                    : "",
         people,
         steps,
         summary,

@@ -17,9 +17,11 @@ import {
     User,
     Mail,
     Phone,
-    ChevronDown,
     ArrowUpDown,
+    ChevronDown,
     History,
+    SlidersHorizontal,
+    X,
 } from "lucide-react";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { authenticatedFetch } from "@/utils/api";
@@ -42,8 +44,57 @@ import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import ApprovalInstructionsField from "@/app/dashboard/admin/_shared/ApprovalInstructionsField";
 import AgingChip from "@/components/admin/AgingChip";
 import { useAbortableFetch, isAbortError, readErrorMessage } from "@/components/admin/useAbortableFetch";
+import { SDG_NAMES } from "@/utils/quickWorkRules";
+import {
+    draftOpportunityReminderWhatsappText,
+    revisionOpportunityReminderWhatsappText,
+} from "@/utils/cielWhatsappTemplates";
+import {
+    CONTROL_CATEGORY_OPTIONS,
+    CONTROL_CREATORS,
+    CONTROL_DATE_FIELDS,
+    CONTROL_KPIS,
+    CONTROL_MODE_OPTIONS,
+    CONTROL_OPPORTUNITY_CATEGORIES,
+    CONTROL_SORTS,
+    CONTROL_TABS,
+    CONTROL_VISIBILITY_OPTIONS,
+    EMPTY_CONTROL_FACETS,
+    EMPTY_CONTROL_FILTERS,
+    PENDING_BUCKETS,
+    QUICK_DATE_RANGES,
+    activeFilterChips,
+    buildControlCentreQuery,
+    cardModeForBucket,
+    categoriesOutsideList,
+    clearFilterChip,
+    mergeFilterOptions,
+    modeKey,
+    parseControlTabParam,
+    quickDateRange,
+    readLifecycleBucket,
+    sdgTargetsFor,
+    withSdgs,
+    type ControlCounts,
+    type ControlCreator,
+    type ControlFacets,
+    type ControlFilters,
+    type ControlKpis,
+    type OpportunityCategory,
+    type ControlSort,
+    type ControlTab,
+    type QuickDateRange,
+} from "@/utils/adminControlCentre";
 
-const QUEUE_LIMIT = 500;
+const CONTROL_PAGE_SIZE = 10;
+
+/** "4" → "No Poverty"-style SDG name, for the SDG filter and its chip. */
+const SDG_OPTIONS = SDG_NAMES.map((name, i) => ({ id: String(i + 1), label: `SDG ${i + 1} · ${name}` }));
+
+function sdgLabel(id: string): string {
+    const n = Number(id);
+    return Number.isInteger(n) && n >= 1 && n <= SDG_NAMES.length ? SDG_NAMES[n - 1] : "";
+}
 
 type BulkResult = { id: string; title: string; status: "ok" | "failed" | "skipped"; message?: string };
 
@@ -51,12 +102,6 @@ type BulkResult = { id: string; title: string; status: "ok" | "failed" | "skippe
 function readAdminCanApproveExplicit(row: Record<string, unknown> | null | undefined): boolean {
     if (!row) return false;
     return (row.admin_can_approve ?? row.adminCanApprove) === true;
-}
-
-function readRowWaiterRole(row: Record<string, unknown>): string {
-    return String(row.currently_with_role ?? row.currentlyWithRole ?? "")
-        .trim()
-        .toLowerCase();
 }
 
 function rowTitle(row: Record<string, unknown> | null | undefined): string {
@@ -151,50 +196,6 @@ function readFlowStatus(row: Record<string, unknown> | null | undefined): string
     return t.replace(/_/g, " ");
 }
 
-type OpportunityQueueFilter = "pending" | "approved" | "rejected" | "revision" | "draft" | "all";
-type PendingWaiterFilter = "all" | "faculty" | "partner" | "admin";
-type OpportunityControlTab =
-    | "drafts"
-    | "pending_faculty"
-    | "pending_partner"
-    | "pending_admin"
-    | "pending"
-    | "revision"
-    | "approved"
-    | "closed"
-    | "all";
-function deriveOpportunityControlTab(
-    queue: OpportunityQueueFilter,
-    waiter: PendingWaiterFilter,
-): OpportunityControlTab {
-    if (queue === "draft") return "drafts";
-    if (queue === "revision") return "revision";
-    if (queue === "approved") return "approved";
-    if (queue === "rejected") return "closed";
-    if (queue === "all") return "all";
-    if (waiter === "faculty") return "pending_faculty";
-    if (waiter === "partner") return "pending_partner";
-    if (waiter === "admin") return "pending_admin";
-    return "pending";
-}
-
-function controlTabToQueue(tab: OpportunityControlTab): {
-    queue: OpportunityQueueFilter;
-    waiter: PendingWaiterFilter;
-} {
-    if (tab === "drafts") return { queue: "draft", waiter: "all" };
-    if (tab === "pending_faculty") return { queue: "pending", waiter: "faculty" };
-    if (tab === "pending_partner") return { queue: "pending", waiter: "partner" };
-    if (tab === "pending_admin") return { queue: "pending", waiter: "admin" };
-    if (tab === "revision") return { queue: "revision", waiter: "all" };
-    if (tab === "approved") return { queue: "approved", waiter: "all" };
-    if (tab === "closed") return { queue: "rejected", waiter: "all" };
-    if (tab === "all") return { queue: "all", waiter: "all" };
-    return { queue: "pending", waiter: "all" };
-}
-type OpportunitySortOption = "submitted_newest" | "submitted_oldest" | "title_az";
-type OpportunityCreatorFilter = "all" | "student" | "faculty";
-
 function readAdminApproved(row: Record<string, unknown> | null | undefined): boolean {
     if (!row) return false;
     return row.admin_approved === true || row.adminApproved === true;
@@ -204,21 +205,6 @@ function readWorkflowStage(row: Record<string, unknown> | null | undefined): str
     if (!row) return "";
     const raw = row.workflow_stage ?? row.workflowStage ?? row.status;
     return typeof raw === "string" ? raw.trim().toLowerCase() : "";
-}
-
-function opportunitySubmittedMs(row: Record<string, unknown>): number {
-    const raw =
-        row.submitted_at ??
-        row.submittedAt ??
-        row.created_at ??
-        row.createdAt;
-    const ms = typeof raw === "string" || typeof raw === "number" ? new Date(raw).getTime() : 0;
-    return Number.isFinite(ms) ? ms : 0;
-}
-
-function readIsStudentCreated(row: Record<string, unknown> | null | undefined): boolean {
-    if (!row) return false;
-    return row.is_student_created === true || row.isStudentCreated === true;
 }
 
 /**
@@ -241,6 +227,7 @@ function approvalPillClass(status: string): string {
 
 function approvalLabel(status: string): string {
     if (status === "not_applicable") return "Not required";
+    if (status === "not_started") return "Not started";
     if (!status) return "Unknown";
     return status.replace(/_/g, " ");
 }
@@ -447,9 +434,33 @@ function readOpportunityReminderTitle(row: Record<string, unknown>): string {
     return pickDetailStr(row, "title") || "your opportunity";
 }
 
+/** Latest "returned for revision" decision on the row, for the revision reminder. */
+function lastRevisionRequest(row: Record<string, unknown>): { by: string; reason: string } | null {
+    const entry = [...readApprovalHistory(row)].reverse().find((e) => e.action === "revision_requested");
+    if (!entry) return null;
+    const by = entry.line === "admin" ? "CIEL PK" : entry.line === "faculty" ? "your faculty member" : "the partner organization";
+    return { by, reason: typeof entry.reason === "string" ? entry.reason : "" };
+}
+
+/** The creator's WhatsApp reminder for this row's stage; empty when there is nothing to remind them of. */
 function buildOpportunityReminderText(row: Record<string, unknown>): string {
     const studentName = readOpportunityReminderStudentName(row);
     const title = readOpportunityReminderTitle(row);
+    const bucket = readLifecycleBucket(row);
+    if (bucket === "published" || bucket === "closed" || bucket === "rejected") return "";
+    if (bucket === "draft") {
+        return draftOpportunityReminderWhatsappText({ studentName, projectTitle: title });
+    }
+    if (bucket === "revision") {
+        const returned = lastRevisionRequest(row);
+        return revisionOpportunityReminderWhatsappText({
+            studentName,
+            projectTitle: title,
+            code: formatOpportunityCode(row) || undefined,
+            returnedBy: returned?.by,
+            reason: returned?.reason,
+        });
+    }
     const kind = pickOpportunityReminderKind(row);
 
     if (kind === "admin_review") {
@@ -473,7 +484,118 @@ function buildOpportunityReminderWhatsAppUrl(row: Record<string, unknown>): stri
     const phone = normalizeWhatsAppPhone(readOpportunityCreatorPhone(row));
     if (!phone) return "";
     const message = buildOpportunityReminderText(row);
+    if (!message) return "";
     return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
+
+/** Checkbox dropdown like the spec's "Opportunity category" filter; `allLabel` when nothing is ticked. */
+function MultiSelectFilter<T extends string>({
+    label,
+    options,
+    value,
+    onChange,
+    allLabel = "All",
+    emptyText = "No options yet",
+}: {
+    label: string;
+    options: { id: T; label: string }[];
+    value: T[];
+    onChange: (next: T[]) => void;
+    allLabel?: string;
+    emptyText?: string;
+}) {
+    const [open, setOpen] = useState(false);
+    const [find, setFind] = useState("");
+    const boxRef = useRef<HTMLDivElement | null>(null);
+    // Long lists (institutions, departments, SDGs) get a search box.
+    const searchable = options.length > 8;
+    const needle = find.trim().toLowerCase();
+    const shown = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
+    useEffect(() => {
+        if (!open) return;
+        const close = (e: MouseEvent) => {
+            if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setOpen(false);
+        };
+        document.addEventListener("mousedown", close);
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("mousedown", close);
+            document.removeEventListener("keydown", onKey);
+        };
+    }, [open]);
+    const chosen = options.filter((o) => value.includes(o.id));
+    const summary =
+        value.length === 0 ? allLabel : chosen.length > 0 && value.length <= 2 ? chosen.map((o) => o.label).join(", ") : `${value.length} selected`;
+    return (
+        <div ref={boxRef} className="relative text-xs font-semibold text-slate-500" data-control-multiselect={label}>
+            <span className="block">{label}</span>
+            <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                onClick={() => {
+                    setFind("");
+                    setOpen((v) => !v);
+                }}
+                className="mt-1 flex h-10 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 text-left text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+            >
+                <span className="truncate">{summary}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+            </button>
+            {open ? (
+                <div
+                    role="listbox"
+                    aria-multiselectable
+                    className="absolute z-30 mt-1 max-h-72 w-full min-w-[14rem] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
+                >
+                    {value.length > 0 ? (
+                        <button
+                            type="button"
+                            onClick={() => onChange([])}
+                            className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-blue-600 hover:bg-blue-50"
+                        >
+                            Clear selection ({allLabel})
+                        </button>
+                    ) : null}
+                    {searchable ? (
+                        <input
+                            type="search"
+                            autoFocus
+                            aria-label={`Search ${label}`}
+                            placeholder="Type to search…"
+                            value={find}
+                            onChange={(e) => setFind(e.target.value)}
+                            className="mb-1 h-9 w-full rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 outline-none focus:border-blue-400"
+                        />
+                    ) : null}
+                    {options.length === 0 ? <p className="px-3 py-2 text-sm font-medium text-slate-400">{emptyText}</p> : null}
+                    {options.length > 0 && shown.length === 0 ? (
+                        <p className="px-3 py-2 text-sm font-medium text-slate-400">No match</p>
+                    ) : null}
+                    {shown.map((o) => {
+                        const checked = value.includes(o.id);
+                        return (
+                            <label
+                                key={o.id}
+                                className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-blue-50"
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => onChange(checked ? value.filter((v) => v !== o.id) : [...value, o.id])}
+                                    className="h-4 w-4"
+                                />
+                                {o.label}
+                            </label>
+                        );
+                    })}
+                </div>
+            ) : null}
+        </div>
+    );
 }
 
 export default function AdminApprovalsPage() {
@@ -488,12 +610,23 @@ export default function AdminApprovalsPage() {
     const [searchQuery, setSearchQuery] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage] = useState(10);
-    const [opportunityQueue, setOpportunityQueue] = useState<OpportunityQueueFilter>("pending");
-    const [pendingWaiter, setPendingWaiter] = useState<PendingWaiterFilter>("all");
-    const [opportunitySort, setOpportunitySort] = useState<OpportunitySortOption>("submitted_newest");
-    const [opportunityCreatorFilter, setOpportunityCreatorFilter] = useState<OpportunityCreatorFilter>("all");
-    const [opportunityDateFrom, setOpportunityDateFrom] = useState("");
-    const [opportunityDateTo, setOpportunityDateTo] = useState("");
+    // Opportunity Control Centre: the server filters, counts, sorts and pages (see utils/adminControlCentre).
+    const [controlTab, setControlTab] = useState<ControlTab>("pending");
+    const [controlFilters, setControlFilters] = useState<ControlFilters>(EMPTY_CONTROL_FILTERS);
+    const [controlSort, setControlSort] = useState<ControlSort>("newest");
+    const [controlQuickRange, setControlQuickRange] = useState<QuickDateRange | "custom">("any");
+    const [showMoreFilters, setShowMoreFilters] = useState(false);
+    const [projectSearch, setProjectSearch] = useState("");
+    const [controlPage, setControlPage] = useState(1);
+    const [controlTotal, setControlTotal] = useState(0);
+    const [controlTotalPages, setControlTotalPages] = useState(1);
+    const [controlCounts, setControlCounts] = useState<ControlCounts | null>(null);
+    const [controlTotals, setControlTotals] = useState<ControlCounts | null>(null);
+    const [controlFacets, setControlFacets] = useState<ControlFacets>(EMPTY_CONTROL_FACETS);
+    const [controlKpis, setControlKpis] = useState<ControlKpis | null>(null);
+    const [controlLoading, setControlLoading] = useState(true);
+    /** `?opportunity=` deep link: the server returns that row whatever the tab, and its modal opens once. */
+    const [focusId, setFocusId] = useState("");
 
     // Modal States
     const [selectedOpportunity, setSelectedOpportunity] = useState<any | null>(null);
@@ -512,7 +645,6 @@ export default function AdminApprovalsPage() {
     const [approveInstructions, setApproveInstructions] = useState("");
     const autoOpenedIdRef = useRef<string | null>(null);
     const { begin } = useAbortableFetch();
-    const [pendingRows, setPendingRows] = useState<any[]>([]);
     const [rejectSubmitting, setRejectSubmitting] = useState(false);
     const [liveConfirm, setLiveConfirm] = useState<{
         id: string;
@@ -527,55 +659,49 @@ export default function AdminApprovalsPage() {
 
     const fetchPendingOpportunities = useCallback(async (options?: { withLoading?: boolean }) => {
         const run = begin();
-        if (options?.withLoading !== false) setIsLoading(true);
-        const loadQueue = async (queue: OpportunityQueueFilter): Promise<any[] | null> => {
-            const params = new URLSearchParams();
-            params.set("queue", queue);
-            params.set("limit", String(QUEUE_LIMIT));
-            const res = await authenticatedFetch(`/api/v1/admin/opportunities/approval-queue?${params.toString()}`, {
+        if (options?.withLoading !== false) setControlLoading(true);
+        try {
+            const qs = buildControlCentreQuery({
+                tab: controlTab,
+                filters: controlFilters,
+                sort: controlSort,
+                search: projectSearch,
+                page: controlPage,
+                pageSize: CONTROL_PAGE_SIZE,
+                focus: focusId && autoOpenedIdRef.current !== focusId ? focusId : "",
+            });
+            const res = await authenticatedFetch(`/api/v1/admin/opportunities/control-centre?${qs}`, {
                 signal: run.signal,
             });
-            if (res && res.ok) {
-                const data = await res.json();
-                const raw =
-                    (Array.isArray(data?.data) && data.data) ||
-                    (Array.isArray(data?.opportunities) && data.opportunities) ||
-                    (Array.isArray(data?.items) && data.items) ||
-                    (Array.isArray(data) ? data : []);
-                if (data?.success !== false && Array.isArray(raw)) return raw;
-                return [];
-            }
-            if (res && !res.ok) {
-                const msg = await readErrorMessage(res, "Failed to load opportunity requests");
-                if (run.isCurrent()) toast.error(msg);
-            }
-            return null;
-        };
-        try {
-            // Tab badges always describe the pending queue, regardless of which queue is shown.
-            const [selected, pending] = await Promise.all([
-                loadQueue(opportunityQueue),
-                opportunityQueue === "pending"
-                    ? Promise.resolve<any[] | null>(null)
-                    : loadQueue("pending").catch((e) => {
-                          if (isAbortError(e)) throw e;
-                          return null;
-                      }),
-            ]);
             if (!run.isCurrent()) return;
-            if (selected) {
-                setOpportunities(selected);
-                if (opportunityQueue === "pending") setPendingRows(selected);
+            if (!res || !res.ok) {
+                if (res) toast.error(await readErrorMessage(res, "Failed to load opportunity requests"));
+                return;
             }
-            if (pending) setPendingRows(pending);
+            const data = await res.json();
+            if (!run.isCurrent()) return;
+            setOpportunities(Array.isArray(data?.data) ? data.data : []);
+            setControlTotal(Number(data?.total) || 0);
+            setControlTotalPages(Math.max(1, Number(data?.total_pages) || 1));
+            if (data?.counts) setControlCounts(data.counts as ControlCounts);
+            if (data?.totals) setControlTotals(data.totals as ControlCounts);
+            if (data?.facets) setControlFacets({ ...EMPTY_CONTROL_FACETS, ...(data.facets as Partial<ControlFacets>) });
+            if (data?.kpis) setControlKpis(data.kpis as ControlKpis);
+            const focus = data?.focus && typeof data.focus === "object" ? (data.focus as Record<string, unknown>) : null;
+            if (focus && focusId && autoOpenedIdRef.current !== focusId) {
+                autoOpenedIdRef.current = focusId;
+                setActiveTab("projects");
+                setSelectedOpportunity(focus);
+                setIsDetailModalOpen(true);
+            }
         } catch (error) {
             if (isAbortError(error)) return;
             console.error("Failed to fetch opportunities", error);
             if (run.isCurrent()) toast.error("Failed to load opportunity requests");
         } finally {
-            if (options?.withLoading !== false && run.isCurrent()) setIsLoading(false);
+            if (options?.withLoading !== false && run.isCurrent()) setControlLoading(false);
         }
-    }, [opportunityQueue, begin]);
+    }, [begin, controlTab, controlFilters, controlSort, projectSearch, controlPage, focusId]);
 
     const fetchPendingUsers = async (options?: { withLoading?: boolean }) => {
         if (options?.withLoading !== false) setIsLoading(true);
@@ -597,77 +723,40 @@ export default function AdminApprovalsPage() {
         }
     };
 
+    // Registration requests load on mount (their tab is the default) and whenever that tab opens.
     useEffect(() => {
-        let cancelled = false;
-        (async () => {
-            setIsLoading(true);
-            await Promise.all([
-                fetchPendingUsers({ withLoading: false }),
-                fetchPendingOpportunities({ withLoading: false }),
-            ]);
-            if (!cancelled) {
-                setDidBootstrapCounts(true);
-                setIsLoading(false);
-            }
-        })();
-        return () => {
-            cancelled = true;
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- bootstrap once on mount
-    }, []);
+        if (activeTab !== "registrations" && didBootstrapCounts) return;
+        void fetchPendingUsers().finally(() => setDidBootstrapCounts(true));
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchPendingUsers is recreated each render
+    }, [activeTab]);
 
+    // Opportunities load on mount too: the server's counts drive the main tab badge.
     useEffect(() => {
-        if (!didBootstrapCounts) return;
-        if (activeTab === 'projects') {
-            void fetchPendingOpportunities();
-        } else if (activeTab === 'registrations') {
-            void fetchPendingUsers();
-        }
-    }, [activeTab, didBootstrapCounts, opportunityQueue, fetchPendingOpportunities]);
+        void fetchPendingOpportunities();
+    }, [fetchPendingOpportunities]);
+
+    // The header search box is shared with registrations; only searching on this tab re-queries the server.
+    useEffect(() => {
+        if (activeTab !== "projects") return;
+        const t = setTimeout(() => setProjectSearch(searchQuery.trim()), 300);
+        return () => clearTimeout(t);
+    }, [searchQuery, activeTab]);
+
+    // Any filter, sort, tab or search change starts again from page 1.
+    useEffect(() => {
+        setControlPage(1);
+        setSelectedIds(new Set());
+    }, [controlTab, controlFilters, controlSort, projectSearch]);
 
     useEffect(() => {
         if (typeof window === "undefined") return;
         const currentSearch = new URLSearchParams(window.location.search);
-        if (currentSearch.get("opportunity") || currentSearch.get("id") || currentSearch.get("tab") === "pending") {
-            setActiveTab("projects");
-        }
-        const requestedTab = currentSearch.get("tab") || currentSearch.get("queue");
-        const mapped: Record<string, OpportunityControlTab> = {
-            drafts: "drafts",
-            draft: "drafts",
-            pending_faculty: "pending_faculty",
-            faculty: "pending_faculty",
-            pending_partner: "pending_partner",
-            partner: "pending_partner",
-            pending_admin: "pending_admin",
-            ciel: "pending_admin",
-            pending: "pending",
-            revision: "revision",
-            approved: "approved",
-            closed: "closed",
-            rejected: "closed",
-            all: "all",
-        };
-        const next = requestedTab ? mapped[requestedTab] : undefined;
-        if (next) {
-            const mappedQueue = controlTabToQueue(next);
-            setOpportunityQueue(mappedQueue.queue);
-            setPendingWaiter(mappedQueue.waiter);
-        }
+        const opportunityId = (currentSearch.get("opportunity") || currentSearch.get("id") || "").trim();
+        const requestedTab = parseControlTabParam(currentSearch.get("tab") || currentSearch.get("queue"));
+        if (requestedTab) setControlTab(requestedTab);
+        if (requestedTab || opportunityId) setActiveTab("projects");
+        if (opportunityId) setFocusId(opportunityId);
     }, []);
-
-    useEffect(() => {
-        if (typeof window === "undefined" || isLoading) return;
-        const currentSearch = new URLSearchParams(window.location.search);
-        const opportunityId = currentSearch.get("opportunity") || currentSearch.get("id");
-        if (!opportunityId || autoOpenedIdRef.current === opportunityId) return;
-        const match = opportunities.find((row) => String(row?.id) === opportunityId);
-        if (!match) return;
-        autoOpenedIdRef.current = opportunityId;
-        setActiveTab("projects");
-        setSelectedOpportunity(match);
-        setIsDetailModalOpen(true);
-    }, [isLoading, opportunities]);
 
     const handleApprove = async (
         id: string,
@@ -849,138 +938,43 @@ export default function AdminApprovalsPage() {
         setIsRejectModalOpen(false);
     };
 
-    // Filter & Pagination Logic
-    const waiterCounts = useMemo(() => {
-        const counts = { faculty: 0, partner: 0, admin: 0, all: pendingRows.length };
-        for (const item of pendingRows) {
-            const role = readRowWaiterRole(item as Record<string, unknown>);
-            if (role === "faculty" || role === "partner" || role === "admin") counts[role] += 1;
-        }
-        return counts;
-    }, [pendingRows]);
-
-    const truncated = opportunities.length >= QUEUE_LIMIT || pendingRows.length >= QUEUE_LIMIT;
-
+    // Registrations filter here; opportunities come back from the server already filtered and paged.
     const filteredItems = useMemo(() => {
-        const items = activeTab === "projects" ? opportunities : pendingUsers;
-        if (activeTab !== "projects") {
-            const sortRegs = (list: any[]) => {
-                if (registrationSort === "default") return list;
-                const dir = registrationSort === "oldest" ? 1 : -1;
-                return [...list].sort(
-                    (a, b) =>
-                        dir *
-                        (registrationSubmittedMs(a as Record<string, unknown>) -
-                            registrationSubmittedMs(b as Record<string, unknown>)),
-                );
-            };
-            if (!searchQuery) return sortRegs(items);
-            const lowerQuery = searchQuery.toLowerCase();
-            return sortRegs(items).filter((item) => {
-                const row = item as Record<string, unknown>;
-                const teammates = pendingBrowseTeammatesForDisplay(row);
-                const teamHay = teammates.map((m) => `${m.name} ${m.email}`).join(" ");
-                return (
-                    item.name?.toLowerCase().includes(lowerQuery) ||
-                    item.email?.toLowerCase().includes(lowerQuery) ||
-                    (typeof item.opportunity === "string" && item.opportunity.toLowerCase().includes(lowerQuery)) ||
-                    teamHay.toLowerCase().includes(lowerQuery)
-                );
-            });
-        }
-
-        const q = searchQuery.trim().toLowerCase();
-        const fromMs = opportunityDateFrom ? new Date(`${opportunityDateFrom}T00:00:00`).getTime() : null;
-        const toMs = opportunityDateTo ? new Date(`${opportunityDateTo}T23:59:59.999`).getTime() : null;
-
-        let list = items.filter((item) => {
+        const sortRegs = (list: any[]) => {
+            if (registrationSort === "default") return list;
+            const dir = registrationSort === "oldest" ? 1 : -1;
+            return [...list].sort(
+                (a, b) =>
+                    dir *
+                    (registrationSubmittedMs(a as Record<string, unknown>) -
+                        registrationSubmittedMs(b as Record<string, unknown>)),
+            );
+        };
+        if (!searchQuery) return sortRegs(pendingUsers);
+        const lowerQuery = searchQuery.toLowerCase();
+        return sortRegs(pendingUsers).filter((item) => {
             const row = item as Record<string, unknown>;
-            const creator =
-                row.creator && typeof row.creator === "object" ? (row.creator as Record<string, unknown>) : null;
-            const creatorHay = creator
-                ? `${creator.name ?? ""} ${creator.email ?? ""} ${creator.university ?? ""}`
-                : "";
-            const haystack = [
-                item.title,
-                item.partner_name,
-                readFlowStatus(row),
-                readWorkflowStage(row),
-                creatorHay,
-            ]
-                .filter((v) => typeof v === "string" && v.trim())
-                .join(" ")
-                .toLowerCase();
-
-            const matchesSearch = !q || haystack.includes(q);
-            const submittedMs = opportunitySubmittedMs(row);
-            const matchesFrom = fromMs == null || submittedMs >= fromMs;
-            const matchesTo = toMs == null || submittedMs <= toMs;
-
-            let matchesCreator = true;
-            if (opportunityCreatorFilter === "student") {
-                matchesCreator = readIsStudentCreated(row);
-            } else if (opportunityCreatorFilter === "faculty") {
-                matchesCreator = !readIsStudentCreated(row);
-            }
-
-            return matchesSearch && matchesFrom && matchesTo && matchesCreator;
-        });
-
-        if (opportunityQueue === "pending" && pendingWaiter !== "all") {
-            list = list.filter((item) => {
-                const row = item as Record<string, unknown>;
-                const role = String(row.currently_with_role ?? row.currentlyWithRole ?? "")
-                    .trim()
-                    .toLowerCase();
-                return role === pendingWaiter;
-            });
-        }
-
-        list = [...list].sort((a, b) => {
-            const rowA = a as Record<string, unknown>;
-            const rowB = b as Record<string, unknown>;
-            if (opportunitySort === "submitted_newest") {
-                return opportunitySubmittedMs(rowB) - opportunitySubmittedMs(rowA);
-            }
-            if (opportunitySort === "submitted_oldest") {
-                return opportunitySubmittedMs(rowA) - opportunitySubmittedMs(rowB);
-            }
-            if (opportunitySort === "title_az") {
-                return String(a.title ?? "").localeCompare(String(b.title ?? ""));
-            }
-            return 0;
-        });
-
-        return list;
-    }, [
-        activeTab,
-        opportunities,
-        pendingUsers,
-        searchQuery,
-        opportunityDateFrom,
-        opportunityDateTo,
-        opportunityCreatorFilter,
-        opportunitySort,
-        opportunityQueue,
-        pendingWaiter,
-        registrationSort,
-    ]);
-    const totalPages = Math.ceil(filteredItems.length / itemsPerPage);
-    const paginatedItems = filteredItems.slice(
-        (currentPage - 1) * itemsPerPage,
-        currentPage * itemsPerPage
-    );
-
-    const bulkEligibleRows = useMemo(() => {
-        if (activeTab !== "projects" || opportunityQueue !== "pending") return [];
-        return filteredItems.filter((item) => {
-            const row = item as Record<string, unknown>;
+            const teammates = pendingBrowseTeammatesForDisplay(row);
+            const teamHay = teammates.map((m) => `${m.name} ${m.email}`).join(" ");
             return (
-                readAdminCanApproveExplicit(row) &&
-                !(readAdminApproved(row) || readWorkflowStage(row) === "live")
+                item.name?.toLowerCase().includes(lowerQuery) ||
+                item.email?.toLowerCase().includes(lowerQuery) ||
+                (typeof item.opportunity === "string" && item.opportunity.toLowerCase().includes(lowerQuery)) ||
+                teamHay.toLowerCase().includes(lowerQuery)
             );
         });
-    }, [filteredItems, activeTab, opportunityQueue]);
+    }, [pendingUsers, searchQuery, registrationSort]);
+    const totalPages = Math.ceil(filteredItems.length / itemsPerPage);
+    const paginatedItems =
+        activeTab === "projects"
+            ? opportunities
+            : filteredItems.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+    // Only rows the server says CIEL PK can finally approve (Pending CIEL PK, every gate cleared), on this page.
+    const bulkEligibleRows = useMemo(() => {
+        if (activeTab !== "projects") return [];
+        return opportunities.filter((item) => readAdminCanApproveExplicit(item as Record<string, unknown>));
+    }, [opportunities, activeTab]);
     const bulkSelectedRows = useMemo(
         () => bulkEligibleRows.filter((r) => selectedIds.has(String(r.id))),
         [bulkEligibleRows, selectedIds],
@@ -1043,28 +1037,60 @@ export default function AdminApprovalsPage() {
     // Reset page when tab or search changes
     useEffect(() => {
         setCurrentPage(1);
-    }, [activeTab, searchQuery, opportunityQueue, pendingWaiter, opportunitySort, opportunityCreatorFilter, opportunityDateFrom, opportunityDateTo, registrationSort]);
+    }, [activeTab, searchQuery, registrationSort]);
 
+    const updateControlFilters = (patch: Partial<ControlFilters>) => setControlFilters((prev) => ({ ...prev, ...patch }));
+    const applyQuickRange = (range: QuickDateRange | "custom") => {
+        setControlQuickRange(range);
+        if (range === "custom") return;
+        const { from, to } = quickDateRange(range);
+        updateControlFilters({ dateFrom: from, dateTo: to });
+    };
     const resetOpportunityFilters = () => {
         setSearchQuery("");
-        setOpportunityQueue("pending");
-        setPendingWaiter("all");
-        setOpportunitySort("submitted_newest");
-        setOpportunityCreatorFilter("all");
-        setOpportunityDateFrom("");
-        setOpportunityDateTo("");
+        setProjectSearch("");
+        setControlFilters(EMPTY_CONTROL_FILTERS);
+        setControlSort("newest");
+        setControlQuickRange("any");
     };
-    const controlTab = deriveOpportunityControlTab(opportunityQueue, pendingWaiter);
-    const applyControlTab = (tab: OpportunityControlTab) => {
-        const mapped = controlTabToQueue(tab);
-        setOpportunityQueue(mapped.queue);
-        setPendingWaiter(mapped.waiter);
-        if (typeof window !== "undefined") {
-            const params = new URLSearchParams(window.location.search);
-            params.set("tab", tab);
-            window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
-        }
+    const writeUrlTab = (tab: string) => {
+        if (typeof window === "undefined") return;
+        const params = new URLSearchParams(window.location.search);
+        params.set("tab", tab);
+        window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
     };
+    const applyControlTab = (tab: ControlTab) => {
+        setControlTab(tab);
+        writeUrlTab(tab);
+    };
+    const switchMainTab = (tab: "registrations" | "projects") => {
+        setActiveTab(tab);
+        writeUrlTab(tab === "projects" ? controlTab : "registrations");
+    };
+    const filterChips = activeFilterChips(controlFilters, sdgLabel);
+    const outsideCategories = categoriesOutsideList(controlFilters.opportunityCategories);
+    const dateFieldLabel = CONTROL_DATE_FIELDS.find((d) => d.id === controlFilters.dateField)?.label ?? "Created date";
+    const dateFilterHint =
+        controlFilters.dateFrom || controlFilters.dateTo
+            ? `Showing opportunities whose ${dateFieldLabel.toLowerCase()} is ${
+                  controlFilters.dateFrom && controlFilters.dateTo
+                      ? `from ${controlFilters.dateFrom} to ${controlFilters.dateTo}`
+                      : controlFilters.dateFrom
+                        ? `on or after ${controlFilters.dateFrom}`
+                        : `on or before ${controlFilters.dateTo}`
+              }.`
+            : "Pick which date to filter on, then a period or From / To dates. With no period, dates do not filter.";
+    const sdgTargetOptions = sdgTargetsFor(controlFacets.sdg_targets, controlFilters.sdgs);
+    // Values on opportunities, plus any ticked one the current data no longer has.
+    const asOptions = (fromData: string[], ticked: string[]) =>
+        mergeFilterOptions(fromData, ticked).map((c) => ({ id: c, label: c }));
+    const cityOptions = asOptions(controlFacets.cities, controlFilters.cities);
+    const institutionOptions = asOptions(controlFacets.institutions, controlFilters.institutions);
+    const departmentOptions = asOptions(controlFacets.departments, controlFilters.departments);
+    const activeTabHint = CONTROL_TABS.find((t) => t.id === controlTab)?.hint ?? "";
+    const categoryOptions = mergeFilterOptions(CONTROL_CATEGORY_OPTIONS, controlFacets.categories);
+    const modeOptions = mergeFilterOptions(CONTROL_MODE_OPTIONS, controlFacets.modes, modeKey);
+    const visibilityOptions = mergeFilterOptions(CONTROL_VISIBILITY_OPTIONS, controlFacets.visibilities);
 
     useEffect(() => {
         if (!isDetailModalOpen || !selectedOpportunity?.id) {
@@ -1115,27 +1141,25 @@ export default function AdminApprovalsPage() {
                     <p className="text-slate-500">Review and approve registration requests and project proposals.</p>
                 </div>
 
-                {/* Search Bar */}
+                {/* Search Bar (registrations; opportunities have their own inside the Control Centre) */}
+                {activeTab === "registrations" ? (
                 <div className="relative w-full md:w-72">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
                         type="text"
-                        placeholder={
-                            activeTab === "projects"
-                                  ? "Search projects..."
-                                  : "Search users..."
-                        }
+                        placeholder="Search users..."
                         className="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
                 </div>
+                ) : null}
             </div>
 
             {/* Tabs */}
             <div className="mb-8 flex gap-6 overflow-x-auto border-b border-slate-200">
                 <button
-                    onClick={() => setActiveTab("registrations")}
+                    onClick={() => switchMainTab("registrations")}
                     className={`pb-4 px-2 text-sm font-bold transition-colors relative ${activeTab === "registrations" ? "text-blue-600" : "text-slate-500 hover:text-slate-700"}`}
                 >
                     <div className="flex items-center gap-2">
@@ -1145,12 +1169,12 @@ export default function AdminApprovalsPage() {
                     {activeTab === "registrations" && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-blue-600 rounded-t-full"></div>}
                 </button>
                 <button
-                    onClick={() => setActiveTab("projects")}
+                    onClick={() => switchMainTab("projects")}
                     className={`pb-4 px-2 text-sm font-bold transition-colors relative ${activeTab === "projects" ? "text-blue-600" : "text-slate-500 hover:text-slate-700"}`}
                 >
                     <div className="flex items-center gap-2">
                         <FileText className="w-4 h-4" /> Opportunity Requests
-                        <span className="bg-slate-100 text-slate-600 text-xs px-2 py-0.5 rounded-full" title="Pending opportunities">{pendingRows.length}</span>
+                        <span className="bg-slate-100 text-slate-600 text-xs px-2 py-0.5 rounded-full" title="Opportunities pending faculty, partner or CIEL PK">{controlTotals?.pending ?? 0}</span>
                     </div>
                     {activeTab === "projects" && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-blue-600 rounded-t-full"></div>}
                 </button>
@@ -1174,105 +1198,412 @@ export default function AdminApprovalsPage() {
 
             {activeTab === "projects" && (
                 <div className="mb-4 space-y-3">
-                    <div className="rounded-lg border border-blue-100 bg-blue-50/90 px-4 py-3 text-sm text-slate-700">
-                        <span className="font-semibold text-slate-900">CIEL Opportunity Control.</span> Drafts are
-                        oversight-only. Faculty / Partner tabs are waiters still upstream.{" "}
-                        <strong>Pending CIEL</strong> is the final-approve queue. Approve/Reject APIs are unchanged.
-                    </div>
-                    <div className="rounded-[20px] border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-                        <div className="flex flex-wrap gap-2">
-                            {(
-                                [
-                                    ["drafts", "Drafts"],
-                                    ["pending_faculty", `Pending Faculty (${waiterCounts.faculty})`],
-                                    ["pending_partner", `Pending Partner (${waiterCounts.partner})`],
-                                    ["pending_admin", `Pending CIEL (${waiterCounts.admin})`],
-                                    ["pending", `All pending (${waiterCounts.all})`],
-                                    ["revision", "Action required"],
-                                    ["approved", "Published"],
-                                    ["closed", "Closed"],
-                                    ["all", "All in workflow"],
-                                ] as const
-                            ).map(([id, label]) => (
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" data-control-kpis>
+                        {CONTROL_KPIS.map((kpi) => {
+                            const value = controlKpis?.[kpi.id];
+                            const body = (
+                                <>
+                                    <small className="block text-xs font-medium text-slate-500">{kpi.label}</small>
+                                    <b className="mt-1 block text-2xl font-bold text-slate-900">{value ?? "–"}</b>
+                                    <small className="block text-xs text-slate-500">Within global filters</small>
+                                </>
+                            );
+                            const cls = "rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm";
+                            return kpi.tab ? (
                                 <button
-                                    key={id}
+                                    key={kpi.id}
                                     type="button"
-                                    onClick={() => applyControlTab(id)}
-                                    className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-                                        controlTab === id
-                                            ? "bg-blue-600 text-white"
-                                            : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                                    }`}
+                                    data-control-kpi={kpi.id}
+                                    title={`${kpi.hint} Click to open the ${CONTROL_TABS.find((t) => t.id === kpi.tab)?.label} tab.`}
+                                    onClick={() => applyControlTab(kpi.tab as ControlTab)}
+                                    className={`${cls} transition hover:border-blue-300 hover:bg-blue-50/40`}
                                 >
-                                    {label}
+                                    {body}
                                 </button>
-                            ))}
+                            ) : (
+                                <div key={kpi.id} data-control-kpi={kpi.id} title={kpi.hint} className={cls}>
+                                    {body}
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div className="rounded-[20px] border border-slate-200 bg-white p-4 shadow-sm space-y-4">
+                        <div>
+                            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">CIEL PK Opportunity Control Centre</p>
+                            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Opportunity status">
+                                {CONTROL_TABS.map((tab) => {
+                                    const count = controlCounts?.[tab.id];
+                                    const total = controlTotals?.[tab.id];
+                                    return (
+                                        <button
+                                            key={tab.id}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={controlTab === tab.id}
+                                            data-control-tab={tab.id}
+                                            title={`${tab.hint}${
+                                                total !== undefined && count !== undefined && total !== count
+                                                    ? ` (${count} match the filters, ${total} in all)`
+                                                    : ""
+                                            }`}
+                                            onClick={() => applyControlTab(tab.id)}
+                                            className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+                                                controlTab === tab.id
+                                                    ? "bg-blue-600 text-white"
+                                                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                            }`}
+                                        >
+                                            {tab.label}
+                                            <span
+                                                className={`ml-1.5 rounded-full px-1.5 py-px text-[10px] ${
+                                                    controlTab === tab.id ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                                                }`}
+                                            >
+                                                {count ?? "–"}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {activeTabHint ? <p className="mt-2 text-xs text-slate-500" data-control-tab-hint>{activeTabHint}</p> : null}
                         </div>
-                        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-                            <div className="relative w-full xl:w-44 shrink-0">
+
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                            <input
+                                type="search"
+                                aria-label="Search opportunities"
+                                data-control-search
+                                placeholder="Search opportunity ID, title, creator, faculty, institution or partner…"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <MultiSelectFilter<ControlCreator>
+                                label="Creator"
+                                allLabel="All creators"
+                                options={CONTROL_CREATORS}
+                                value={controlFilters.creators}
+                                onChange={(next) => updateControlFilters({ creators: next })}
+                            />
+                            <MultiSelectFilter<OpportunityCategory>
+                                label="Opportunity category"
+                                options={CONTROL_OPPORTUNITY_CATEGORIES}
+                                value={controlFilters.opportunityCategories}
+                                onChange={(next) => updateControlFilters({ opportunityCategories: next })}
+                            />
+                            <label className="block text-xs font-semibold text-slate-500">
+                                Community work type
                                 <select
-                                    value={opportunityCreatorFilter}
-                                    onChange={(e) =>
-                                        setOpportunityCreatorFilter(e.target.value as OpportunityCreatorFilter)
-                                    }
-                                    className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white px-4 pr-10 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                                    value={controlFilters.category}
+                                    onChange={(e) => updateControlFilters({ category: e.target.value })}
+                                    className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
                                 >
-                                    <option value="all">Creator: All</option>
-                                    <option value="student">Student-created</option>
-                                    <option value="faculty">Faculty / partner</option>
+                                    <option value="">All work types</option>
+                                    {categoryOptions.map((c) => (
+                                        <option key={c} value={c}>
+                                            {c}
+                                        </option>
+                                    ))}
                                 </select>
-                                <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                            </div>
-                            <div className="relative w-full xl:w-52 shrink-0">
-                                <ArrowUpDown className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            </label>
+                            <MultiSelectFilter<string>
+                                label="SDG"
+                                allLabel="All SDGs"
+                                options={SDG_OPTIONS}
+                                value={controlFilters.sdgs}
+                                onChange={(next) => updateControlFilters(withSdgs(controlFilters, next))}
+                            />
+                            <MultiSelectFilter<string>
+                                label="Institution"
+                                allLabel="All institutions"
+                                emptyText="No institution on any opportunity yet"
+                                options={institutionOptions}
+                                value={controlFilters.institutions}
+                                onChange={(next) => updateControlFilters({ institutions: next })}
+                            />
+                            <MultiSelectFilter<string>
+                                label="Department"
+                                allLabel="All departments"
+                                emptyText="No department on any opportunity yet"
+                                options={departmentOptions}
+                                value={controlFilters.departments}
+                                onChange={(next) => updateControlFilters({ departments: next })}
+                            />
+                            <MultiSelectFilter<string>
+                                label="City"
+                                allLabel="All cities"
+                                emptyText="No city on any opportunity yet"
+                                options={cityOptions}
+                                value={controlFilters.cities}
+                                onChange={(next) => updateControlFilters({ cities: next })}
+                            />
+                            <label className="block text-xs font-semibold text-slate-500">
+                                <span className="inline-flex items-center gap-1">
+                                    <ArrowUpDown className="h-3.5 w-3.5" aria-hidden /> Sort
+                                </span>
                                 <select
-                                    value={opportunitySort}
-                                    onChange={(e) => setOpportunitySort(e.target.value as OpportunitySortOption)}
-                                    className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-9 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                                    value={controlSort}
+                                    onChange={(e) => setControlSort(e.target.value as ControlSort)}
+                                    className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
                                 >
-                                    <option value="submitted_newest">Newest submitted first</option>
-                                    <option value="submitted_oldest">Oldest submitted first</option>
-                                    <option value="title_az">Project title A → Z</option>
+                                    {CONTROL_SORTS.map((o) => (
+                                        <option key={o.id} value={o.id}>
+                                            {o.label}
+                                        </option>
+                                    ))}
                                 </select>
+                            </label>
+                        </div>
+
+                        {/* One date filter: which date (created, project start, faculty approval…) and the period it must fall in. */}
+                        <fieldset className="rounded-xl border border-slate-200 bg-slate-50/60 p-3" data-control-date-filter>
+                            <legend className="px-1 text-xs font-bold uppercase tracking-wide text-slate-500">Date filter</legend>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                <label className="block text-xs font-semibold text-slate-500">
+                                    Which date
+                                    <select
+                                        value={controlFilters.dateField}
+                                        onChange={(e) => updateControlFilters({ dateField: e.target.value as ControlFilters["dateField"] })}
+                                        className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                    >
+                                        {CONTROL_DATE_FIELDS.map((d) => (
+                                            <option key={d.id} value={d.id}>
+                                                {d.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-500">
+                                    Period
+                                    <select
+                                        value={controlQuickRange}
+                                        onChange={(e) => applyQuickRange(e.target.value as QuickDateRange | "custom")}
+                                        className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                    >
+                                        {QUICK_DATE_RANGES.map((r) => (
+                                            <option key={r.id} value={r.id}>
+                                                {r.label}
+                                            </option>
+                                        ))}
+                                        <option value="custom">Custom dates</option>
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-500">
+                                    From
+                                    <input
+                                        type="date"
+                                        value={controlFilters.dateFrom}
+                                        onChange={(e) => {
+                                            setControlQuickRange("custom");
+                                            updateControlFilters({ dateFrom: e.target.value });
+                                        }}
+                                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                    />
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-500">
+                                    To
+                                    <input
+                                        type="date"
+                                        value={controlFilters.dateTo}
+                                        onChange={(e) => {
+                                            setControlQuickRange("custom");
+                                            updateControlFilters({ dateTo: e.target.value });
+                                        }}
+                                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                    />
+                                </label>
                             </div>
+                            <p className="mt-2 text-xs text-slate-500" data-control-date-hint>
+                                {dateFilterHint}
+                            </p>
+                        </fieldset>
+
+                        {showMoreFilters ? (
+                            <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-4" data-control-more-filters>
+                                <label className="block text-xs font-semibold text-slate-500">
+                                    SDG target
+                                    <select
+                                        value={controlFilters.sdgTarget}
+                                        onChange={(e) => updateControlFilters({ sdgTarget: e.target.value })}
+                                        className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                    >
+                                        <option value="">All targets</option>
+                                        {sdgTargetOptions.map((t) => (
+                                            <option key={t} value={t}>
+                                                Target {t}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-500">
+                                    Faculty member
+                                    <input
+                                        type="text"
+                                        list="control-faculty-options"
+                                        placeholder="Name or email"
+                                        value={controlFilters.faculty}
+                                        onChange={(e) => updateControlFilters({ faculty: e.target.value })}
+                                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                    />
+                                    <datalist id="control-faculty-options">
+                                        {controlFacets.faculty.map((f) => (
+                                            <option key={f} value={f} />
+                                        ))}
+                                    </datalist>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-500">
+                                    Partner
+                                    <select
+                                        value={controlFilters.partner}
+                                        onChange={(e) => updateControlFilters({ partner: e.target.value as ControlFilters["partner"] })}
+                                        className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                    >
+                                        <option value="all">With or without partner</option>
+                                        <option value="with">With partner</option>
+                                        <option value="without">Without partner</option>
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-500">
+                                    Mode
+                                    <select
+                                        value={controlFilters.mode}
+                                        onChange={(e) => updateControlFilters({ mode: e.target.value })}
+                                        className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                    >
+                                        <option value="">All modes</option>
+                                        {modeOptions.map((m) => (
+                                            <option key={m} value={m}>
+                                                {m}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="block text-xs font-semibold text-slate-500">
+                                    Visibility
+                                    <select
+                                        value={controlFilters.visibility}
+                                        onChange={(e) => updateControlFilters({ visibility: e.target.value })}
+                                        className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-8 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1 capitalize"
+                                    >
+                                        <option value="">All visibility</option>
+                                        {visibilityOptions.map((v) => (
+                                            <option key={v} value={v}>
+                                                {v}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <label className="block text-xs font-semibold text-slate-500">
+                                        Hours from
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            inputMode="numeric"
+                                            value={controlFilters.hoursMin}
+                                            onChange={(e) => updateControlFilters({ hoursMin: e.target.value })}
+                                            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                        />
+                                    </label>
+                                    <label className="block text-xs font-semibold text-slate-500">
+                                        Hours to
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            inputMode="numeric"
+                                            value={controlFilters.hoursMax}
+                                            onChange={(e) => updateControlFilters({ hoursMax: e.target.value })}
+                                            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                        />
+                                    </label>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <label className="block text-xs font-semibold text-slate-500">
+                                        Team size from
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            inputMode="numeric"
+                                            value={controlFilters.teamMin}
+                                            onChange={(e) => updateControlFilters({ teamMin: e.target.value })}
+                                            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                        />
+                                    </label>
+                                    <label className="block text-xs font-semibold text-slate-500">
+                                        Team size to
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            inputMode="numeric"
+                                            value={controlFilters.teamMax}
+                                            onChange={(e) => updateControlFilters({ teamMax: e.target.value })}
+                                            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50 mt-1"
+                                        />
+                                    </label>
+                                </div>
+                            </div>
+                        ) : null}
+
+                        {outsideCategories.length > 0 ? (
+                            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" data-control-category-note>
+                                {outsideCategories.map((c) => c.label).join(", ")}{" "}
+                                {outsideCategories.length === 1 ? "is a separate module" : "are separate modules"} and{" "}
+                                {outsideCategories.length === 1 ? "is" : "are"} not in this list, which holds Structured CE
+                                (community service) opportunities only. Open:{" "}
+                                {outsideCategories.map((c, i) => (
+                                    <span key={c.id}>
+                                        {i > 0 ? " · " : ""}
+                                        <a href={c.href} className="font-bold underline underline-offset-2">
+                                            {c.label}
+                                        </a>
+                                    </span>
+                                ))}
+                            </div>
+                        ) : null}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowMoreFilters((v) => !v)}
+                                aria-expanded={showMoreFilters}
+                                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
+                            >
+                                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                                {showMoreFilters ? "Fewer filters" : "More filters"}
+                            </button>
                             <button
                                 type="button"
                                 onClick={resetOpportunityFilters}
-                                className="h-12 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+                                className="h-9 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
                             >
                                 Reset filters
                             </button>
-                        </div>
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
-                            <label className="flex items-center gap-2 text-sm text-slate-600">
-                                <span className="font-medium whitespace-nowrap">Submitted from</span>
-                                <input
-                                    type="date"
-                                    value={opportunityDateFrom}
-                                    onChange={(e) => setOpportunityDateFrom(e.target.value)}
-                                    className="h-11 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-400"
-                                />
-                            </label>
-                            <label className="flex items-center gap-2 text-sm text-slate-600">
-                                <span className="font-medium whitespace-nowrap">Submitted to</span>
-                                <input
-                                    type="date"
-                                    value={opportunityDateTo}
-                                    onChange={(e) => setOpportunityDateTo(e.target.value)}
-                                    className="h-11 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-blue-400"
-                                />
-                            </label>
-                            <span className="text-sm text-slate-500">
-                                Showing {filteredItems.length} of {opportunities.length} loaded
+                            {filterChips.map((chip) => (
+                                <button
+                                    key={chip.key}
+                                    type="button"
+                                    data-control-chip={chip.key}
+                                    onClick={() => {
+                                        setControlFilters((prev) => clearFilterChip(prev, chip.key));
+                                        if (chip.key === "dates") setControlQuickRange("any");
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+                                    aria-label={`Remove filter ${chip.label}`}
+                                >
+                                    {chip.label}
+                                    <X className="h-3 w-3" aria-hidden />
+                                </button>
+                            ))}
+                            <span className="ml-auto text-sm text-slate-500" data-control-showing>
+                                {controlTotal === 0
+                                    ? "No matching opportunities"
+                                    : `Showing ${(controlPage - 1) * CONTROL_PAGE_SIZE + 1}–${Math.min(controlPage * CONTROL_PAGE_SIZE, controlTotal)} of ${controlTotal}`}
                             </span>
                         </div>
                     </div>
-                    {truncated ? (
-                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
-                            Only the first {QUEUE_LIMIT} rows are loaded. Search, date, creator and sort filters apply to the
-                            loaded rows only, so older items may not appear. Narrow the queue tab to see the rest.
-                        </div>
-                    ) : null}
                     {bulkEligibleRows.length > 0 ? (
                         <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                             <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
@@ -1283,7 +1614,7 @@ export default function AdminApprovalsPage() {
                                     disabled={bulkRunning}
                                     className="h-4 w-4"
                                 />
-                                Select all ready to approve ({bulkEligibleRows.length})
+                                Select all ready to approve on this page ({bulkEligibleRows.length})
                             </label>
                             <button
                                 type="button"
@@ -1423,26 +1754,24 @@ export default function AdminApprovalsPage() {
                         const projRow = proj as Record<string, unknown>;
                         const flowLabel = readFlowStatus(projRow);
                         const canAdminApprove = readAdminCanApprove(projRow);
-                        const isLiveApproved =
-                            readAdminApproved(projRow) || readWorkflowStage(projRow) === "live";
-                        const showApproveButton =
-                            opportunityQueue === "pending" && !isLiveApproved;
+                        // The server's lifecycle bucket decides what this card shows, whatever tab it is on.
+                        const bucket = readLifecycleBucket(projRow);
+                        const isPendingRow = PENDING_BUCKETS.includes(bucket);
+                        const showApproveButton = isPendingRow;
                         const isDraftRow =
-                            opportunityQueue === "draft" ||
-                            String(projRow.status ?? "").toLowerCase() === "draft" ||
-                            projRow.linked_draft === true ||
-                            projRow.linkedDraft === true;
-                        const showPostApprovalActions =
-                            isLiveApproved ||
-                            opportunityQueue === "approved" ||
-                            opportunityQueue === "all";
+                            bucket === "draft" || projRow.linked_draft === true || projRow.linkedDraft === true;
+                        const showPostApprovalActions = bucket === "published";
+                        const showReviseButton = !isDraftRow && bucket !== "revision" && bucket !== "closed";
+                        const showRejectButton = !isDraftRow && bucket !== "rejected" && bucket !== "closed";
+                        // Nothing to remind the creator of once the listing is published, closed or rejected.
+                        const showCreatorReminder = bucket !== "published" && bucket !== "closed" && bucket !== "rejected";
                         const reminderWhatsAppUrl = buildOpportunityReminderWhatsAppUrl(projRow);
                         const canRequestRevision = canRequestOpportunityRevision(projRow);
                         const waiterRole = String(projRow.currently_with_role ?? projRow.currentlyWithRole ?? "")
                             .trim()
                             .toLowerCase();
                         const approvalModel = buildOpportunityApprovalModel(projRow, "admin", {
-                            mode: showApproveButton ? "pending" : "decided",
+                            mode: cardModeForBucket(bucket),
                         });
                         const partnerInvite = approvalModel.chainContact.partnerInvite;
                         const facultyInvite = approvalModel.chainContact.facultyInvite;
@@ -1466,10 +1795,12 @@ export default function AdminApprovalsPage() {
                                         Select
                                     </label>
                                 ) : null}
-                                {opportunityQueue === "pending" ? (
+                                {isPendingRow ? (
                                     <AgingChip
                                         since={
-                                            (projRow.submitted_at ??
+                                            (projRow.waiting_since ??
+                                                projRow.waitingSince ??
+                                                projRow.submitted_at ??
                                                 projRow.submittedAt ??
                                                 projRow.created_at ??
                                                 projRow.createdAt) as string | undefined
@@ -1509,13 +1840,19 @@ export default function AdminApprovalsPage() {
                                         <History className="w-5 h-5" />
                                     </button>
                                 ) : null}
-                                {reminderWhatsAppUrl ? (
+                                {!showCreatorReminder ? null : reminderWhatsAppUrl ? (
                                     <a
                                         href={reminderWhatsAppUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="px-4 py-2 bg-emerald-50 text-emerald-700 rounded-lg text-sm font-bold hover:bg-emerald-100 hover:text-emerald-800 flex items-center gap-2 transition-colors border border-emerald-100"
-                                        title="Send WhatsApp reminder to opportunity creator"
+                                        title={
+                                            isDraftRow
+                                                ? "Remind the creator to finish and submit this draft"
+                                                : bucket === "revision"
+                                                  ? "Remind the creator to make the changes and resubmit"
+                                                  : "Send WhatsApp reminder to opportunity creator"
+                                        }
                                     >
                                         <MessageSquare className="w-4 h-4" /> WhatsApp
                                     </a>
@@ -1529,7 +1866,7 @@ export default function AdminApprovalsPage() {
                                         <MessageSquare className="w-4 h-4" /> WhatsApp
                                     </button>
                                 )}
-                                {showApproveButton && (waiterRole === "faculty" || waiterRole === "partner") ? (
+                                {isPendingRow && (waiterRole === "faculty" || waiterRole === "partner") ? (
                                     <ApprovalFollowUpActions
                                         opportunityId={String(proj.id)}
                                         currentlyWithRole={
@@ -1575,8 +1912,7 @@ export default function AdminApprovalsPage() {
                                         className="flex flex-wrap items-center gap-2"
                                     />
                                 ) : null}
-                                {!isDraftRow ? (
-                                <>
+                                {showReviseButton ? (
                                 <button
                                     onClick={() => handleRejectClick(proj.id, "opportunity", "revise")}
                                     disabled={!canRequestRevision || rejectSubmitting}
@@ -1595,6 +1931,8 @@ export default function AdminApprovalsPage() {
                                 >
                                     <XCircle className="w-4 h-4" /> Request revision
                                 </button>
+                                ) : null}
+                                {showRejectButton ? (
                                 <button
                                     onClick={() => handleRejectClick(proj.id, "opportunity", "reject_permanent")}
                                     disabled={rejectSubmitting}
@@ -1607,7 +1945,6 @@ export default function AdminApprovalsPage() {
                                 >
                                     <XCircle className="w-4 h-4" /> Reject permanently
                                 </button>
-                                </>
                                 ) : null}
                                 {showApproveButton ? (
                                 <button
@@ -1644,21 +1981,36 @@ export default function AdminApprovalsPage() {
                     })
                 )}
 
-                {filteredItems.length === 0 && !isLoading && (
+                {activeTab === "projects" && controlLoading && opportunities.length === 0 ? (
+                    <div className="flex items-center justify-center gap-2 py-10 text-slate-500">
+                        <Loader2 className="h-5 w-5 animate-spin" /> Loading opportunities…
+                    </div>
+                ) : null}
+                {activeTab === "projects" && !controlLoading && opportunities.length === 0 ? (
                     <div className="text-center py-10 text-slate-500">
-                        {searchQuery ||
-                        opportunityDateFrom ||
-                        opportunityDateTo ||
-                        opportunityCreatorFilter !== "all" ||
-                        (activeTab === "projects" && opportunityQueue !== "pending")
-                            ? "No results found matching your filters."
-                            : "No pending items found."}
+                        {projectSearch || filterChips.length > 0
+                            ? "No opportunities match these filters."
+                            : `No opportunities in ${CONTROL_TABS.find((t) => t.id === controlTab)?.label ?? "this tab"}.`}
+                    </div>
+                ) : null}
+                {activeTab === "registrations" && filteredItems.length === 0 && !isLoading && (
+                    <div className="text-center py-10 text-slate-500">
+                        {searchQuery ? "No results found matching your filters." : "No pending items found."}
                     </div>
                 )}
             </div>
 
             {/* Pagination Controls */}
-            {!isLoading && filteredItems.length > 0 && (
+            {activeTab === "projects" && controlTotal > 0 ? (
+                <PaginationControls
+                    currentPage={controlPage}
+                    totalPages={controlTotalPages}
+                    onPageChange={setControlPage}
+                    totalItems={controlTotal}
+                    itemsPerPage={CONTROL_PAGE_SIZE}
+                />
+            ) : null}
+            {activeTab === "registrations" && !isLoading && filteredItems.length > 0 && (
                 <PaginationControls
                     currentPage={currentPage}
                     totalPages={totalPages}
@@ -1685,7 +2037,7 @@ export default function AdminApprovalsPage() {
                                         );
                                         return submittedAt ? (
                                             <p className="text-xs text-slate-400 mb-1">
-                                                Submitted: {formatDateTime(submittedAt)}
+                                                Created: {formatDateTime(submittedAt)}
                                             </p>
                                         ) : null;
                                     })()}
@@ -1696,7 +2048,9 @@ export default function AdminApprovalsPage() {
                                         {String(
                                             adminDetailView.partner_name ??
                                                 selectedOpportunity.partner_name ??
-                                                "Pending opportunity",
+                                                (readLifecycleBucket(selectedOpportunity as Record<string, unknown>) === "draft"
+                                                    ? "Draft opportunity"
+                                                    : "Opportunity"),
                                         )}
                                     </p>
                                     {(() => {
@@ -1845,16 +2199,24 @@ export default function AdminApprovalsPage() {
                                           ? "Supervision / executing contact on file (not a separate faculty approval gate for this posting type)"
                                           : "No separate faculty approval gate for this posting type";
 
+                                    // A draft was never submitted: no reviewer has started, whatever the line defaults say.
+                                    const isDraftView =
+                                        readLifecycleBucket(selectedOpportunity as Record<string, unknown>) === "draft" ||
+                                        normalizeApprovalState(v.status) === "draft";
                                     const approvalStages = [
                                         {
                                             label: "Student",
-                                            helper: submittedAt ? `Submitted ${formatDateTime(submittedAt)}` : "Submission received",
-                                            status: "approved",
+                                            helper: isDraftView
+                                                ? "Saved as a draft — not submitted yet"
+                                                : submittedAt
+                                                  ? `Created ${formatDateTime(submittedAt)}`
+                                                  : "Submission received",
+                                            status: isDraftView ? "draft" : "approved",
                                         },
                                         {
                                             label: "Faculty",
                                             helper: facultyGateHelper,
-                                            status: facultyGateStatus,
+                                            status: isDraftView && facultyPipeline ? "not_started" : facultyGateStatus,
                                         },
                                         {
                                             label: "Partner",
@@ -1866,13 +2228,15 @@ export default function AdminApprovalsPage() {
                                             status: needsExecutingOrgVerify
                                                 ? "pending"
                                                 : hasPartner || partnerStatus
-                                                    ? partnerStatus || "pending"
+                                                    ? isDraftView
+                                                        ? "not_started"
+                                                        : partnerStatus || "pending"
                                                     : "not_applicable",
                                         },
                                         {
                                             label: "Admin",
                                             helper: "CIEL final approval",
-                                            status: adminStatus || "pending",
+                                            status: isDraftView ? "not_started" : adminStatus || "pending",
                                         },
                                     ];
                                     const wfBits = [
@@ -2065,6 +2429,10 @@ export default function AdminApprovalsPage() {
                                 >
                                     Close
                                 </button>
+                                {(() => {
+                                    const b = readLifecycleBucket(selectedOpportunity as Record<string, unknown>);
+                                    return b === "draft" || b === "closed" || b === "revision";
+                                })() ? null : (
                                 <button
                                     onClick={() => {
                                         setIsDetailModalOpen(false);
@@ -2085,6 +2453,11 @@ export default function AdminApprovalsPage() {
                                 >
                                     Request revision
                                 </button>
+                                )}
+                                {(() => {
+                                    const b = readLifecycleBucket(selectedOpportunity as Record<string, unknown>);
+                                    return b === "draft" || b === "closed" || b === "rejected";
+                                })() ? null : (
                                 <button
                                     onClick={() => {
                                         setIsDetailModalOpen(false);
@@ -2095,6 +2468,8 @@ export default function AdminApprovalsPage() {
                                 >
                                     Reject permanently
                                 </button>
+                                )}
+                                {!PENDING_BUCKETS.includes(readLifecycleBucket(selectedOpportunity as Record<string, unknown>)) ? null : (
                                 <button
                                     onClick={() => {
                                         openApproveModal(selectedOpportunity as Record<string, unknown>, selectedOpportunity.id);
@@ -2127,6 +2502,7 @@ export default function AdminApprovalsPage() {
                                         "Approve"
                                     )}
                                 </button>
+                                )}
                             </div>
                         </div>
                     </div>
