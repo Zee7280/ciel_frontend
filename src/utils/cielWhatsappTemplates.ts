@@ -146,6 +146,41 @@ export function draftOpportunityReminderWhatsappText(input: DraftOpportunityRemi
     ].join("\n");
 }
 
+export type RevisionOpportunityReminderInput = {
+    studentName?: string | null;
+    projectTitle?: string | null;
+    code?: string | null;
+    /** Who returned it ("Faculty", "Partner", "CIEL PK"), when known. */
+    returnedBy?: string | null;
+    reason?: string | null;
+};
+
+/** To a student whose opportunity was returned for revision and is waiting for their resubmission. */
+export function revisionOpportunityReminderWhatsappText(input: RevisionOpportunityReminderInput): string {
+    const name = clean(input.studentName) || "Student";
+    const title = clean(input.projectTitle);
+    const code = clean(input.code);
+    const by = clean(input.returnedBy);
+    const reason = clean(input.reason);
+    return [
+        `Dear ${name},`,
+        "",
+        `Your opportunity${title ? ` “${title}”` : ""} has been returned for revision${by ? ` by ${by}` : ""} on CIEL PK.`,
+        ...(code ? ["", `🆔 Opportunity ID: ${code}`] : []),
+        ...(reason ? ["", `📝 Requested changes: ${reason}`] : []),
+        "",
+        "⚠️ Action Required:",
+        "",
+        "▪️ Open the opportunity from your CIEL PK dashboard.",
+        "▪️ Make the requested changes.",
+        "▪️ Resubmit it so the approval process can continue.",
+        "",
+        "The approval process stays paused until you resubmit.",
+        "",
+        ...SIGN_OFF,
+    ].join("\n");
+}
+
 export type ImpactInstagramCaptionInput = {
     projectTitle?: string | null;
     studentName?: string | null;

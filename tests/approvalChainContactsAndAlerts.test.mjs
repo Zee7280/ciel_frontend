@@ -273,19 +273,47 @@ test("CIEL PK admin → partner org: the approval request message (admin view on
     const admin = read("src/app/dashboard/admin/approvals/page.tsx");
     const followUp = read("src/components/ciel/community-service/ApprovalFollowUpActions.tsx");
     for (const line of [
-        "`Hello ${name},`",
-        "`${student} has selected your organization as a partner for ${title}, and the opportunity is awaiting your approval.`",
-        "Please check your email from CIEL PK and approve it there. If you don’t have an account yet, register at cielpk.com under Organization or NGO, whichever best fits your organization. Then review the opportunity in your dashboard.",
-        "CIEL PK helps document and showcase community service projects, your organization’s contribution, and the impact created. Your approval will help the student move forward and ensure the project is recorded on the platform.",
-        "If you have any questions, please visit cielpk.com or reply to this message. Thank you for supporting student and community impact.",
+        "`Dear ${org} Team,`",
+        "Greetings from CIEL PK – Community Impact Education Lab Pakistan!",
+        "We are delighted to have you as a community impact partner. Through this collaboration, you have now started building your digital repository of community engagement, institutional collaborations and verified social impact.",
+        "The following opportunity is awaiting your approval:",
+        "`Project: ${title}`",
+        "...(code ? [`Opportunity ID: ${code}`] : []),",
+        "...(email ? [`Your Registered Email: ${email}`] : []),",
+        "An approval link has been sent to the above email address. Alternatively, you can register at cielpk.com under Organization or NGO using the same email address and approve the opportunity through your dashboard.",
+        "Your timely approval will enable students to proceed with their impact reporting while contributing to your organization's growing repository of community initiatives, volunteer contributions and measurable social impact.",
+        "Together, let's make every contribution visible, measurable and meaningful.",
+        "We look forward to building a lasting impact together!",
+        '"Team CIEL PK",\n        "🌐 cielpk.com",',
     ]) {
         assert.ok(card.includes(line), line);
     }
     assert.ok(!card.includes("￼"), "no stray object-replacement character from the pasted text");
-    // Only the admin view carries the partner invite; the waiting Partner / NGO box uses it.
-    assert.match(card, /\.\.\.\(viewer === "admin" && requiresPartner\s*\? \{ partnerInvite:/);
+    // Only the admin view carries the partner invite (org name, the email the link went to, the code).
+    assert.match(card, /\.\.\.\(viewer === "admin" && requiresPartner\s*\?\s*\{\s*partnerInvite: \{\s*organizationName: partnerName \|\| undefined,\s*email: partnerEmail \|\| undefined,\s*code: formatOpportunityCode\(row\) \|\| undefined,/);
     assert.match(card, /step\.state === "cur" && contact\.partnerInvite && \(step\.role === "Partner" \|\| step\.role === "NGO"\)/);
     // The admin's "WhatsApp <partner>" button sends the same message to the partner's number.
     assert.match(followUp, /const waText = whatsappMessage\?\.trim\(\) \? whatsappMessage : copy\.whatsappText;/);
     assert.match(admin, /waiterRole === "partner" && partnerInvite\s*\? partnerApprovalRequestMessage\(\{ \.\.\.partnerInvite, title: approvalModel\.chainContact\.title \}\)/);
+});
+
+test("CIEL PK admin → faculty: the approval request message (admin view only)", () => {
+    const admin = read("src/app/dashboard/admin/approvals/page.tsx");
+    for (const line of [
+        "`Dear ${name},`",
+        "The following opportunity is awaiting your approval on CIEL PK:",
+        "`Opportunity: ${title}`",
+        "...(code ? [`Opportunity ID: ${code}`] : []),",
+        "Kindly review it at your earliest convenience. If any changes are required, you may select Request Revision and provide your feedback.",
+        "Once approved, the opportunity will automatically proceed to the next stage of the approval process.",
+        "Thank you for supporting meaningful community engagement.",
+        '"Best regards,",\n        "CIEL PK Team",\n        "🌐 cielpk.com",',
+    ]) {
+        assert.ok(card.includes(line), line);
+    }
+    // Only the admin view carries it; the waiting Faculty box uses it, other viewers keep the short note.
+    assert.match(card, /\.\.\.\(viewer === "admin"\s*\? \{ facultyInvite: \{ facultyName: facultyName \|\| undefined, code: formatOpportunityCode\(row\) \|\| undefined \} \}/);
+    assert.match(card, /step\.state === "cur" && contact\.facultyInvite && step\.role === "Faculty"\) \{\s*return facultyApprovalRequestMessage\(/);
+    // The admin's "WhatsApp <faculty>" button sends the same message to the faculty's number.
+    assert.match(admin, /: waiterRole === "faculty" && facultyInvite\s*\? facultyApprovalRequestMessage\(\{ \.\.\.facultyInvite, title: approvalModel\.chainContact\.title \}\)/);
 });
