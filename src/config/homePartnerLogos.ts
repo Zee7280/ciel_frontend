@@ -26,6 +26,13 @@ export const HOME_PARTNER_LOGOS: readonly HomePartnerLogo[] = [
     { file: "/partners/partner-bnu-animal-club.webp", alt: "BNU Animal Club" },
     { file: "/partners/partner-bargad.webp", alt: "Bargad" },
     { file: "/partners/partner-al-mustafa-welfare.webp", alt: "Al-Mustafa Welfare Society" },
+    { file: "/partners/partner-khursheed-welfare-foundation.webp", alt: "Khursheed Welfare Foundation — Khursheed Old Age Home" },
+    { file: "/partners/partner-naymet-international.webp", alt: "Naymet International" },
+    { file: "/partners/partner-waduha-welfare-foundation.webp", alt: "Waduha Welfare Foundation" },
+    { file: "/partners/partner-grassroots-foundation.webp", alt: "The Grassroots Foundation" },
+    { file: "/partners/partner-jaza-relief-welfare-society.webp", alt: "Jaza Relief Welfare Society" },
+    { file: "/partners/partner-z-passion-purpose.webp", alt: "Partner organisation — where passion meets purpose" },
+    { file: "/partners/partner-caring-hands.webp", alt: "Partner organisation" },
 ] as const;
 
 export function partnerLogoPublicUrl(file: string): string {
