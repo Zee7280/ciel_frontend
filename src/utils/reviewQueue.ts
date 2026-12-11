@@ -215,16 +215,23 @@ export function isFacultyCommunityWaiting(row: CommunityReviewRow & { hours?: nu
     return !isFacultyCommunityLiveCard(row);
 }
 
-/** Admin / national board live deck. Mirrors the backend's community-award eligibility gate
- * (isCommunityAwardMedalReport) — Faculty must have signed off in addition to Admin/overall,
- * otherwise a report can show up here without ever having a real CII score (backend excludes it
- * from award-cards, and the frontend used to fabricate a fake 0/100 card for it). */
+const LIVE_DECK_BLOCKED_KEYS = new Set(["draft", "continue", "rejected", "declined", "closed", "revision"]);
+const FACULTY_SIGNED_OFF_KEYS = new Set(["approved", "verified", "not_applicable", "not_required"]);
+
+/** Admin / national board live (Verified) deck. Keep in lockstep with the backend
+ * community-award gate (isCommunityAwardMedalReport) so every row here also has an award card.
+ * CIEL PK Admin is the sole report approver now, so Admin approval (or overall `verified`) alone
+ * is verified — reports Admin approved before Faculty went read-only still carry
+ * faculty_status "pending" and used to be stuck under "Active reports". A Faculty sign-off with an
+ * approved/verified overall status still counts too. */
 export function isAdminCommunityLiveCard(row: CommunityReviewRow): boolean {
     if (isCommunityReportRejected(row)) return false;
-    if (normalizeReviewStatus(row.status) === "draft") return false;
-    if (isPrivateCandidateReview(row)) return isCommunityReportAdminSignedOff(row);
-    if (!isCommunityReportFacultyApproved(row)) return false;
-    return isCommunityReportAdminSignedOff(row);
+    const overall = normalizeReviewStatus(row.status);
+    const faculty = normalizeReviewStatus(row.faculty_status);
+    const admin = normalizeReviewStatus(row.admin_status);
+    if ([overall, faculty, admin].some((v) => LIVE_DECK_BLOCKED_KEYS.has(v))) return false;
+    if (SIGNED_OFF_KEYS.has(admin) || overall === "verified") return true;
+    return FACULTY_SIGNED_OFF_KEYS.has(faculty) && SIGNED_OFF_KEYS.has(overall);
 }
 
 export function isAdminCommunityWaiting(row: CommunityReviewRow): boolean {

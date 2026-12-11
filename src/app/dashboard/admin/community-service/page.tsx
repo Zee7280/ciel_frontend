@@ -46,7 +46,6 @@ import {
 } from "@/utils/communityAwardModel";
 import {
     isAdminCommunityLiveCard,
-    isAdminCommunityPendingReview,
     isAdminCommunityWaiting,
     isCommunityReportFacultyApproved,
     isCommunityReportRejected,
@@ -112,14 +111,14 @@ const GUIDES: Record<string, { desc: string; items?: [string, string][]; rule?: 
         rule: "Academic report approval remains with Faculty; CIEL PK signs off the national record.",
     },
     reports: {
-        desc: "National report review after Faculty academic approval — same locked package, evidence and CII tools.",
+        desc: "National report review — CIEL PK is the final approver. Same locked package, evidence and CII tools.",
         items: [
-            ["Pending review", "Faculty-approved reports waiting for CIEL PK national verification."],
+            ["Pending review", "Submitted reports waiting for CIEL PK verification."],
             ["Revision with student", "Returned for correction until the student resubmits."],
             ["Approved", "Nationally verified impact records."],
             ["Rejected", "Permanently closed reports — never verified impact."],
         ],
-        rule: "Faculty academic approval stays first. CIEL PK finalises the national record without changing Faculty CII.",
+        rule: "CIEL PK approval verifies the report. Once approved it moves to Approved / Verified everywhere; Independent CIEL PK analysis never overwrites the locked CII.",
     },
     approved: {
         desc: "Verified Community Service records nationwide.",
@@ -389,6 +388,12 @@ function pipelineTone(r: CommunityPipelineRow): "waiting" | "ready" {
     return isCommunityReportFacultyApproved(r) ? "ready" : "waiting";
 }
 
+/** Projects tabs are mutually exclusive: In progress (student still writing, incl. sent back for
+ * revision) → Active reports (submitted, awaiting CIEL PK) → Verified → Closed. */
+function isWithStudent(r: CommunityPipelineRow) {
+    return r.is_submitted === false || ["draft", "continue"].includes(String(r.status || "").toLowerCase());
+}
+
 export function AdminCommunityServiceHub() {
     const { view } = useFacultyHubView(CS_VIEWS, "home");
     const effectiveView = normalizeAdminCsView(view);
@@ -534,7 +539,7 @@ export function AdminCommunityServiceHub() {
     const inPipe = useMemo(
         () =>
             pipeline
-                .filter((r) => isAdminCommunityWaiting(r))
+                .filter((r) => isAdminCommunityWaiting(r) && !isWithStudent(r))
                 .sort((a, b) => Number(isCommunityReportFacultyApproved(b)) - Number(isCommunityReportFacultyApproved(a))),
         [pipeline],
     );
@@ -543,7 +548,7 @@ export function AdminCommunityServiceHub() {
     const draftRows = useMemo(
         () =>
             pipeline
-                .filter((r) => r.is_submitted === false || ["draft", "continue"].includes(String(r.status || "").toLowerCase()))
+                .filter((r) => isWithStudent(r) && !isAdminCommunityLiveCard(r) && !isCommunityReportRejected(r))
                 .sort((a, b) => (b.progress_pct ?? 0) - (a.progress_pct ?? 0)),
         [pipeline],
     );
@@ -552,7 +557,8 @@ export function AdminCommunityServiceHub() {
         () =>
             reportRows.filter(
                 (row) =>
-                    isAdminCommunityPendingReview(row) &&
+                    // Same bucket as Projects → Active reports, so the two counts always agree.
+                    isAdminCommunityWaiting(row) &&
                     !isAdminCsReportRevision(row),
             ),
         [reportRows],
@@ -1056,7 +1062,7 @@ export function AdminCommunityServiceHub() {
                 <div className="mt-4">
                     <MockupSectionHead
                         title="Reports for Review"
-                        subtitle="Same faculty review package on the national board. Open the locked Flashcard + Detailed Report, evidence and CII; CIEL PK finalises verification after Faculty academic approval."
+                        subtitle="Same review package on the national board. Open the locked Flashcard + Detailed Report, evidence and CII; CIEL PK approval verifies the report."
                     />
                     <div className="mb-3.5 overflow-hidden rounded-[18px] border border-[#d8e5e8] bg-[linear-gradient(135deg,#ffffff,#f5fbfa)] shadow-[0_8px_22px_rgba(24,52,64,.045)]">
                         <div className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -1116,7 +1122,7 @@ export function AdminCommunityServiceHub() {
                                         title={reportTab === "pending" ? "No reports waiting" : "None"}
                                         text={
                                             reportTab === "pending"
-                                                ? "Faculty-approved reports arrive here for CIEL PK national verification. Earlier pipeline items stay under Community Service Projects."
+                                                ? "Submitted reports arrive here for CIEL PK verification. Reports still being written stay under Community Service Projects → In progress."
                                                 : reportTab === "rev"
                                                   ? "Reports returned for correction stay here until the student resubmits."
                                                   : reportTab === "rejected"
