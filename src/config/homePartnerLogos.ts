@@ -4,7 +4,7 @@ export const PARTNER_LOGOS_S3_BASE =
     "https://ciel-storage-2026.s3.eu-north-1.amazonaws.com/marketing/partners";
 
 export type HomePartnerLogo = {
-    /** Filename under `marketing/partners/` on S3 */
+    /** Filename under `marketing/partners/` on S3, or a `/partners/…` path served from `public/`. */
     file: string;
     alt: string;
 };
@@ -21,8 +21,14 @@ export const HOME_PARTNER_LOGOS: readonly HomePartnerLogo[] = [
     { file: "partner-noor-al-amal.png", alt: "Noor-al-Amal Light of Hope" },
     { file: "partner-arooba-naeem-welfare.png", alt: "Arooba Naeem Welfare" },
     { file: "partner-nawab-cats.png", alt: "Nawab Cats" },
+    // Small optimized webp in `public/partners/` (~20–45 KB each); move to S3 any time.
+    { file: "/partners/partner-bnu.webp", alt: "Beaconhouse National University (BNU)" },
+    { file: "/partners/partner-bnu-animal-club.webp", alt: "BNU Animal Club" },
+    { file: "/partners/partner-bargad.webp", alt: "Bargad" },
+    { file: "/partners/partner-al-mustafa-welfare.webp", alt: "Al-Mustafa Welfare Society" },
 ] as const;
 
 export function partnerLogoPublicUrl(file: string): string {
+    if (file.startsWith("/")) return file;
     return `${PARTNER_LOGOS_S3_BASE}/${file}`;
 }
