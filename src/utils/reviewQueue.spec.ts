@@ -72,6 +72,15 @@ assert.equal(isFacultyCommunityLiveCard(published), true);
 assert.equal(isAdminCommunityLiveCard(published), true);
 assert.equal(isCommunityReportOnLiveDeck(published), true);
 
+// Admin approved before Faculty went read-only: faculty_status stayed "pending" — still Verified.
+const legacyAdminApproved = { status: "verified", faculty_status: "pending", admin_status: "approved" };
+assert.equal(isAdminCommunityLiveCard(legacyAdminApproved), true);
+assert.equal(isFacultyCommunityWaiting(legacyAdminApproved), false);
+assert.equal(
+    isAdminCommunityLiveCard({ status: "submitted", faculty_status: "pending", admin_status: "pending" }),
+    false,
+);
+
 const adminRevision = {
     status: "revision",
     faculty_status: "approved",
