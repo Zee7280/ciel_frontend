@@ -148,12 +148,20 @@ test("admin, faculty and university Projects views have the filters and the What
     const admin = src("src/app/dashboard/admin/community-service/page.tsx");
     const faculty = src("src/app/dashboard/faculty/community-service/page.tsx");
     const uni = src("src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx");
-    for (const [name, page] of [["admin", admin], ["faculty", faculty], ["university", uni]]) {
+    for (const [name, page] of [["admin", admin], ["university", uni]]) {
         assert.match(page, /<ProjectFiltersBar/, `${name}: filters`);
         assert.match(page, /matchesProjectFilters\(/, `${name}: rows filtered`);
+    }
+    // Faculty has the full Projects filter panel (see facultyProjectFilters.test.mjs).
+    assert.match(faculty, /<FacultyProjectFilters/, "faculty: filters");
+    assert.match(faculty, /matchesFacultyProjectFilters\(/, "faculty: rows filtered");
+    for (const [name, page] of [["faculty", faculty], ["university", uni]]) {
         assert.match(page, /<StudentWhatsAppRemind row=\{\w+\} from=/, `${name}: WhatsApp on in-progress cards`);
     }
-    assert.match(admin, /from="CIEL PK"/);
+    // CIEL PK's open report cards (Project & Report Centre) send the same student reminder text.
+    const centre = src("src/components/ciel/community-service/ReportCentre.tsx");
+    assert.match(centre, /studentReminderText\(/);
+    assert.match(centre, /"CIEL PK",\s*\),\s*row\.owner_whatsapp/);
     assert.match(faculty, /from="your faculty supervisor"/);
     assert.match(uni, /from=\{\{ kind: "university", name: orgName \|\| undefined \}\}/);
     // Live progress tabs filter too.

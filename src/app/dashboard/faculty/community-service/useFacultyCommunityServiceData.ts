@@ -18,7 +18,7 @@ import { displayOrganizationName } from "@/utils/displayOrganizationName";
 import { getStoredCurrentUserEmail } from "@/utils/currentUser";
 import { pickCiiV45DisplayScore } from "@/utils/reportCiiSnapshot";
 import type { FacultyInboxItem } from "@/components/ciel/community-service/FacultyCsInbox";
-import { mapTrackingRows } from "@/utils/projectTracking";
+import { mapTrackingRows, pickProjectFilterFields, type ProjectFilterFields } from "@/utils/projectTracking";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 export const FACULTY_CS_BASE = "/dashboard/faculty/community-service";
@@ -79,7 +79,7 @@ export type FacultyCsReportRow = {
     started_at?: string | null;
     /** CIEL PK admin rows only: wa.me digits for the student. */
     student_whatsapp?: string | null;
-};
+} & ProjectFilterFields;
 
 export type FacultyCsMineRow = {
     id: string;
@@ -109,16 +109,21 @@ export type FacultyCsDraftProgressRow = {
     id: string;
     student_name: string;
     project_title: string;
+    project_id?: string | null;
     organization_name?: string;
     hours?: number;
+    required_hours?: number;
     progress_pct: number;
     sections_complete?: number;
     sections_total?: number;
     updated_at?: string;
+    last_activity_at?: string | null;
+    project_end_date?: string | null;
+    reporting_close_date?: string | null;
     student_programme?: string | null;
     student_faculty?: string | null;
     started_at?: string | null;
-};
+} & ProjectFilterFields;
 
 export function isFacultyCsReportRevision(row: FacultyCsReportRow): boolean {
     const key = normalizeReviewStatus(row.faculty_status);
@@ -201,11 +206,17 @@ export function useFacultyCommunityServiceData() {
                     (Array.isArray(progress?.data) ? progress.data : [])
                         .filter((item: unknown) => item && typeof item === "object")
                         .map((item: Record<string, unknown>) => ({
+                            ...pickProjectFilterFields(item),
                             id: String(item.id || ""),
                             student_name: pickStr(item, "student_name") || "Student",
                             project_title: pickStr(item, "project_title") || "Report",
+                            project_id: pickStr(item, "project_id") ?? null,
                             organization_name: displayOrganizationName(pickStr(item, "organization_name")),
                             hours: typeof item.hours === "number" ? item.hours : 0,
+                            required_hours: typeof item.required_hours === "number" ? item.required_hours : undefined,
+                            last_activity_at: pickStr(item, "last_activity_at", "updated_at") ?? null,
+                            project_end_date: pickStr(item, "project_end_date") ?? null,
+                            reporting_close_date: pickStr(item, "reporting_close_date") ?? null,
                             progress_pct: typeof item.progress_pct === "number" ? item.progress_pct : 0,
                             sections_complete: typeof item.sections_complete === "number" ? item.sections_complete : undefined,
                             sections_total: typeof item.sections_total === "number" ? item.sections_total : undefined,
