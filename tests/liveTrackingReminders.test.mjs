@@ -39,12 +39,13 @@ test("the shared monitor card carries the communication bar and the Remind now b
 
 test("every stakeholder hub shows live tracking from the same rows", () => {
     // University and CIEL PK admin keep a separate Live progress tab on the shared panel (with a count).
-    for (const [file, role] of [
+    // The admin's tab sits in the Project & Report Centre's tab row; the page renders its panel.
+    for (const [file, role, tabsFile] of [
         ["src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx", 'role="partner"'],
-        ["src/app/dashboard/admin/community-service/page.tsx", 'role="admin"'],
+        ["src/app/dashboard/admin/community-service/page.tsx", 'role="admin"', "src/components/ciel/community-service/ReportCentre.tsx"],
     ]) {
         const src = read(file);
-        assert.match(src, /\{ id: "tracking", label: "Live progress"/, file);
+        assert.match(read(tabsFile || file), /\{ id: "tracking", label: "Live progress"/, file);
         assert.match(src, /<ProjectTrackingPanel/, file);
         assert.ok(src.includes(role), `${file} ${role}`);
     }

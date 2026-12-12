@@ -25,11 +25,10 @@ import NationalRankingStudio from "@/components/ciel/community-service/national-
 import CommunityAwardAnalytics from "@/components/ciel/community-service/CommunityAwardAnalytics";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import FilteredImpactWall from "@/components/ciel/community-service/FilteredImpactWall";
-import CommunityQueueCard from "@/components/ciel/community-service/CommunityQueueCard";
-import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
 import ProjectTrackingPanel from "@/components/ciel/community-service/ProjectTrackingPanel";
 import ProjectFiltersBar from "@/components/ciel/community-service/ProjectFiltersBar";
-import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWhatsAppRemind";
+import ReportCentre from "@/components/ciel/community-service/ReportCentre";
+import { parseProjectsTab } from "@/utils/reportCentre";
 import ImpactWallShareActions from "@/components/ciel/community-service/ImpactWallShareActions";
 import { EMPTY_PROJECT_FILTERS, matchesProjectFilters, type ProjectFilterState } from "@/utils/projectFilters";
 import { projectReportHref } from "@/components/ciel/community-service/ProjectMonitorCard";
@@ -80,8 +79,6 @@ type CsView = (typeof CS_VIEWS)[number];
 const CREATE_FORM = "/dashboard/admin/create-opportunity";
 const CREATE_TABS = ["drafts", "review", "action", "published", "closed"] as const;
 type CreateTab = (typeof CREATE_TABS)[number];
-const PROJECT_TABS = ["approval", "progress", "tracking", "active", "verified", "closed"] as const;
-type ProjectTab = (typeof PROJECT_TABS)[number];
 
 const GUIDES: Record<string, { desc: string; items?: [string, string][]; rule?: string }> = {
     home: {
@@ -372,24 +369,7 @@ export default function AdminCommunityServicePage() {
     );
 }
 
-/** Every row here already failed isAdminCommunityLiveCard (still in `inPipe`), so none of
- * these are actually "Approved" yet from the admin's own perspective — the one real distinction
- * worth surfacing is whether Faculty has already cleared it (this admin's own action is now
- * the only thing outstanding) versus it still being earlier in the pipeline. Do not call this
- * "Approved →" — a faculty-approved-but-admin-pending row still belongs on THIS board. */
-function pipelineCta(r: CommunityPipelineRow) {
-    const st = String(r.status || "").toLowerCase();
-    if (st === "draft") return "Draft →";
-    if (isCommunityReportFacultyApproved(r)) return "Review & approve →";
-    return "Open report →";
-}
-
-function pipelineTone(r: CommunityPipelineRow): "waiting" | "ready" {
-    return isCommunityReportFacultyApproved(r) ? "ready" : "waiting";
-}
-
-/** Projects tabs are mutually exclusive: In progress (student still writing, incl. sent back for
- * revision) → Active reports (submitted, awaiting CIEL PK) → Verified → Closed. */
+/** Still with the student (draft, or sent back for revision): not in the CIEL PK pipeline count. */
 function isWithStudent(r: CommunityPipelineRow) {
     return r.is_submitted === false || ["draft", "continue"].includes(String(r.status || "").toLowerCase());
 }
@@ -543,15 +523,6 @@ export function AdminCommunityServiceHub() {
                 .sort((a, b) => Number(isCommunityReportFacultyApproved(b)) - Number(isCommunityReportFacultyApproved(a))),
         [pipeline],
     );
-    const closedReports = useMemo(() => pipeline.filter((r) => isCommunityReportRejected(r)), [pipeline]);
-    // Reports students are still writing — Admin can open them; everyone else waits for submit.
-    const draftRows = useMemo(
-        () =>
-            pipeline
-                .filter((r) => isWithStudent(r) && !isAdminCommunityLiveCard(r) && !isCommunityReportRejected(r))
-                .sort((a, b) => (b.progress_pct ?? 0) - (a.progress_pct ?? 0)),
-        [pipeline],
-    );
     const revisionReportRows = useMemo(() => reportRows.filter(isAdminCsReportRevision), [reportRows]);
     const pendingReportRows = useMemo(
         () =>
@@ -610,7 +581,7 @@ export function AdminCommunityServiceHub() {
             : "published";
     const createTab = (CREATE_TABS.includes(innerTab as CreateTab) ? innerTab : defaultCreateTab) as CreateTab;
     const approvalOpps = useMemo(() => mine.filter((row) => uniMineBucket(row) === "review"), [mine]);
-    const projectTab = (PROJECT_TABS.includes(innerTab as ProjectTab) ? innerTab : "approval") as ProjectTab;
+    const projectTab = parseProjectsTab(innerTab);
     const reportTab = ["pending", "rev", "done", "rejected"].includes(innerTab) ? innerTab : "pending";
     const q = query.trim().toLowerCase();
     // Search + the Faculty / Date filters, for report rows and live tracking rows alike.
@@ -924,137 +895,62 @@ export function AdminCommunityServiceHub() {
                 <div className="mt-4">
                     <MockupSectionHead
                         title="Community Service Projects"
-                        subtitle="National view. Draft answers remain private; you see stage, last activity and member hours."
+                        subtitle="Project & Report Centre · monitor post-publication progress, reporting, participation and verification across institutions. Draft answers remain private."
                         action={
                             <Link href="/dashboard/admin/projects" className="text-xs font-black text-[#087c75] hover:underline">
                                 Open full project tracker →
                             </Link>
                         }
                     />
-                    <input
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search project / student / partner…"
-                        className="mb-3 w-full rounded-[10px] border border-[#dde5ea] bg-white px-2.5 py-2 text-[11px]"
-                    />
-                    {projectTab !== "approval" ? (
-                        <ProjectFiltersBar
-                            rows={pipeline}
-                            value={projectFilters}
-                            onChange={setProjectFilters}
-                            {...(() => {
-                                const base =
-                                    projectTab === "progress"
-                                        ? draftRows
-                                        : projectTab === "active"
-                                          ? inPipe
-                                          : projectTab === "verified"
-                                            ? liveRows
-                                            : projectTab === "closed"
-                                              ? closedReports
-                                              : null;
-                                return base ? { shown: base.filter(filterProject).length, total: base.length } : {};
-                            })()}
-                        />
-                    ) : null}
-                    <HubTabs
-                        tabs={[
-                            { id: "approval", label: "In approval", count: approvalOpps.filter(filterOpp).length },
-                            { id: "progress", label: "In progress", count: draftRows.filter(filterProject).length },
-                            { id: "tracking", label: "Live progress" },
-                            { id: "active", label: "Active reports", count: inPipe.filter(filterProject).length },
-                            { id: "verified", label: "Verified", count: liveRows.filter(filterProject).length },
-                            { id: "closed", label: "Closed", count: closedReports.filter(filterProject).length },
-                        ]}
-                        active={projectTab}
-                        onChange={setHubTab}
-                    />
-                    {loading ? (
-                        <p className="text-sm text-slate-500">Loading…</p>
-                    ) : projectTab === "tracking" ? (
-                        <ProjectTrackingPanel
-                            role="admin"
-                            roleLabel="CIEL PK"
-                            filter={filterProject}
-                            reportHrefFor={(r) => projectReportHref(r, "/dashboard/admin/reports/verify")}
-                            emptyText="Every student on a CIEL-approved project appears here with live hours and report progress."
-                        />
-                    ) : projectTab === "approval" ? (
-                        approvalOpps.filter(filterOpp).length === 0 ? (
-                            <EmptyPanel title="Nothing here" text="CIEL PK opportunities still waiting on a named partner or faculty appear here." />
-                        ) : (
-                            <div className="space-y-2.5">
-                                {approvalOpps.filter(filterOpp).map((row) => (
-                                    <Link
-                                        key={row.id}
-                                        href="/dashboard/admin/projects"
-                                        className="block overflow-hidden rounded-[26px] border border-[#d9e3e7] bg-white shadow-[0_18px_50px_rgba(15,43,54,.08)]"
-                                    >
-                                        <OpportunityListFlashHead title={row.title} />
-                                        <div className="px-4 py-3">
-                                            <small className="block text-[11.5px] text-[#6b7c86]">
-                                                {formatOpportunityCode(row)} · {String(row.status || "in review")}
-                                                {row.workflow_stage ? ` · ${String(row.workflow_stage).replace(/_/g, " ")}` : ""}
-                                            </small>
-                                        </div>
-                                    </Link>
-                                ))}
-                            </div>
-                        )
-                    ) : projectTab === "progress" ? (
-                        draftRows.filter(filterProject).length === 0 ? (
-                            <EmptyPanel title="Nothing in progress" text="Reports students have started but not yet submitted appear here with how much is filled." />
-                        ) : (
-                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                                {draftRows.filter(filterProject).map((r) => (
-                                    <ReportProgressCard
-                                        key={r.id}
-                                        href={reportHref(r.id)}
-                                        title={r.project_title || "Report"}
-                                        student={r.student_name || "Student"}
-                                        org={r.organization_name}
-                                        hours={r.hours}
-                                        progressPct={r.progress_pct ?? 0}
-                                        sectionsComplete={r.sections_complete}
-                                        sectionsTotal={r.sections_total}
-                                        meta={r.student_faculty && r.student_faculty !== "Not specified" ? r.student_faculty : undefined}
-                                        action={<StudentWhatsAppRemind row={r} from="CIEL PK" />}
-                                    />
-                                ))}
-                            </div>
-                        )
-                    ) : (
-                        (() => {
-                            const list = (projectTab === "verified" ? liveRows : projectTab === "closed" ? closedReports : inPipe).filter(
-                                filterProject,
-                            );
-                            if (!list.length) {
-                                return <EmptyPanel title="Nothing here" text="Approved engagements appear here once students are assigned." />;
-                            }
-                            return (
-                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                                    {list.map((r) => (
-                                        <CommunityQueueCard
-                                            key={r.id}
-                                            href={reportHref(r.id)}
-                                            title={r.project_title || "Report"}
-                                            student={r.student_name || "Student"}
-                                            org={r.organization_name}
-                                            hours={r.hours}
-                                            cta={projectTab === "verified" ? "View progress →" : pipelineCta(r)}
-                                            tone={
-                                                projectTab === "verified"
-                                                    ? "approved"
-                                                    : projectTab === "closed"
-                                                      ? "waiting"
-                                                      : pipelineTone(r)
-                                            }
+                    <ReportCentre
+                        tab={projectTab}
+                        onTabChange={setHubTab}
+                        approvalCount={approvalOpps.length}
+                        renderOtherTab={(otherTab) => (
+                            <>
+                                <input
+                                    value={query}
+                                    onChange={(e) => setQuery(e.target.value)}
+                                    placeholder={otherTab === "approval" ? "Search opportunity…" : "Search project / student / partner…"}
+                                    className="mb-3 w-full rounded-[10px] border border-[#dde5ea] bg-white px-2.5 py-2 text-[11px]"
+                                />
+                                {otherTab === "tracking" ? (
+                                    <>
+                                        <ProjectFiltersBar rows={pipeline} value={projectFilters} onChange={setProjectFilters} />
+                                        <ProjectTrackingPanel
+                                            role="admin"
+                                            roleLabel="CIEL PK"
+                                            filter={filterProject}
+                                            reportHrefFor={(r) => projectReportHref(r, "/dashboard/admin/reports/verify")}
+                                            emptyText="Every student on a CIEL-approved project appears here with live hours and report progress."
                                         />
-                                    ))}
-                                </div>
-                            );
-                        })()
-                    )}
+                                    </>
+                                ) : loading ? (
+                                    <p className="text-sm text-slate-500">Loading…</p>
+                                ) : approvalOpps.filter(filterOpp).length === 0 ? (
+                                    <EmptyPanel title="Nothing here" text="CIEL PK opportunities still waiting on a named partner or faculty appear here." />
+                                ) : (
+                                    <div className="space-y-2.5">
+                                        {approvalOpps.filter(filterOpp).map((row) => (
+                                            <Link
+                                                key={row.id}
+                                                href="/dashboard/admin/projects"
+                                                className="block overflow-hidden rounded-[26px] border border-[#d9e3e7] bg-white shadow-[0_18px_50px_rgba(15,43,54,.08)]"
+                                            >
+                                                <OpportunityListFlashHead title={row.title} />
+                                                <div className="px-4 py-3">
+                                                    <small className="block text-[11.5px] text-[#6b7c86]">
+                                                        {formatOpportunityCode(row)} · {String(row.status || "in review")}
+                                                        {row.workflow_stage ? ` · ${String(row.workflow_stage).replace(/_/g, " ")}` : ""}
+                                                    </small>
+                                                </div>
+                                            </Link>
+                                        ))}
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    />
                 </div>
             )}
 
