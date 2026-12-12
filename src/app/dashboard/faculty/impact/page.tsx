@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { authenticatedFetch } from "@/utils/api";
 import MyResourceContributions from "@/components/ciel/MyResourceContributions";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import CourseworkCard from "@/components/ciel/CourseworkCard";
 import ThesisCard from "@/components/ciel/ThesisCard";
+import ImpactWallRecordFilters from "@/components/ciel/ImpactWallRecordFilters";
+import { QuickImpactFlashcard, QuickImpactViewer } from "@/components/ciel/community-service/quick-work/QuickImpactFlashcard";
 import {
     CourseworkCrumb,
     CourseworkHero,
@@ -17,10 +19,28 @@ import { type CommunityAwardCard, reportRowToAwardCard } from "@/utils/community
 import { isFacultyApproved } from "@/utils/courseworkSectionReview";
 import { isFacultyCommunityLiveCard } from "@/utils/reviewQueue";
 import { isPathEntryApproved } from "@/utils/reviewQueue";
+import type { QuickWorkLog } from "@/utils/quickWorkRules";
+import {
+    EMPTY_WALL_FILTERS,
+    WALL_TABS,
+    filtersForTab,
+    matchesWallFilters,
+    parseWallTab,
+    sortWallItems,
+    wallCsv,
+    wallItemFromCommunity,
+    wallItemFromCoursework,
+    wallItemFromFyp,
+    wallItemFromQci,
+    wallItemFromStartup,
+    wallTabCounts,
+    type WallFilters,
+    type WallItem,
+    type WallSort,
+    type WallTab,
+} from "@/utils/facultyImpactWallFilters";
 import { type MeritEntry } from "@/components/ciel/MeritModelPanel";
 import { type FypMeritEntry } from "@/components/ciel/FypMeritPanel";
-
-type WallTab = "all" | "community" | "coursework" | "fyp" | "startup";
 
 type VentureRow = {
     id?: string;
@@ -29,42 +49,46 @@ type VentureRow = {
     student?: { name?: string } | null;
 };
 
+/** A wall record plus the API row its card renders from. */
+type PageItem = WallItem & { source: CommunityAwardCard | QuickWorkLog | MeritEntry | FypMeritEntry | VentureRow };
+
+const asRecord = (row: unknown) => row as Record<string, unknown>;
+
 export default function FacultyImpactWallPage() {
     const [community, setCommunity] = useState<CommunityAwardCard[]>([]);
+    const [qci, setQci] = useState<QuickWorkLog[]>([]);
     const [coursework, setCoursework] = useState<MeritEntry[]>([]);
     const [fyp, setFyp] = useState<FypMeritEntry[]>([]);
     const [ventures, setVentures] = useState<VentureRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [tab, setTab] = useState<WallTab>("all");
+    const [filters, setFilters] = useState<WallFilters>(EMPTY_WALL_FILTERS);
+    const [sort, setSort] = useState<WallSort>("latest");
+    const [openQci, setOpenQci] = useState<QuickWorkLog | null>(null);
+    const closeQci = useCallback(() => setOpenQci(null), []);
 
     useEffect(() => {
         if (typeof window === "undefined") return;
         const next = new URLSearchParams(window.location.search).get("tab");
-        if (next === "all" || next === "community" || next === "coursework" || next === "fyp" || next === "startup") {
-            setTab(next);
-        }
+        if (next) setTab(parseWallTab(next));
     }, []);
 
     useEffect(() => {
         let cancelled = false;
+        const json = (path: string) =>
+            authenticatedFetch(path, {}, { redirectToLogin: false })
+                .then((r) => (r?.ok ? r.json() : null))
+                .catch(() => null);
         Promise.all([
-            authenticatedFetch("/api/v1/faculty/community-service/award-cards", {}, { redirectToLogin: false }).then((r) =>
-                r?.ok ? r.json() : null,
-            ),
-            authenticatedFetch("/api/v1/faculty/reports", {}, { redirectToLogin: false }).then((r) =>
-                r?.ok ? r.json() : null,
-            ),
-            authenticatedFetch("/api/v1/paths/course-projects/supervised", {}, { redirectToLogin: false }).then((r) =>
-                r?.ok ? r.json() : null,
-            ),
-            authenticatedFetch("/api/v1/paths/fyp-thesis/supervised", {}, { redirectToLogin: false }).then((r) =>
-                r?.ok ? r.json() : null,
-            ),
-            authenticatedFetch("/api/v1/paths/startup-business/supervised", {}, { redirectToLogin: false }).then((r) =>
-                r?.ok ? r.json() : null,
-            ),
+            json("/api/v1/faculty/community-service/award-cards"),
+            json("/api/v1/faculty/reports"),
+            json("/api/v1/paths/course-projects/supervised"),
+            json("/api/v1/paths/fyp-thesis/supervised"),
+            json("/api/v1/paths/startup-business/supervised"),
+            // Quick Community Impact logs that name this faculty member; the wall shows CIEL PK-published ones.
+            json("/api/v1/faculty/quick-work"),
         ])
-            .then(([award, reports, courses, theses, startups]) => {
+            .then(([award, reports, courses, theses, startups, quick]) => {
                 if (cancelled) return;
                 const awardCards: CommunityAwardCard[] = Array.isArray(award?.data) ? award.data : [];
                 const reportRows = (Array.isArray(reports?.data) ? reports.data : [])
@@ -89,7 +113,9 @@ export default function FacultyImpactWallPage() {
                 for (const row of live) {
                     if (!byId.has(row.id)) byId.set(row.id, reportRowToAwardCard(row));
                 }
+                const reviewed: QuickWorkLog[] = Array.isArray(quick?.data?.reviewed) ? quick.data.reviewed : [];
                 setCommunity(Array.from(byId.values()));
+                setQci(reviewed.filter((log) => log?.status === "approved"));
                 setCoursework((Array.isArray(courses?.data) ? courses.data : []).filter(isFacultyApproved));
                 setFyp((Array.isArray(theses?.data) ? theses.data : []).filter(isPathEntryApproved));
                 setVentures((Array.isArray(startups?.data) ? startups.data : []).filter(isPathEntryApproved));
@@ -97,10 +123,6 @@ export default function FacultyImpactWallPage() {
             })
             .catch(() => {
                 if (cancelled) return;
-                setCommunity([]);
-                setCoursework([]);
-                setFyp([]);
-                setVentures([]);
                 setLoading(false);
             });
         return () => {
@@ -108,35 +130,41 @@ export default function FacultyImpactWallPage() {
         };
     }, []);
 
-    const total = community.length + coursework.length + fyp.length + ventures.length;
-    const filters = ["All Impact", "Community Service", "Coursework", "FYP / Thesis", "Startup / Business"];
-    const filterToTab: Record<string, WallTab> = {
-        "All Impact": "all",
-        "Community Service": "community",
-        Coursework: "coursework",
-        "FYP / Thesis": "fyp",
-        "Startup / Business": "startup",
-    };
-    const tabToFilter: Record<WallTab, string> = {
-        all: "All Impact",
-        community: "Community Service",
-        coursework: "Coursework",
-        fyp: "FYP / Thesis",
-        startup: "Startup / Business",
+    const items: PageItem[] = useMemo(
+        () => [
+            ...community.map((source) => ({ ...wallItemFromCommunity(asRecord(source)), source })),
+            ...qci.map((source) => ({ ...wallItemFromQci(asRecord(source)), source })),
+            ...coursework.map((source) => ({ ...wallItemFromCoursework(asRecord(source)), source })),
+            ...fyp.map((source) => ({ ...wallItemFromFyp(asRecord(source)), source })),
+            ...ventures.map((source) => ({ ...wallItemFromStartup(asRecord(source)), source })),
+        ],
+        [community, qci, coursework, fyp, ventures],
+    );
+    const counts = useMemo(() => wallTabCounts(items, filters), [items, filters]);
+    const totals = useMemo(() => wallTabCounts(items, EMPTY_WALL_FILTERS), [items]);
+    const shownItems = useMemo(
+        () => sortWallItems(items.filter((item) => matchesWallFilters(item, filters, tab)), sort),
+        [items, filters, tab, sort],
+    );
+
+    const changeTab = (next: WallTab) => {
+        setTab(next);
+        setFilters((f) => filtersForTab(f, next));
+        if (next === "qci" && sort === "cii") setSort("latest");
     };
 
-    const showCommunity = tab === "all" || tab === "community";
-    const showCoursework = tab === "all" || tab === "coursework";
-    const showFyp = tab === "all" || tab === "fyp";
-    const showStartup = tab === "all" || tab === "startup";
-    const empty = useMemo(() => {
-        const n =
-            (showCommunity ? community.length : 0) +
-            (showCoursework ? coursework.length : 0) +
-            (showFyp ? fyp.length : 0) +
-            (showStartup ? ventures.length : 0);
-        return n === 0;
-    }, [showCommunity, showCoursework, showFyp, showStartup, community, coursework, fyp, ventures]);
+    const exportCsv = () => {
+        const blob = new Blob([`﻿${wallCsv(shownItems)}`], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `ciel-faculty-impact-wall-${tab}-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    const labelOf = (id: WallTab) => WALL_TABS.find((t) => t.id === id)?.label ?? id;
+    const tabCounts = Object.fromEntries(WALL_TABS.map((t) => [t.label, counts[t.id]]));
 
     return (
         <div className="mx-auto max-w-[1240px]">
@@ -145,11 +173,11 @@ export default function FacultyImpactWallPage() {
             <CourseworkHero
                 kicker="UNIFIED FACULTY IMPACT PORTFOLIO"
                 title="My Impact Wall 🏅"
-                subtitle="One faculty-level impact wall combining every verified project you supervise or approve across all four pathways."
+                subtitle="One faculty-level impact wall combining every verified project you supervise or approve across all four pathways, plus Quick Community Impact."
                 stats={[
-                    { value: String(total), label: "Total Verified Records" },
-                    { value: String(coursework.length + fyp.length), label: "Academic Records" },
-                    { value: String(community.length + ventures.length), label: "Service & Ventures" },
+                    { value: String(totals.all), label: "Total Verified Records" },
+                    { value: String(totals.coursework + totals.fyp), label: "Academic Records" },
+                    { value: String(totals.community + totals.qci + totals.startup), label: "Service & Ventures" },
                 ]}
             />
 
@@ -161,45 +189,81 @@ export default function FacultyImpactWallPage() {
                 pill="ALL VERIFIED IMPACT"
             />
             <PathFilterBar
-                filters={filters}
-                active={tabToFilter[tab]}
-                onChange={(filter) => setTab(filterToTab[filter] ?? "all")}
+                filters={WALL_TABS.map((t) => t.label)}
+                active={labelOf(tab)}
+                counts={tabCounts}
+                onChange={(label) => changeTab(WALL_TABS.find((t) => t.label === label)?.id ?? "all")}
+            />
+            <ImpactWallRecordFilters
+                items={items}
+                tab={tab}
+                value={filters}
+                onApply={setFilters}
+                sort={sort}
+                onSortChange={setSort}
+                onExport={exportCsv}
+                shown={shownItems.length}
+                total={totals[tab]}
             />
 
             {loading ? (
                 <p className="mt-4 text-sm text-[#71828e]">Loading verified records…</p>
-            ) : empty ? (
+            ) : shownItems.length === 0 ? (
                 <p className="rounded-[20px] border border-[#dce6ea] bg-white px-5 py-10 text-sm text-[#71828e]">
-                    Approved records appear here after you sign them off in each path.
+                    {totals[tab] === 0
+                        ? tab === "qci"
+                            ? "Quick Community Impact records appear here after you verify them and CIEL PK publishes them."
+                            : "Approved records appear here after you sign them off in each path."
+                        : "No verified record matches these filters."}
                 </p>
             ) : (
                 <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-                    {showCommunity &&
-                        community.map((card) => (
-                            <CommunityFlashCard
-                                key={`c-${card.id}`}
-                                card={card}
-                                href={`/dashboard/faculty/reports/${card.id}`}
-                                viewer="faculty"
-                                packageHrefs={{
-                                    detailedPdf: `/dashboard/faculty/reports/${card.id}?view=dossier&doc=report`,
-                                    combinedPdf: `/dashboard/faculty/reports/${card.id}?view=dossier`,
-                                    verify: card.impact_verify_url || undefined,
-                                }}
-                            />
-                        ))}
-                    {showCoursework &&
-                        coursework.map((entry) => (
-                            <CourseworkCard key={`cw-${entry.id}`} entry={entry} studentName={entry.student?.name} hideScore={false} flashcardViewer="faculty" />
-                        ))}
-                    {showFyp &&
-                        fyp.map((entry) => (
-                            <ThesisCard key={`fyp-${entry.id}`} entry={entry} studentName={entry.student?.name} />
-                        ))}
-                    {showStartup &&
-                        ventures.map((entry) => (
+                    {shownItems.map((item) => {
+                        if (item.kind === "community") {
+                            const card = item.source as CommunityAwardCard;
+                            return (
+                                <CommunityFlashCard
+                                    key={item.key}
+                                    card={card}
+                                    href={`/dashboard/faculty/reports/${card.id}`}
+                                    viewer="faculty"
+                                    packageHrefs={{
+                                        detailedPdf: `/dashboard/faculty/reports/${card.id}?view=dossier&doc=report`,
+                                        combinedPdf: `/dashboard/faculty/reports/${card.id}?view=dossier`,
+                                        verify: card.impact_verify_url || undefined,
+                                    }}
+                                />
+                            );
+                        }
+                        if (item.kind === "qci") {
+                            const log = item.source as QuickWorkLog;
+                            return (
+                                <div key={item.key} className="flex min-w-0 flex-col">
+                                    <div className="flex flex-1 flex-col">
+                                        <QuickImpactFlashcard log={log} compact />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setOpenQci(log)}
+                                        className="mt-2.5 self-start rounded-[10px] bg-[#287db8] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#1f6ca3]"
+                                    >
+                                        View Quick Impact Flashcard
+                                    </button>
+                                </div>
+                            );
+                        }
+                        if (item.kind === "coursework") {
+                            const entry = item.source as MeritEntry;
+                            return <CourseworkCard key={item.key} entry={entry} studentName={entry.student?.name} hideScore={false} flashcardViewer="faculty" />;
+                        }
+                        if (item.kind === "fyp") {
+                            const entry = item.source as FypMeritEntry;
+                            return <ThesisCard key={item.key} entry={entry} studentName={entry.student?.name} />;
+                        }
+                        const entry = item.source as VentureRow;
+                        return (
                             <article
-                                key={`st-${entry.id || entry.ventureName}`}
+                                key={item.key}
                                 className="rounded-[20px] border border-[#dce6ea] bg-white p-[17px] shadow-[0_10px_24px_rgba(18,48,65,.05)]"
                             >
                                 <div className="flex items-start justify-between gap-3">
@@ -219,13 +283,15 @@ export default function FacultyImpactWallPage() {
                                     </span>
                                 </div>
                             </article>
-                        ))}
+                        );
+                    })}
                 </div>
             )}
+            {openQci ? <QuickImpactViewer log={openQci} onClose={closeQci} /> : null}
 
             <div className="mt-4 rounded-[15px] border border-[#d5eee8] bg-[#eef8f6] px-4 py-3.5 text-[11px] text-[#4b6f68]">
-                Projects appear here once you approve them and they're verified. The same card also shows on the student's and
-                university's impact walls.
+                Projects appear here once you approve them and they&apos;re verified. Quick Community Impact appears after you verify it
+                and CIEL PK publishes it. The same card also shows on the student&apos;s and university&apos;s impact walls.
             </div>
         </div>
     );

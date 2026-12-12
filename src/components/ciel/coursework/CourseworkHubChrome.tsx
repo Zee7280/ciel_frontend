@@ -198,10 +198,13 @@ export function PathFilterBar({
     filters,
     active,
     onChange,
+    counts,
 }: {
     filters: string[];
     active: string;
     onChange: (filter: string) => void;
+    /** Optional record count per filter, shown as a badge. */
+    counts?: Record<string, number>;
 }) {
     return (
         <div className="mb-3.5 flex flex-wrap gap-2">
@@ -210,14 +213,25 @@ export function PathFilterBar({
                     key={filter}
                     type="button"
                     onClick={() => onChange(filter)}
+                    aria-pressed={active === filter}
                     className={
-                        "rounded-[10px] border px-3 py-2 text-[11px] font-extrabold " +
+                        "inline-flex items-center gap-1.5 rounded-[10px] border px-3 py-2 text-[11px] font-extrabold " +
                         (active === filter
                             ? "border-[#cbece4] bg-[#e8f7f3] text-[#08756b]"
                             : "border-[#dce6ea] bg-white text-[#52636e]")
                     }
                 >
                     {filter}
+                    {counts && typeof counts[filter] === "number" ? (
+                        <span
+                            className={
+                                "rounded-full px-1.5 py-0.5 text-[10px] font-black " +
+                                (active === filter ? "bg-[#cbece4] text-[#08756b]" : "bg-[#eef2f4] text-[#52636e]")
+                            }
+                        >
+                            {counts[filter]}
+                        </span>
+                    ) : null}
                 </button>
             ))}
         </div>
