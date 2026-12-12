@@ -29,6 +29,39 @@ function num(value: unknown): number | undefined {
     return undefined;
 }
 
+/** Listing-level facts, report stage and pending attendance the faculty Projects filters read. */
+export type ProjectFilterFields = {
+    project_code?: string | null;
+    report_code?: string | null;
+    project_start_date?: string | null;
+    academic_year?: number | null;
+    supervisor_name?: string | null;
+    sdgs?: string[];
+    city?: string | null;
+    report_stage?: string | null;
+    pending_sessions?: number;
+    /** Folded team / project cards: every student with their programme and department. */
+    member_academics?: Array<{ name: string; programme?: string | null; faculty?: string | null }>;
+};
+
+/** The filter fields on a tracking / progress API row (absent on older backends). */
+export function pickProjectFilterFields(item: Record<string, unknown>): ProjectFilterFields {
+    const str = (key: string) => (typeof item[key] === "string" && String(item[key]).trim() ? String(item[key]) : null);
+    const year = Number(item.academic_year);
+    const pending = Number(item.pending_sessions);
+    return {
+        project_code: str("project_code"),
+        report_code: str("report_code"),
+        project_start_date: str("project_start_date"),
+        academic_year: Number.isFinite(year) && year > 0 ? year : null,
+        supervisor_name: str("supervisor_name"),
+        sdgs: Array.isArray(item.sdgs) ? item.sdgs.map((v) => String(v)) : [],
+        city: str("city"),
+        report_stage: str("report_stage"),
+        pending_sessions: Number.isFinite(pending) && pending > 0 ? pending : 0,
+    };
+}
+
 /** One tracking API row → the dashboard row every monitor card renders. */
 export function mapTrackingRow(item: Record<string, unknown>): FacultyCsReportRow | null {
     const id = String(item.id || "");
@@ -44,6 +77,8 @@ export function mapTrackingRow(item: Record<string, unknown>): FacultyCsReportRo
               }))
         : [];
     return {
+        // Faculty Projects filters: listing facts, report stage and attendance awaiting approval.
+        ...pickProjectFilterFields(item),
         id,
         student_name: pickStr(item, "student_name", "studentName") || "Student",
         student_email: email && email.includes("@") ? email : undefined,

@@ -26,7 +26,29 @@ export type TeamTrackingRow = {
     last_activity_at?: string;
     member_hours?: Array<{ name: string; hours: number; required: number }>;
     team_members?: Array<{ name: string; email?: string; lead?: boolean }>;
+    /** Projects filters: each student's programme / department, the report stage, attendance awaiting approval. */
+    student_programme?: string | null;
+    student_faculty?: string | null;
+    member_academics?: Array<{ name: string; programme?: string | null; faculty?: string | null }>;
+    report_stage?: string | null;
+    report_code?: string | null;
+    pending_sessions?: number;
 };
+
+/** Every student on a unit with their programme and department (a folded unit already lists them). */
+function academicsOf(row: TeamTrackingRow): Array<{ name: string; programme?: string | null; faculty?: string | null }> {
+    if (row.member_academics && row.member_academics.length) return row.member_academics;
+    return [{ name: row.student_name || "Student", programme: row.student_programme ?? null, faculty: row.student_faculty ?? null }];
+}
+
+/** A card of several unsubmitted units: the stage that most needs following up. */
+const STAGE_PRIORITY = ["action_required", "in_progress", "not_started", "closed"];
+function mergedStage(rows: TeamTrackingRow[]): string | null {
+    const stages = rows.map((r) => String(r.report_stage || "").trim()).filter(Boolean);
+    return STAGE_PRIORITY.find((s) => stages.includes(s)) ?? stages[0] ?? null;
+}
+
+const sumPending = (rows: TeamTrackingRow[]) => rows.reduce((n, r) => n + (Number(r.pending_sessions) || 0), 0);
 
 function latest(values: Array<string | undefined>): string | undefined {
     let best: string | undefined;
@@ -91,6 +113,10 @@ function foldTeamSeats<T extends TeamTrackingRow>(rows: T[]): T[] {
                     : [{ name: m.student_name || "Student", hours: m.hours || 0, required: m.required_hours || 16 }],
             ),
             team_members: sorted.map((m) => ({ name: m.student_name || "Student", email: m.student_email, lead: m.is_team_lead === true })),
+            member_academics: sorted.flatMap(academicsOf),
+            // The team report's stage when there is one; otherwise the members' furthest stage.
+            report_stage: String(base.report_id || "").trim() ? (base.report_stage ?? null) : mergedStage(sorted),
+            pending_sessions: sumPending(sorted),
         };
         return [merged, ...separate];
     });
@@ -146,6 +172,10 @@ export function groupTeamTrackingRows<T extends TeamTrackingRow>(rows: T[]): T[]
             team_members: all.flatMap(
                 (u) => u.team_members ?? [{ name: u.student_name || "Student", email: u.student_email, lead: u.is_team_lead === true }],
             ),
+            member_academics: all.flatMap(academicsOf),
+            report_stage: mergedStage(all),
+            report_code: null,
+            pending_sessions: sumPending(all),
         };
         return [merged];
     });

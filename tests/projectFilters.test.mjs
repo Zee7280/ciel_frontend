@@ -148,10 +148,13 @@ test("admin, faculty and university Projects views have the filters and the What
     const admin = src("src/app/dashboard/admin/community-service/page.tsx");
     const faculty = src("src/app/dashboard/faculty/community-service/page.tsx");
     const uni = src("src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx");
-    for (const [name, page] of [["admin", admin], ["faculty", faculty], ["university", uni]]) {
+    for (const [name, page] of [["admin", admin], ["university", uni]]) {
         assert.match(page, /<ProjectFiltersBar/, `${name}: filters`);
         assert.match(page, /matchesProjectFilters\(/, `${name}: rows filtered`);
     }
+    // Faculty has the full Projects filter panel (see facultyProjectFilters.test.mjs).
+    assert.match(faculty, /<FacultyProjectFilters/, "faculty: filters");
+    assert.match(faculty, /matchesFacultyProjectFilters\(/, "faculty: rows filtered");
     for (const [name, page] of [["faculty", faculty], ["university", uni]]) {
         assert.match(page, /<StudentWhatsAppRemind row=\{\w+\} from=/, `${name}: WhatsApp on in-progress cards`);
     }

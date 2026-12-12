@@ -31,7 +31,7 @@ import { FACULTY_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSec
 import CommunityAwardAnalytics from "@/components/ciel/community-service/CommunityAwardAnalytics";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
-import ProjectFiltersBar from "@/components/ciel/community-service/ProjectFiltersBar";
+import FacultyProjectFilters from "@/components/ciel/community-service/FacultyProjectFilters";
 import ImpactWallFilterBar from "@/components/ciel/community-service/ImpactWallFilterBar";
 import {
     EMPTY_IMPACT_WALL_FILTERS,
@@ -41,7 +41,19 @@ import {
     type ImpactWallFilters,
 } from "@/utils/impactWallFilters";
 import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWhatsAppRemind";
-import { EMPTY_PROJECT_FILTERS, matchesProjectFilters, type ProjectFilterState } from "@/utils/projectFilters";
+import {
+    EMPTY_FACULTY_PROJECT_FILTERS,
+    FACULTY_PROJECT_TABS,
+    attentionOf,
+    facultyProjectsCsv,
+    matchesFacultyProjectFilters,
+    parseFacultyProjectTab,
+    sortFacultyProjects,
+    todayKey,
+    type FacultyFilterRow,
+    type FacultyProjectFilters as FacultyProjectFilterState,
+    type ProjectSort,
+} from "@/utils/facultyProjectFilters";
 import CommunityQueueCard from "@/components/ciel/community-service/CommunityQueueCard";
 import OpportunityApprovalCard, {
     approvalActionClass,
@@ -347,7 +359,8 @@ function FacultyCommunityServiceHub() {
     const [department, setDepartment] = useState("");
     const [helpOpen, setHelpOpen] = useState(false);
     const [innerTab, setInnerTab] = useState("");
-    const [projectFilters, setProjectFilters] = useState<ProjectFilterState>(EMPTY_PROJECT_FILTERS);
+    const [projectFilters, setProjectFilters] = useState<FacultyProjectFilterState>(EMPTY_FACULTY_PROJECT_FILTERS);
+    const [projectSort, setProjectSort] = useState<ProjectSort>("activity");
     // Back from the PDF report keeps the filters it was opened with.
     const [wallFilters, setWallFilters] = useState<ImpactWallFilters>(() =>
         view === "impact" || view === "approved" ? impactWallFiltersFromQuery(searchParams.toString()) : EMPTY_IMPACT_WALL_FILTERS,
@@ -462,7 +475,7 @@ function FacultyCommunityServiceHub() {
         });
     };
     const reviewTab = ["linked", "opps", "revision", "apps", "done"].includes(innerTab) ? innerTab : "opps";
-    const projectTab = ["active", "progress", "verified", "all"].includes(innerTab) ? innerTab : "active";
+    const projectTab = parseFacultyProjectTab(innerTab);
 
     const crumb = VIEW_CRUMB[view];
     const showHomeHero = view === "home";
@@ -934,36 +947,45 @@ function FacultyCommunityServiceHub() {
                     />
                     <UserGuideBanner {...FACULTY_CS_GUIDES.projects} />
                     {(() => {
-                        const keep = <T extends Parameters<typeof matchesProjectFilters>[0]>(list: T[]) =>
-                            list.filter((row) => matchesProjectFilters(row, projectFilters));
-                        const fActive = keep(activeProjects);
-                        const fDraft = keep(draftRows);
-                        const fLive = keep(projectLiveRows);
-                        const fAll = keep(projectRows);
-                        const [shown, total] =
-                            projectTab === "progress"
-                                ? [fDraft.length, draftRows.length]
-                                : projectTab === "verified"
-                                  ? [fLive.length, projectLiveRows.length]
-                                  : projectTab === "all"
-                                    ? [fAll.length, projectRows.length]
-                                    : [fActive.length, activeProjects.length];
+                        const today = todayKey();
+                        const keep = <T extends FacultyFilterRow>(list: T[]) =>
+                            sortFacultyProjects(
+                                list.filter((row) => matchesFacultyProjectFilters(row, projectFilters, today)),
+                                projectSort,
+                            );
+                        const attentionRows = projectRows.filter((row) => attentionOf(row, today).length > 0);
+                        const lists = {
+                            all: [keep(projectRows), projectRows.length],
+                            active: [keep(activeProjects), activeProjects.length],
+                            progress: [keep(draftRows), draftRows.length],
+                            verified: [keep(projectLiveRows), projectLiveRows.length],
+                            attention: [keep(attentionRows), attentionRows.length],
+                        } as const;
+                        const fDraft = lists.progress[0];
+                        const [current, total] = lists[projectTab];
+                        const exportCsv = () => {
+                            const blob = new Blob([`\uFEFF${facultyProjectsCsv(current, today)}`], { type: "text/csv;charset=utf-8" });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = `ciel-faculty-projects-${projectTab}-${today}.csv`;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                        };
                         return (
                             <>
-                    <ProjectFiltersBar
+                    <FacultyProjectFilters
                         rows={[...projectRows, ...draftRows]}
                         value={projectFilters}
-                        onChange={setProjectFilters}
-                        shown={shown}
+                        onApply={setProjectFilters}
+                        sort={projectSort}
+                        onSortChange={setProjectSort}
+                        onExport={exportCsv}
+                        shown={current.length}
                         total={total}
                     />
                     <HubTabs
-                        tabs={[
-                            { id: "active", label: "Active", count: fActive.length },
-                            { id: "progress", label: "In progress", count: fDraft.length },
-                            { id: "verified", label: "Verified", count: fLive.length },
-                            { id: "all", label: "All", count: fAll.length },
-                        ]}
+                        tabs={FACULTY_PROJECT_TABS.map((tab) => ({ id: tab.id, label: tab.label, count: lists[tab.id][0].length }))}
                         active={projectTab}
                         onChange={setHubTab}
                     />
@@ -992,9 +1014,13 @@ function FacultyCommunityServiceHub() {
                         )
                     ) : (
                         (() => {
-                            const list = projectTab === "verified" ? fLive : projectTab === "all" ? fAll : fActive;
+                            const list = lists[projectTab][0];
                             if (!list.length) {
-                                return <EmptyPanel title="Nothing here" text="Approved engagements appear here once students are assigned." />;
+                                return projectTab === "attention" ? (
+                                    <EmptyPanel title="Nothing needs attention" text="Projects with no activity for a week, an overdue or approaching report deadline, or hours / a report awaiting verification appear here." />
+                                ) : (
+                                    <EmptyPanel title="Nothing here" text="Approved engagements appear here once students are assigned." />
+                                );
                             }
                             return (
                                 <div className="grid grid-cols-1 gap-4">

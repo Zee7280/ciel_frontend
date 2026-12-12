@@ -153,3 +153,36 @@ test("a team whose report is submitted keeps its team card next to individuals s
     assert.deepEqual(out[1].team_members.map((m) => m.name), ["Solo1", "Solo2"]);
     assert.equal(out[1].participation_type, "individual");
 });
+
+test("folded cards keep every student's programme / department, the stage to chase and pending attendance", () => {
+    const rows = [
+        seat({ name: "Lead", team_id: "TM-Y", is_team_lead: true, student_programme: "BBA", student_faculty: "Management Sciences", report_stage: "not_started", pending_sessions: 1 }),
+        seat({ name: "Mate", team_id: "TM-Y", student_programme: "BS CS", student_faculty: "Computer Science", report_stage: "not_started", pending_sessions: 2 }),
+        seat({ name: "Solo", student_programme: "BS Education", student_faculty: "Education", report_stage: "in_progress", report_id: "d1", status: "draft", pending_sessions: 0 }),
+    ];
+    const out = groupTeamTrackingRows(rows);
+    assert.equal(out.length, 1);
+    const card = out[0];
+    assert.deepEqual(
+        card.member_academics.map((m) => [m.name, m.programme, m.faculty]),
+        [
+            ["Lead", "BBA", "Management Sciences"],
+            ["Mate", "BS CS", "Computer Science"],
+            ["Solo", "BS Education", "Education"],
+        ],
+    );
+    // A draft anywhere on the card makes it "In progress"; the card is not one student's report.
+    assert.equal(card.report_stage, "in_progress");
+    assert.equal(card.report_code, null);
+    assert.equal(card.pending_sessions, 3);
+});
+
+test("a team card with its team report keeps that report's stage", () => {
+    const rows = [
+        seat({ name: "Lead", team_id: "TM-Z", is_team_lead: true, report_id: "r-z", status: "draft", report_stage: "in_progress" }),
+        seat({ name: "Mate", team_id: "TM-Z", report_stage: "not_started" }),
+    ];
+    const [card] = groupTeamTrackingRows(rows);
+    assert.equal(card.report_stage, "in_progress");
+    assert.equal(card.pending_sessions, 0);
+});
