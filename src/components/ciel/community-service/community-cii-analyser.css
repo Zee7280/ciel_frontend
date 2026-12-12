@@ -149,12 +149,15 @@
     color: var(--red);
 }
 .cii-final .sheet-logo {
-    width: 92px;
-    height: 92px;
+    display: block;
+    width: 280px;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 3188 / 900;
     object-fit: contain;
     background: #fff;
     border-radius: 7px;
-    padding: 3px;
+    padding: 6px 10px;
     margin-bottom: 8px;
     pointer-events: none;
     user-select: none;

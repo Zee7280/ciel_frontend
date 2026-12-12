@@ -43,18 +43,15 @@ export default function Navbar() {
         <nav className="fixed w-full z-50 transition-all duration-300 bg-white/80 backdrop-blur-2xl border-b border-slate-200/50">
             <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-24 flex items-center justify-between gap-3 min-w-0">
                 {/* Logo */}
-                <Link href="/" className="flex items-center gap-2 sm:gap-4 group cursor-pointer min-w-0 flex-1 md:flex-none">
-                    <div className="relative flex h-12 w-12 sm:h-16 sm:w-16 shrink-0 items-center justify-center transition-all duration-300 group-hover:scale-105">
-                        <img src="/iel-pk-logo-192.webp" alt="IEL PK" className="h-10 w-10 sm:h-14 sm:w-14 object-contain" width={56} height={56} />
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                        <span className="text-sm sm:text-[18px] font-black tracking-tight text-slate-800 leading-tight line-clamp-2 sm:line-clamp-none">
-                            Community Impact Education Lab
-                        </span>
-                        <span className="text-[11px] sm:text-[14px] text-[#FF8A65] font-medium italic -mt-0.5 line-clamp-1">
-                            Youth Empowered Community Impact
-                        </span>
-                    </div>
+                <Link href="/" className="flex items-center group cursor-pointer min-w-0 flex-1 md:flex-none">
+                    {/* Official horizontal CIEL PK logo: mark, name and tagline in one artwork. */}
+                    <img
+                        src="/ciel-pk-logo-horizontal.svg"
+                        alt="CIEL PK — Community Impact Education Lab Pakistan · Youth Empowered Community Impact"
+                        className="h-12 sm:h-[76px] w-auto max-w-full object-contain object-left transition-transform duration-300 group-hover:scale-[1.02]"
+                        width={3188}
+                        height={900}
+                    />
                 </Link>
 
                 {/* Desktop navigation */}

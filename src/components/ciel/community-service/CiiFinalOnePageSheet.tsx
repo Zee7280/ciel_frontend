@@ -2,7 +2,10 @@
 
 import "./community-cii-analyser.css";
 
-export const CII_FINAL_LOGO_SRC = "/ciel-sdg-logo.png";
+/** Official horizontal CIEL PK logo (mark, name and tagline) for the approved analysis sheet. */
+export const CII_FINAL_LOGO_SRC = "/ciel-pk-logo-horizontal.svg";
+/** Official CIEL PK mark (circle) for square spots next to a wordmark. */
+export const CII_FINAL_MARK_SRC = "/ciel-pk-logo.svg";
 
 export const CII_FINAL_BADGE_SRC: Record<number, string> = {
     1: "/certificate-badges/level-1-participation-acknowledgement.png",

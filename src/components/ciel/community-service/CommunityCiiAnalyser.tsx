@@ -58,7 +58,7 @@ import ReportEvidenceGallery from "@/components/ciel/community-service/ReportEvi
 import { HubBackButton } from "@/components/ciel/community-service/CommunityServiceHubChrome";
 import { ADMIN_REPORTS_TABLE_HREF, adminReviewReturnLabel, readAdminReviewReturn } from "@/utils/adminReviewReturn";
 import { resolveImpactPackagePacketIntegrity } from "@/app/dashboard/student/report/impact-package/impactPackagePacket";
-import { CiiFinalOnePageSheet, CII_FINAL_BADGE_SRC, CII_FINAL_LOGO_SRC } from "@/components/ciel/community-service/CiiFinalOnePageSheet";
+import { CiiFinalOnePageSheet, CII_FINAL_BADGE_SRC, CII_FINAL_MARK_SRC } from "@/components/ciel/community-service/CiiFinalOnePageSheet";
 import { CiiAnswerableRegistryPanel } from "@/components/ciel/community-service/CiiAnswerableRegistryPanel";
 import { buildStudentAnalysisRecord, studentAnalysisFileName } from "@/utils/ciiStudentAnalysis";
 import { CiiCriterionMarks } from "@/components/ciel/community-service/CiiCriterionMarks";
@@ -99,7 +99,7 @@ function asArray(value: unknown): unknown[] {
 
 const DIM7 = CII_V45_DIMENSIONS.find((d) => d.id === "7")!;
 
-const LOGO_SRC = CII_FINAL_LOGO_SRC;
+const LOGO_SRC = CII_FINAL_MARK_SRC;
 const BADGE_SRC = CII_FINAL_BADGE_SRC;
 
 /** Revised analyser views. Every panel stays mounted (hidden), so unsaved marks survive a switch. */
