@@ -46,7 +46,6 @@ import {
     QUICK_WORK_MAX_DAILY_MINUTES,
     QUICK_WORK_MAX_EVIDENCE_BYTES,
     QUICK_WORK_MAX_PEOPLE,
-    QUICK_WORK_MAX_PARTICIPANTS,
     QUICK_WORK_MAX_PARTNERS,
     QUICK_WORK_OTHER_ACTIVITY,
     QUICK_WORK_SUMMARY_MAX,
@@ -452,7 +451,6 @@ export default function QuickWorkLogForm({ logId }: { logId: string }) {
         if (contactError) return toast.error(`Contact number: ${contactError}`);
         // The invitation email names the activity, so the activity comes first (Activity details).
         if (!form.title.trim()) return toast.error("Add the activity title in Activity details first, so your teammate's invitation email names the activity.");
-        if (formPeople(form).length >= QUICK_WORK_MAX_PARTICIPANTS) return toast.error(`This log allows up to ${QUICK_WORK_MAX_PARTICIPANTS} participants.`);
         if (formPeople(form).some((p) => p.email === email || p.studentId.trim().toLowerCase() === studentId.toLowerCase())) {
             return toast.error("That email or student ID is already on this team.");
         }
@@ -675,7 +673,7 @@ export default function QuickWorkLogForm({ logId }: { logId: string }) {
                                             <h3 className="text-[15px] font-semibold">Teammates</h3>
                                             <div className="flex items-center gap-3">
                                                 <small className="text-xs text-[#6b7c86]">
-                                                    {people.length} / {QUICK_WORK_MAX_PARTICIPANTS} members, including you
+                                                    {people.length} {people.length === 1 ? "member" : "members"}, including you
                                                 </small>
                                                 {form.teammates.length ? (
                                                     <button type="button" onClick={() => void refreshTeam()} className="text-xs font-semibold text-[#0e7d74] underline">
