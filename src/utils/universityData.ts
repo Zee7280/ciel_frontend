@@ -298,6 +298,9 @@ const ACADEMIC_UNIT_ABBREVIATIONS: Record<string, string> = {
     ai: "artificial intelligence",
     ds: "data science",
     ee: "electrical engineering",
+    // Degree names: "BBA (Hons)" on a profile answers to "BBA (Bachelor of Business Administration)".
+    bba: "bachelor of business administration",
+    mba: "master of business administration",
 };
 /** "bscs", "bs cs", "mscs" … (folded keys) → the short form. */
 const COMPACT_DEGREE_ABBREVIATION = /^(?:bs|ms|be|mphil|phd) ?(cs|se|it|ai|ds|ee)$/;
