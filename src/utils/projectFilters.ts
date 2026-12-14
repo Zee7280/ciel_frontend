@@ -196,8 +196,6 @@ export function studentReminderText(row: ReminderRow, from: string | ReminderSen
 
     const sharedBy = sender.name?.trim();
     return [
-        "Message on behalf of CIEL PK",
-        "",
         dear,
         "",
         `Your project${title ? ` “${title}”` : ""}: ${standing}.`,

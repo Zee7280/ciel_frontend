@@ -60,9 +60,8 @@ test("WhatsApp reminder: CIEL PK's message, addressed to the student, with their
         "CIEL PK",
     );
     const lines = text.split("\n");
-    assert.equal(lines[0], "Message on behalf of CIEL PK");
-    assert.equal(lines[2], "Dear Ayesha,");
-    assert.equal(lines[4], "Your project “Clean Water Drive”: report 70% complete (7 of 10 sections), 10 of 16 service hours recorded.");
+    assert.equal(lines[0], "Dear Ayesha,", "no 'Message on behalf of CIEL PK' header");
+    assert.equal(lines[2], "Your project “Clean Water Drive”: report 70% complete (7 of 10 sections), 10 of 16 service hours recorded.");
     assert.match(text, /You are just a few steps away from completing your community engagement journey!/);
     assert.match(text, /✅ Add all group members in Section 1 and complete their personal and academic information\./);
     assert.match(text, /✅ Complete your fieldwork and record your service hours\./);
@@ -73,7 +72,7 @@ test("WhatsApp reminder: CIEL PK's message, addressed to the student, with their
     assert.equal(lines.at(-1), "Team CIEL PK", "CIEL PK sends it itself: no 'shared by' line");
 
     const fresh = studentReminderText({ student_name: "", project_title: "", progress_pct: 0, hours: 20, required_hours: 16 }, "CIEL PK");
-    assert.match(fresh, /^Message on behalf of CIEL PK\n\nDear Student,/);
+    assert.match(fresh, /^Dear Student,\n/);
     assert.match(fresh, /\nYour project: report not started yet\.\n/, "hours already met are not mentioned");
     assert.doesNotMatch(fresh, /Shared by/);
 });
