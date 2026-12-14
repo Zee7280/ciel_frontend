@@ -121,8 +121,14 @@ export default function FacultyProjectFilters({
     };
 
     const academicCount =
-        Number(Boolean(value.academicYear)) + value.department.length + value.programme.length + value.student.length + value.faculty.length;
-    const impactCount = value.sdg.length + value.partner.length + Number(Boolean(value.partnership));
+        Number(Boolean(value.academicYear)) +
+        Number(Boolean(value.semester)) +
+        value.department.length +
+        value.programme.length +
+        value.student.length +
+        value.faculty.length +
+        value.coFaculty.length;
+    const impactCount = value.sdg.length + value.partner.length + value.partnerType.length + Number(Boolean(value.partnership));
     const advancedCount =
         Number(Boolean(value.projectStatus)) +
         Number(Boolean(value.reportStatus)) +
@@ -173,6 +179,13 @@ export default function FacultyProjectFilters({
                     options={options.academicYear}
                     allLabel="All academic years"
                 />
+                <SelectField
+                    label="Semester"
+                    value={draft.semester}
+                    onChange={(v) => set("semester", v as FacultyProjectFilters["semester"])}
+                    options={options.semester}
+                    allLabel="All semesters"
+                />
                 <MultiSelectFilter
                     label="Student department"
                     options={options.department}
@@ -201,6 +214,14 @@ export default function FacultyProjectFilters({
                     onChange={(v) => set("faculty", v)}
                     allLabel="All faculty"
                 />
+                <MultiSelectFilter
+                    label="Co-faculty"
+                    options={options.coFaculty}
+                    value={draft.coFaculty}
+                    onChange={(v) => set("coFaculty", v)}
+                    allLabel="All co-faculty"
+                    emptyText="No co-faculty on these projects"
+                />
             </Group>
 
             <Group title="SDGs & partnerships" count={impactCount}>
@@ -212,6 +233,14 @@ export default function FacultyProjectFilters({
                     onChange={(v) => set("partner", v)}
                     allLabel="All partners"
                     emptyText="No partner on these projects"
+                />
+                <MultiSelectFilter
+                    label="Partnership type"
+                    options={options.partnerType}
+                    value={draft.partnerType}
+                    onChange={(v) => set("partnerType", v)}
+                    allLabel="All partnership types"
+                    emptyText="No partner types in these reports yet"
                 />
                 <SelectField
                     label="Partnership status"

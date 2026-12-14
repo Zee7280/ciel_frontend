@@ -35,7 +35,13 @@ export type ProjectFilterFields = {
     report_code?: string | null;
     project_start_date?: string | null;
     academic_year?: number | null;
+    /** Spring / Summer / Fall: the listing's own, or from the project start month. */
+    semester?: string | null;
     supervisor_name?: string | null;
+    /** Secondary faculty the students named on their seats (names, or the email without an account). */
+    co_faculty?: string[];
+    /** Partner organisation types from the report's Section 7. */
+    partner_types?: string[];
     sdgs?: string[];
     city?: string | null;
     report_stage?: string | null;
@@ -47,6 +53,8 @@ export type ProjectFilterFields = {
 /** The filter fields on a tracking / progress API row (absent on older backends). */
 export function pickProjectFilterFields(item: Record<string, unknown>): ProjectFilterFields {
     const str = (key: string) => (typeof item[key] === "string" && String(item[key]).trim() ? String(item[key]) : null);
+    const strList = (key: string) =>
+        Array.isArray(item[key]) ? (item[key] as unknown[]).map((v) => String(v ?? "").trim()).filter(Boolean) : [];
     const year = Number(item.academic_year);
     const pending = Number(item.pending_sessions);
     return {
@@ -54,7 +62,10 @@ export function pickProjectFilterFields(item: Record<string, unknown>): ProjectF
         report_code: str("report_code"),
         project_start_date: str("project_start_date"),
         academic_year: Number.isFinite(year) && year > 0 ? year : null,
+        semester: str("semester"),
         supervisor_name: str("supervisor_name"),
+        co_faculty: strList("co_faculty"),
+        partner_types: strList("partner_types"),
         sdgs: Array.isArray(item.sdgs) ? item.sdgs.map((v) => String(v)) : [],
         city: str("city"),
         report_stage: str("report_stage"),

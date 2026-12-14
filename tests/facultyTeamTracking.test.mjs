@@ -186,3 +186,21 @@ test("a team card with its team report keeps that report's stage", () => {
     assert.equal(card.report_stage, "in_progress");
     assert.equal(card.pending_sessions, 0);
 });
+
+test("folded cards keep every unit's co-faculty and partner types, no repeats", () => {
+    const team = groupTeamTrackingRows([
+        seat({ name: "Sara", team_id: "TM-1", co_faculty: ["Dr. Sana"], partner_types: ["School"] }),
+        seat({ name: "Shaher", team_id: "TM-1", is_team_lead: true, co_faculty: ["Dr. Sana", "Mr. Omar"] }),
+    ]);
+    assert.equal(team.length, 1);
+    assert.deepEqual(team[0].co_faculty, ["Dr. Sana", "Mr. Omar"]);
+    assert.deepEqual(team[0].partner_types, ["School"]);
+
+    const project = groupTeamTrackingRows([
+        seat({ name: "Ali", co_faculty: ["Dr. Sana"], partner_types: ["NGO / Nonprofit"] }),
+        seat({ name: "Bilal", partner_types: ["NGO / Nonprofit", "Individual"] }),
+    ]);
+    assert.equal(project.length, 1);
+    assert.deepEqual(project[0].co_faculty, ["Dr. Sana"]);
+    assert.deepEqual(project[0].partner_types, ["NGO / Nonprofit", "Individual"]);
+});

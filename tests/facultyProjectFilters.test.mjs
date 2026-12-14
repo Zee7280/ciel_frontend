@@ -262,3 +262,44 @@ test("the faculty Projects page uses the panel, its tabs and CSV", () => {
     assert.match(read("src/utils/projectTracking.ts"), /\.\.\.pickProjectFilterFields\(item\)/);
     assert.match(read("src/app/dashboard/faculty/community-service/useFacultyCommunityServiceData.ts"), /\.\.\.pickProjectFilterFields\(item\)/);
 });
+
+test("semester, co-faculty and partnership type filters", () => {
+    const list = [
+        { id: "s1", project_title: "One", student_name: "A", semester: "Fall", co_faculty: ["Dr. Sana Iqbal"], partner_types: ["NGO / Nonprofit", "School"] },
+        { id: "s2", project_title: "Two", student_name: "B", semester: "Spring", co_faculty: ["Dr. Sana Iqbal", "Mr. Omar Ali"], partner_types: ["Company / corporate"] },
+        { id: "s3", project_title: "Three", student_name: "C" },
+    ];
+    const ids = (filters) => list.filter((r) => f.matchesFacultyProjectFilters(r, { ...EMPTY, ...filters }, TODAY)).map((r) => r.id);
+    assert.deepEqual(ids({}), ["s1", "s2", "s3"], "nothing set: every row");
+    assert.deepEqual(ids({ semester: "Fall" }), ["s1"]);
+    assert.deepEqual(ids({ semester: "Summer" }), []);
+    assert.deepEqual(ids({ coFaculty: ["Mr. Omar Ali"] }), ["s2"]);
+    assert.deepEqual(ids({ coFaculty: ["Dr. Sana Iqbal"] }), ["s1", "s2"]);
+    assert.deepEqual(ids({ partnerType: ["School", "Company / corporate"] }), ["s1", "s2"]);
+    assert.deepEqual(ids({ partnerType: ["NGO / Nonprofit"], semester: "Spring" }), []);
+
+    const opts = f.facultyProjectFilterOptions(list);
+    assert.deepEqual(opts.semester.map((o) => o.label), ["Spring (1)", "Summer", "Fall (1)"]);
+    assert.deepEqual(opts.coFaculty, [
+        { id: "Dr. Sana Iqbal", label: "Dr. Sana Iqbal (2)" },
+        { id: "Mr. Omar Ali", label: "Mr. Omar Ali (1)" },
+    ]);
+    assert.deepEqual(opts.partnerType.map((o) => o.id), ["Company / corporate", "NGO / Nonprofit", "School"]);
+
+    const applied = { ...EMPTY, semester: "Fall", coFaculty: ["Dr. Sana Iqbal"], partnerType: ["School"] };
+    const chips = f.facultyProjectChips(applied);
+    assert.deepEqual(chips.map((c) => c.label), ["Semester: Fall", "Co-faculty: Dr. Sana Iqbal", "Partnership type: School"]);
+    let next = applied;
+    for (const chip of chips) next = f.removeFacultyProjectChip(next, chip);
+    assert.deepEqual(next, EMPTY, "removing every chip clears the filters");
+
+    const csv = f.facultyProjectsCsv([list[1]], TODAY).split("\n");
+    const header = csv[0].split(",");
+    const cells = csv[1].split(",");
+    assert.equal(cells[header.indexOf("Co-faculty")], "Dr. Sana Iqbal; Mr. Omar Ali");
+    assert.equal(cells[header.indexOf("Partnership types")], "Company / corporate");
+    assert.equal(cells[header.indexOf("Semester")], "Spring");
+
+    const panel = read("src/components/ciel/community-service/FacultyProjectFilters.tsx");
+    for (const label of ['label="Semester"', 'label="Co-faculty"', 'label="Partnership type"']) assert.ok(panel.includes(label), label);
+});

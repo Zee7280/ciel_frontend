@@ -25,6 +25,9 @@ export type FacultyFilterRow = {
     sdgs?: string[] | null;
     city?: string | null;
     academic_year?: number | null;
+    semester?: string | null;
+    co_faculty?: string[] | null;
+    partner_types?: string[] | null;
     project_start_date?: string | null;
     project_end_date?: string | null;
     reporting_close_date?: string | null;
@@ -84,6 +87,13 @@ export const ATTENTION_OPTIONS: { id: Attention; label: string }[] = [
     { id: "approaching", label: "Approaching deadline" },
 ];
 
+export type Semester = "Spring" | "Summer" | "Fall";
+export const SEMESTER_OPTIONS: { id: Semester; label: string }[] = [
+    { id: "Spring", label: "Spring" },
+    { id: "Summer", label: "Summer" },
+    { id: "Fall", label: "Fall" },
+];
+
 export type PartnershipStatus = "with" | "without";
 export const PARTNERSHIP_OPTIONS: { id: PartnershipStatus; label: string }[] = [
     { id: "with", label: "With partner" },
@@ -140,12 +150,15 @@ export type FacultyProjectFilters = {
     from: string;
     to: string;
     academicYear: string;
+    semester: "" | Semester;
     department: string[];
     programme: string[];
     student: string[];
     faculty: string[];
+    coFaculty: string[];
     sdg: string[];
     partner: string[];
+    partnerType: string[];
     partnership: "" | PartnershipStatus;
     projectStatus: "" | ProjectStatus;
     reportStatus: "" | ReportStatus;
@@ -160,12 +173,15 @@ export const EMPTY_FACULTY_PROJECT_FILTERS: FacultyProjectFilters = {
     from: "",
     to: "",
     academicYear: "",
+    semester: "",
     department: [],
     programme: [],
     student: [],
     faculty: [],
+    coFaculty: [],
     sdg: [],
     partner: [],
+    partnerType: [],
     partnership: "",
     projectStatus: "",
     reportStatus: "",
@@ -252,6 +268,20 @@ export function rowSdgs(row: FacultyFilterRow): string[] {
 
 export function rowPartner(row: FacultyFilterRow): string {
     return clean(row.organization_name);
+}
+
+const cleanList = (values: ReadonlyArray<unknown> | null | undefined) => uniq((values ?? []).map((v) => clean(v)).filter(Boolean));
+
+export function rowCoFaculty(row: FacultyFilterRow): string[] {
+    return cleanList(row.co_faculty);
+}
+
+export function rowPartnerTypes(row: FacultyFilterRow): string[] {
+    return cleanList(row.partner_types);
+}
+
+export function rowSemester(row: FacultyFilterRow): string {
+    return clean(row.semester);
 }
 
 /** The date the Date type filter reads. */
@@ -348,12 +378,15 @@ export function matchesFacultyProjectFilters(row: FacultyFilterRow, f: FacultyPr
         if (f.to && d > f.to) return false;
     }
     if (f.academicYear && String(row.academic_year ?? "") !== f.academicYear) return false;
+    if (f.semester && rowSemester(row) !== f.semester) return false;
     if (!anyOf(f.department, rowDepartments(row))) return false;
     if (!anyOf(f.programme, rowProgrammes(row))) return false;
     if (!anyOf(f.student, rowStudents(row))) return false;
     if (!anyOf(f.faculty, [clean(row.supervisor_name) || NOT_SPECIFIED])) return false;
+    if (!anyOf(f.coFaculty, rowCoFaculty(row))) return false;
     if (!anyOf(f.sdg, rowSdgs(row))) return false;
     if (!anyOf(f.partner, [rowPartner(row)].filter(Boolean))) return false;
+    if (!anyOf(f.partnerType, rowPartnerTypes(row))) return false;
     if (f.partnership === "with" && !rowPartner(row)) return false;
     if (f.partnership === "without" && rowPartner(row)) return false;
     if (f.projectStatus && projectStatusOf(row, today) !== f.projectStatus) return false;
@@ -385,15 +418,21 @@ export function facultyProjectFilterOptions(rows: ReadonlyArray<FacultyFilterRow
     const years = uniq(rows.map((r) => (r.academic_year ? String(r.academic_year) : "")).filter(Boolean)).sort().reverse();
     const sdgCounts = new Map<string, number>();
     for (const r of rows) for (const s of rowSdgs(r)) sdgCounts.set(s, (sdgCounts.get(s) ?? 0) + 1);
+    const semesterCounts = new Map<string, number>();
+    for (const r of rows) if (rowSemester(r)) semesterCounts.set(rowSemester(r), (semesterCounts.get(rowSemester(r)) ?? 0) + 1);
     return {
         academicYear: years.map((y) => ({ id: y, label: academicYearLabel(y) })),
+        // All three are listed; the ones on these projects show their count.
+        semester: SEMESTER_OPTIONS.map((o) => ({ id: o.id, label: semesterCounts.has(o.id) ? `${o.label} (${semesterCounts.get(o.id)})` : o.label })),
         department: countOptions(rows.flatMap(rowDepartments)),
         programme: countOptions(rows.flatMap(rowProgrammes)),
         student: countOptions(rows.flatMap(rowStudents)),
         faculty: countOptions(rows.map((r) => clean(r.supervisor_name) || NOT_SPECIFIED)),
+        coFaculty: countOptions(rows.flatMap(rowCoFaculty)),
         // Every SDG is listed; the ones on these projects show their count.
         sdg: SDG_OPTIONS.map((o) => ({ id: o.id, label: sdgCounts.has(o.id) ? `${o.label} (${sdgCounts.get(o.id)})` : o.label })),
         partner: countOptions(rows.map(rowPartner).filter(Boolean)),
+        partnerType: countOptions(rows.flatMap(rowPartnerTypes)),
         city: countOptions(rows.map((r) => clean(r.city)).filter(Boolean)),
     };
 }
@@ -414,8 +453,8 @@ export function sortFacultyProjects<T extends FacultyFilterRow>(rows: ReadonlyAr
     return list.sort((a, b) => ms(b) - ms(a));
 }
 
-type ListKey = "department" | "programme" | "student" | "faculty" | "sdg" | "partner" | "attention" | "city";
-type SingleKey = "search" | "academicYear" | "partnership" | "projectStatus" | "reportStatus" | "hours" | "from" | "to";
+type ListKey = "department" | "programme" | "student" | "faculty" | "coFaculty" | "sdg" | "partner" | "partnerType" | "attention" | "city";
+type SingleKey = "search" | "academicYear" | "semester" | "partnership" | "projectStatus" | "reportStatus" | "hours" | "from" | "to";
 export type FacultyProjectChip = { key: ListKey | SingleKey; value?: string; label: string };
 
 const labelOf = (options: ReadonlyArray<{ id: string; label: string }>, id: string) => options.find((o) => o.id === id)?.label ?? id;
@@ -425,8 +464,10 @@ const LIST_CHIPS: Array<[ListKey, string, ReadonlyArray<Option> | null]> = [
     ["programme", "Programme", null],
     ["student", "Student", null],
     ["faculty", "Primary faculty", null],
+    ["coFaculty", "Co-faculty", null],
     ["sdg", "SDG", SDG_OPTIONS.map((o) => ({ id: o.id, label: `SDG ${o.label}` }))],
     ["partner", "Partner", null],
+    ["partnerType", "Partnership type", null],
     ["attention", "Needs attention", ATTENTION_OPTIONS],
     ["city", "City", null],
 ];
@@ -439,6 +480,7 @@ export function facultyProjectChips(f: FacultyProjectFilters): FacultyProjectChi
     if (f.from) chips.push({ key: "from", label: `${dateName} from ${f.from}` });
     if (f.to) chips.push({ key: "to", label: `${dateName} to ${f.to}` });
     if (f.academicYear) chips.push({ key: "academicYear", label: `Academic year: ${academicYearLabel(f.academicYear)}` });
+    if (f.semester) chips.push({ key: "semester", label: `Semester: ${f.semester}` });
     for (const [key, name, options] of LIST_CHIPS) {
         for (const v of f[key]) {
             const text = options ? labelOf(options, v) : v;
@@ -454,7 +496,17 @@ export function facultyProjectChips(f: FacultyProjectFilters): FacultyProjectChi
 
 export function removeFacultyProjectChip(f: FacultyProjectFilters, chip: FacultyProjectChip): FacultyProjectFilters {
     const key = chip.key;
-    if (key === "department" || key === "programme" || key === "student" || key === "faculty" || key === "sdg" || key === "partner" || key === "city") {
+    if (
+        key === "department" ||
+        key === "programme" ||
+        key === "student" ||
+        key === "faculty" ||
+        key === "coFaculty" ||
+        key === "sdg" ||
+        key === "partner" ||
+        key === "partnerType" ||
+        key === "city"
+    ) {
         return { ...f, [key]: f[key].filter((v) => v !== chip.value) };
     }
     if (key === "attention") return { ...f, attention: f.attention.filter((v) => v !== chip.value) };
@@ -474,10 +526,13 @@ export const FACULTY_PROJECT_CSV_HEADER = [
     "Departments",
     "Programmes",
     "Primary faculty",
+    "Co-faculty",
     "Partner organisation",
+    "Partnership types",
     "City",
     "SDGs",
     "Academic year",
+    "Semester",
     "Project status",
     "Report status",
     "Service hours",
@@ -498,10 +553,13 @@ export function facultyProjectsCsv(rows: ReadonlyArray<FacultyFilterRow>, today:
             rowDepartments(r).join("; "),
             rowProgrammes(r).join("; "),
             r.supervisor_name,
+            rowCoFaculty(r).join("; "),
             rowPartner(r),
+            rowPartnerTypes(r).join("; "),
             r.city,
             rowSdgs(r).map((s) => `SDG ${s}`).join("; "),
             r.academic_year ? academicYearLabel(r.academic_year) : "",
+            rowSemester(r),
             labelOf(PROJECT_STATUS_OPTIONS, projectStatusOf(r, today)),
             labelOf([...REPORT_STATUS_OPTIONS, { id: "closed", label: "Closed" }], reportStatusOf(r)),
             hoursStatusesOf(r)

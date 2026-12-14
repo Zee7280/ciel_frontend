@@ -33,7 +33,14 @@ export type TeamTrackingRow = {
     report_stage?: string | null;
     report_code?: string | null;
     pending_sessions?: number;
+    co_faculty?: string[];
+    partner_types?: string[];
 };
+
+/** Co-faculty and partner types of every unit on a folded card, no repeats. */
+function unionOf(rows: TeamTrackingRow[], key: "co_faculty" | "partner_types"): string[] {
+    return [...new Set(rows.flatMap((r) => r[key] ?? []))];
+}
 
 /** Every student on a unit with their programme and department (a folded unit already lists them). */
 function academicsOf(row: TeamTrackingRow): Array<{ name: string; programme?: string | null; faculty?: string | null }> {
@@ -117,6 +124,8 @@ function foldTeamSeats<T extends TeamTrackingRow>(rows: T[]): T[] {
             // The team report's stage when there is one; otherwise the members' furthest stage.
             report_stage: String(base.report_id || "").trim() ? (base.report_stage ?? null) : mergedStage(sorted),
             pending_sessions: sumPending(sorted),
+            co_faculty: unionOf(sorted, "co_faculty"),
+            partner_types: unionOf(sorted, "partner_types"),
         };
         return [merged, ...separate];
     });
@@ -176,6 +185,8 @@ export function groupTeamTrackingRows<T extends TeamTrackingRow>(rows: T[]): T[]
             report_stage: mergedStage(all),
             report_code: null,
             pending_sessions: sumPending(all),
+            co_faculty: unionOf(all, "co_faculty"),
+            partner_types: unionOf(all, "partner_types"),
         };
         return [merged];
     });
