@@ -13,6 +13,7 @@ import CommunityAwardAnalytics from "@/components/ciel/community-service/Communi
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import FilteredImpactWall from "@/components/ciel/community-service/FilteredImpactWall";
 import QuickImpactPartnerWall from "@/components/ciel/community-service/quick-work/QuickImpactPartnerWall";
+import UniversityQuickImpact from "@/components/ciel/community-service/quick-work/UniversityQuickImpact";
 import CommunityQueueCard from "@/components/ciel/community-service/CommunityQueueCard";
 import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
 import ProjectFiltersBar from "@/components/ciel/community-service/ProjectFiltersBar";
@@ -62,6 +63,7 @@ const CS_VIEWS = [
     "wall",
     "run",
     "analytics",
+    "qci",
     "exports",
 ] as const;
 type CsView = (typeof CS_VIEWS)[number];
@@ -139,6 +141,16 @@ const GUIDES: Record<string, { desc: string; items?: [string, string][]; rule?: 
             ["CII locked", "Ranking never changes Verified CII."],
         ],
         rule: "Only this University’s eligible accepted projects enter the University ranking pool.",
+    },
+    qci: {
+        desc: "Your students’ approved Quick Community Impact: team logs and QCI open events, after CIEL PK final approval.",
+        items: [
+            ["Approved only", "Records appear after CIEL PK’s final approval."],
+            ["Verified participants", "Each credited student counted once."],
+            ["Person-hours", "Credited hours across every approved record."],
+            ["Institutional package", "CSV export of every approved record."],
+        ],
+        rule: "Counts only: students’ names, contacts and individual evidence stay restricted.",
     },
     analytics: {
         desc: "Institution-wide Community Service performance dashboard.",
@@ -562,7 +574,9 @@ export default function UniversityCommunityServiceHub() {
                                     ? "AI Ranking Analyzer"
                                     : effectiveView === "analytics"
                                       ? "Analytics"
-                                      : "Reports / Exports"
+                                      : effectiveView === "qci"
+                                        ? "Quick Community Impact"
+                                        : "Reports / Exports"
                 }
             />
             {effectiveView === "home" ? (
@@ -622,6 +636,7 @@ export default function UniversityCommunityServiceHub() {
                         <MockupActionCard href={`${CS_BASE}?view=wall`} emoji="🏆" ghost="🏆" title="My Impact Wall" subtitle="Published flash cards linked to the approved impact package." badge="SHOWCASE" background={MOCKUP_GRADIENTS.orange} />
                         <MockupActionCard href={`${CS_BASE}?view=run`} emoji="🧠" ghost="🧠" title="AI Ranking Analyzer" subtitle="Run University Ruberix Ranking on your institution’s eligible accepted projects only. Preview first; Publish Ranking creates the official run." badge="ANALYZE" background={MOCKUP_GRADIENTS.purple} />
                         <MockupActionCard href={`${CS_BASE}?view=analytics`} emoji="📊" ghost="📊" title="Analytics" subtitle="Institution-wide hours, dividend, reach, SDGs, departments, partners and CII distribution." badge="INSIGHTS" background={MOCKUP_GRADIENTS.gold} />
+                        <MockupActionCard href={`${CS_BASE}?view=qci`} emoji="⚡" ghost="⚡" title="Quick Community Impact" subtitle="Your students’ approved QCI team logs and open events: verified participants, person-hours, SDGs and the institutional package." badge="QCI" background="linear-gradient(135deg,#28307a,#4b5bd6)" />
                         <MockupActionCard href={`${CS_BASE}?view=exports`} emoji="📤" ghost="📤" title="Reports / Exports" subtitle="HEC-ready summaries, department reports, certificate registers and authorised exports." badge="EXPORT" background="linear-gradient(135deg,#455a78,#7088ad)" />
                     </div>
                     <Link href={HOME} className="mt-4 inline-block text-[11px] font-semibold text-[#0e7d74] hover:underline">
@@ -1213,6 +1228,8 @@ export default function UniversityCommunityServiceHub() {
                     <a href={ANALYTICS} className="inline-block text-[11px] font-semibold text-[#0e7d74] hover:underline">Open full university analytics →</a>
                 </div>
             )}
+
+            {effectiveView === "qci" && <UniversityQuickImpact />}
 
             {effectiveView === "exports" && (
                 <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">

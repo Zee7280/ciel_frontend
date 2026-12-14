@@ -981,6 +981,14 @@ function WrapUp({ view, setView, notify }: { view: QciLeadView; setView: (v: Qci
                             if (v) setReview(null);
                         })
                     }
+                    onMyHours={(minutes) =>
+                        void call(async () => {
+                            await qciApi.myHours(e.id, minutes);
+                            return (await qciApi.get(e.id)) as QciLeadView;
+                        }, "Your hours were updated.").then((v) => {
+                            if (v) setReview(null);
+                        })
+                    }
                 />
             ) : null}
             {bulk ? (

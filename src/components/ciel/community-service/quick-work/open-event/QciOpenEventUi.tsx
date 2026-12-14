@@ -977,6 +977,7 @@ export function ReviewModal({
     cap,
     busy,
     onAction,
+    onMyHours,
     onClose,
 }: {
     p: QciParticipant;
@@ -986,6 +987,8 @@ export function ReviewModal({
     cap: number;
     busy: boolean;
     onAction: (action: "hours" | "remove" | "present" | "decline", minutes: number | undefined, reason: string) => void;
+    /** The team lead's own record: "My hours were different" (no reason needed; faculty confirms). */
+    onMyHours?: (minutes: number) => void;
     onClose: () => void;
 }) {
     const on = listedOf(p);
@@ -1006,6 +1009,15 @@ export function ReviewModal({
         }
         setErr("");
         onAction(kind, minutes, reason.trim());
+    };
+    const ownRecord = actor === "lead" && p.isLead;
+    const ownFixed = p.source === "lead" || p.source === "faculty";
+    const saveMine = () => {
+        const r = readHours(hh, mm, cap);
+        if ("error" in r) return setErr(r.error);
+        if (r.minutes === p.minutes) return setErr("Your hours are unchanged.");
+        setErr("");
+        onMyHours?.(r.minutes);
     };
     return (
         <Modal title={p.name} onClose={onClose}>
@@ -1065,8 +1077,28 @@ export function ReviewModal({
                         )}
                     </div>
                 </>
-            ) : actor === "lead" && p.isLead ? (
-                <Notice>You cannot change your own record here. Update your own hours from your participant view; faculty confirms them.</Notice>
+            ) : ownRecord && stage === "proof" && on && onMyHours && !ownFixed ? (
+                <>
+                    <Notice>You cannot add, remove or set reasons on your own record. If your own hours were different, update them here; faculty sees the change and confirms it.</Notice>
+                    <div className="grid">
+                        <Fld id="myLeadH" label="My hours" type="number" value={hh} onChange={setHh} inputMode="numeric" min={0} step={1} />
+                        <Fld id="myLeadM" label="Minutes" type="number" value={mm} onChange={setMm} inputMode="numeric" min={0} step={1} error={err} />
+                    </div>
+                    <small>Maximum for this event: {fmtMinutes(cap)}.</small>
+                    <div className="row" style={{ marginTop: 12 }}>
+                        <button type="button" className="btn" disabled={busy} onClick={saveMine} data-testid="qci-lead-my-hours-save">
+                            Update my hours
+                        </button>
+                    </div>
+                </>
+            ) : ownRecord ? (
+                <Notice>
+                    {ownFixed
+                        ? `Faculty set your hours${p.note ? `: ${p.note}` : ""}. Contact them if this is wrong.`
+                        : stage === "proof"
+                          ? "You cannot change your own record here; faculty confirms it."
+                          : "You cannot change your own record here. Once the event ends you can update your own hours from this window; faculty confirms them."}
+                </Notice>
             ) : null}
             <details>
                 <summary>History</summary>
