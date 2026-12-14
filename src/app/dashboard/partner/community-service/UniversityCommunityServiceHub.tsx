@@ -20,6 +20,7 @@ import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWh
 import { EMPTY_PROJECT_FILTERS, matchesProjectFilters, type ProjectFilterState } from "@/utils/projectFilters";
 import type { FacultyCsReportRow } from "@/app/dashboard/faculty/community-service/useFacultyCommunityServiceData";
 import ProjectTrackingPanel from "@/components/ciel/community-service/ProjectTrackingPanel";
+import UniversityFacultyAllocation from "@/components/ciel/community-service/UniversityFacultyAllocation";
 import { useLinkedProjects } from "@/hooks/useLinkedProjects";
 import { projectReportHref } from "@/components/ciel/community-service/ProjectMonitorCard";
 import OpportunityApprovalCard, {
@@ -83,14 +84,14 @@ const GUIDES: Record<string, { desc: string; items?: [string, string][]; rule?: 
         rule: "There is no cap on the number of opportunities the University can publish.",
     },
     allocation: {
-        desc: "Control who is authorised to represent the University operationally in Community Service.",
+        desc: "Give registered faculty read-only monitoring roles, and control who publishes Community Service opportunities on the University’s behalf.",
         items: [
-            ["Requested", "Faculty access/authority requests waiting for institutional action."],
-            ["Authorised", "Faculty currently allowed to create/manage Community Service opportunities."],
-            ["Revoked / History", "Past authority changes retained for governance."],
-            ["Authorise / Revoke", "Institutional control over faculty operational access."],
+            ["Head of Department", "Read-only monitoring of one department: its projects, faculty performance and verified analytics."],
+            ["University Monitor", "Read-only monitoring across every department of the University."],
+            ["Awaiting / Revoked / Expired", "An allocation waits for the faculty member’s acceptance; revoke it or let it expire any time."],
+            ["Publishing authority", "Faculty allowed to create Community Service opportunities for the University (authorise / revoke)."],
         ],
-        rule: "Allocation complements — it does not replace — direct University publishing.",
+        rule: "Monitoring roles never replace the faculty member’s own role, and allocation complements — it does not replace — direct University publishing.",
     },
     projects: {
         desc: "Institution-wide monitoring of Community Service work.",
@@ -700,99 +701,106 @@ export default function UniversityCommunityServiceHub() {
             )}
 
             {effectiveView === "allocation" && (
-                <div className="mt-4">
-                    <MockupSectionHead
-                        title="Faculty Allocation"
-                        subtitle="Locked rule: University → Allocate Faculty → Faculty creates opportunity. Direct University publishing remains available in Create Opportunity."
-                        action={
-                            <button type="button" onClick={() => setAllocOpen(true)} className="rounded-full bg-[#0e7d74] px-4 py-2 text-[12px] font-extrabold text-white">
-                                + Allocate faculty
-                            </button>
-                        }
-                    />
-                    <HubTabs
-                        tabs={[
-                            { id: "requested", label: "Awaiting", count: awaitingReps.length },
-                            { id: "authorized", label: "Authorised", count: reps.length },
-                            { id: "history", label: "Revoked / History", count: 0 },
-                        ]}
-                        active={allocTab}
-                        onChange={setHubTab}
-                    />
-                    {allocTab === "requested" ? (
-                        loading ? (
-                            <p className="text-sm text-slate-500">Loading…</p>
-                        ) : awaitingReps.length === 0 ? (
-                            <EmptyPanel
-                                title="No faculty awaiting authorisation"
-                                text="Faculty who sign up with your university appear here until you authorise them. You can also allocate any faculty email directly."
+                <UniversityFacultyAllocation
+                    activeTab={innerTab}
+                    onTabChange={setHubTab}
+                    publishingCount={reps.length + awaitingReps.length}
+                    publishing={
+                        <div>
+                            <MockupSectionHead
+                                title="Publishing authority"
+                                subtitle="Locked rule: University → Allocate Faculty → Faculty creates opportunity. Direct University publishing remains available in Create Opportunity."
+                                action={
+                                    <button type="button" onClick={() => setAllocOpen(true)} className="rounded-full bg-[#0e7d74] px-4 py-2 text-[12px] font-extrabold text-white">
+                                        + Authorise faculty email
+                                    </button>
+                                }
                             />
-                        ) : (
-                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                                {awaitingReps.map((rep) => (
-                                    <article key={rep.id} className="rounded-2xl border border-slate-200 bg-white px-4 py-4">
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div>
-                                                <h3 className="text-sm font-semibold text-slate-900">{rep.faculty_name || "Faculty member"}</h3>
-                                                <p className="mt-1 text-xs text-slate-500">
-                                                    {[rep.faculty_department, rep.faculty_email].filter(Boolean).join(" · ") || "Registered at your university"}
-                                                </p>
-                                            </div>
-                                            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-black uppercase text-amber-800">Awaiting</span>
-                                        </div>
-                                        {rep.faculty_email ? (
-                                            <button
-                                                type="button"
-                                                disabled={allocBusy}
-                                                onClick={async () => {
-                                                    setAllocBusy(true);
-                                                    try {
-                                                        await authoriseFacultyEmail(rep.faculty_email || "");
-                                                    } finally {
-                                                        setAllocBusy(false);
-                                                    }
-                                                }}
-                                                className="mt-3 rounded-full bg-[#0e7d74] px-3 py-1.5 text-[11px] font-extrabold text-white disabled:opacity-60"
-                                            >
-                                                Authorise
-                                            </button>
-                                        ) : null}
-                                    </article>
-                                ))}
-                            </div>
-                        )
-                    ) : allocTab !== "authorized" ? (
-                        <EmptyPanel
-                            title="No revoked history in this list"
-                            text="Authorised faculty appear under Authorised. Revoked faculty move back to Awaiting while their profile names your university."
-                        />
-                    ) : loading ? (
-                        <p className="text-sm text-slate-500">Loading…</p>
-                    ) : reps.length === 0 ? (
-                        <EmptyPanel title="No authorised faculty yet" text="Allocate a faculty email to let them publish Community Service opportunities on the University’s behalf." />
-                    ) : (
-                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                            {reps.map((rep) => (
-                                <article key={rep.id} className="rounded-2xl border border-slate-200 bg-white px-4 py-4">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div>
-                                            <h3 className="text-sm font-semibold text-slate-900">{rep.faculty_name || "Faculty member"}</h3>
-                                            <p className="mt-1 text-xs text-slate-500">
-                                                {[rep.faculty_department, rep.faculty_email].filter(Boolean).join(" · ") || "Authorised to create Community Service opportunities"}
-                                            </p>
-                                        </div>
-                                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase text-emerald-800">Authorised</span>
+                            <HubTabs
+                                tabs={[
+                                    { id: "requested", label: "Awaiting", count: awaitingReps.length },
+                                    { id: "authorized", label: "Authorised", count: reps.length },
+                                    { id: "history", label: "Revoked / History", count: 0 },
+                                ]}
+                                active={allocTab}
+                                onChange={setHubTab}
+                            />
+                            {allocTab === "requested" ? (
+                                loading ? (
+                                    <p className="text-sm text-slate-500">Loading…</p>
+                                ) : awaitingReps.length === 0 ? (
+                                    <EmptyPanel
+                                        title="No faculty awaiting authorisation"
+                                        text="Faculty who sign up with your university appear here until you authorise them. You can also allocate any faculty email directly."
+                                    />
+                                ) : (
+                                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                        {awaitingReps.map((rep) => (
+                                            <article key={rep.id} className="rounded-2xl border border-slate-200 bg-white px-4 py-4">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div>
+                                                        <h3 className="text-sm font-semibold text-slate-900">{rep.faculty_name || "Faculty member"}</h3>
+                                                        <p className="mt-1 text-xs text-slate-500">
+                                                            {[rep.faculty_department, rep.faculty_email].filter(Boolean).join(" · ") || "Registered at your university"}
+                                                        </p>
+                                                    </div>
+                                                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-black uppercase text-amber-800">Awaiting</span>
+                                                </div>
+                                                {rep.faculty_email ? (
+                                                    <button
+                                                        type="button"
+                                                        disabled={allocBusy}
+                                                        onClick={async () => {
+                                                            setAllocBusy(true);
+                                                            try {
+                                                                await authoriseFacultyEmail(rep.faculty_email || "");
+                                                            } finally {
+                                                                setAllocBusy(false);
+                                                            }
+                                                        }}
+                                                        className="mt-3 rounded-full bg-[#0e7d74] px-3 py-1.5 text-[11px] font-extrabold text-white disabled:opacity-60"
+                                                    >
+                                                        Authorise
+                                                    </button>
+                                                ) : null}
+                                            </article>
+                                        ))}
                                     </div>
-                                    {rep.faculty_user_id ? (
-                                        <button type="button" onClick={() => void revokeFaculty(rep)} className="mt-3 rounded-full bg-[#f8d4d4] px-3 py-1.5 text-[11px] font-extrabold text-[#9a2b2b]">
-                                            Revoke
-                                        </button>
-                                    ) : null}
-                                </article>
-                            ))}
+                                )
+                            ) : allocTab !== "authorized" ? (
+                                <EmptyPanel
+                                    title="No revoked history in this list"
+                                    text="Authorised faculty appear under Authorised. Revoked faculty move back to Awaiting while their profile names your university."
+                                />
+                            ) : loading ? (
+                                <p className="text-sm text-slate-500">Loading…</p>
+                            ) : reps.length === 0 ? (
+                                <EmptyPanel title="No authorised faculty yet" text="Allocate a faculty email to let them publish Community Service opportunities on the University’s behalf." />
+                            ) : (
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                    {reps.map((rep) => (
+                                        <article key={rep.id} className="rounded-2xl border border-slate-200 bg-white px-4 py-4">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div>
+                                                    <h3 className="text-sm font-semibold text-slate-900">{rep.faculty_name || "Faculty member"}</h3>
+                                                    <p className="mt-1 text-xs text-slate-500">
+                                                        {[rep.faculty_department, rep.faculty_email].filter(Boolean).join(" · ") || "Authorised to create Community Service opportunities"}
+                                                    </p>
+                                                </div>
+                                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase text-emerald-800">Authorised</span>
+                                            </div>
+                                            {rep.faculty_user_id ? (
+                                                <button type="button" onClick={() => void revokeFaculty(rep)} className="mt-3 rounded-full bg-[#f8d4d4] px-3 py-1.5 text-[11px] font-extrabold text-[#9a2b2b]">
+                                                    Revoke
+                                                </button>
+                                            ) : null}
+                                        </article>
+                                    ))}
+                                </div>
+                            )}
                         </div>
-                    )}
-                </div>
+                    }
+                />
             )}
 
             {effectiveView === "projects" && (
