@@ -115,6 +115,13 @@ test("each record type becomes one wall item", () => {
             level: "Distinguished",
             hours: 34,
             category: null,
+            // No reports-list row: completion / publication fall back to the submission day.
+            start: null,
+            end: "2026-11-20",
+            published: "2026-11-20",
+            period: "Fall 2026",
+            coFaculty: [],
+            ranked: false,
         },
     );
     // "—", "Not specified" and the "Partner" placeholder are not values; the primary SDG still counts.
@@ -213,7 +220,7 @@ test("CSV: one line per record, formulas neutralised", () => {
     assert.equal(csv[0], w.WALL_CSV_HEADER.join(","));
     assert.equal(
         csv[1],
-        "Quick Community Impact,CIEL-BNU-2026-0300,Digital Literacy Workshop,Sara Ahmed; Hamza Tariq,Management Sciences,,Demo School; Alkhidmat,SDG 4; SDG 10,2026,,,3.5,Other: Workshop",
+        "Quick Community Impact,CIEL-BNU-2026-0300,Digital Literacy Workshop,Sara Ahmed; Hamza Tariq,Management Sciences,,Demo School; Alkhidmat,SDG 4; SDG 10,2026,,,3.5,Other: Workshop,Fall 2026,2026-12-09,2026-12-09,2026-12-10,,",
     );
     assert.match(csv[2], /^Community Service,CIEL-BNU-2026-0011,"'=cmd",/);
 });
@@ -228,6 +235,116 @@ test("the faculty wall page loads QCI, shows tab counts and the filter panel", (
     assert.match(page, /wallCsv\(shownItems\)/);
     const panel = read("src/components/ciel/ImpactWallRecordFilters.tsx");
     for (const label of ["Search project, student, ID or partner", "QCI activity category", "Academic filters", "Impact, SDGs & partnerships", "Minimum CII", "Apply filters", "Reset all", "Export CSV", "Sort by"]) {
+        assert.ok(panel.includes(label), label);
+    }
+});
+
+// ---- Faculty Impact Wall (CIEL_Faculty_Impact_Wall spec): academic period, date basis + range,
+// co-faculty, SCI ranking, per-tab metrics and impact over time.
+const ranked = w.wallItemFromCommunity(
+    {
+        id: "r3",
+        project_title: "Library development",
+        student_name: "Fatima Khalid",
+        submitted_at: "2026-04-20T10:00:00.000Z",
+        cii: 70,
+        hours: 16,
+        npeStanding: { nationalRank: 2 },
+    },
+    {
+        impact_start_date: "2026-03-01",
+        impact_end_date: "2026-04-15",
+        impact_semester: null,
+        impact_co_faculty: ["Dr. Ayesha Malik"],
+        admin_approved_at: "2026-05-01T09:00:00.000Z",
+    },
+);
+const deck = [community, ranked, qci, coursework, fyp, startup];
+const keys = (over = {}, tab = "all") => deck.filter((i) => w.matchesWallFilters(i, { ...EMPTY, ...over }, tab)).map((i) => i.key);
+
+test("dates and academic period come from the record (reports-list row for Community Service)", () => {
+    assert.deepEqual(
+        [ranked.start, ranked.end, ranked.published, ranked.period, ranked.coFaculty, ranked.ranked],
+        ["2026-03-01", "2026-04-15", "2026-05-01", "Spring 2026", ["Dr. Ayesha Malik"], true],
+    );
+    assert.deepEqual([qci.start, qci.end, qci.published, qci.period, qci.ranked], ["2026-12-09", "2026-12-09", "2026-12-10", "Fall 2026", null]);
+    assert.equal(w.academicPeriod("Summer term", "2026-03-01"), "Summer 2026");
+    assert.equal(w.academicPeriod(null, "2026-07-01"), "Summer 2026");
+    assert.equal(w.academicPeriod(null, null), null);
+    // Options: latest period first, with counts; co-faculty from the records.
+    const o = w.wallFilterOptions(deck);
+    assert.equal(o.period[0].id, "Fall 2026");
+    assert.ok(o.period.some((p) => p.id === "Spring 2026"));
+    assert.deepEqual(o.coFaculty, [{ id: "Dr. Ayesha Malik", label: "Dr. Ayesha Malik (1)" }]);
+});
+
+test("period, date basis From / To, co-faculty and ranking filters", () => {
+    assert.deepEqual(keys({ period: "Spring 2026" }), ["c-r3"]);
+    // Completion (default) vs start vs publication date.
+    assert.deepEqual(keys({ from: "2026-04-01", to: "2026-04-30" }), ["c-r3"]);
+    assert.deepEqual(keys({ dateBasis: "start", from: "2026-03-01", to: "2026-03-31" }), ["c-r3"]);
+    assert.deepEqual(keys({ dateBasis: "published", from: "2026-04-01", to: "2026-04-30" }), []);
+    assert.deepEqual(keys({ dateBasis: "published", from: "2026-12-10" }), ["q-q1"]);
+    assert.equal(w.dateRangeError({ from: "2026-05-01", to: "2026-04-01" }), "The From date must not be after the To date.");
+    assert.equal(w.dateRangeError({ from: "2026-04-01", to: "" }), null);
+    assert.deepEqual(keys({ coFaculty: ["Dr. Ayesha Malik"] }), ["c-r3"]);
+    // Ranking: Community Service only; never applied on the QCI tab, and dropped moving onto it.
+    assert.deepEqual(keys({ ranked: "yes" }), ["c-r3"]);
+    assert.deepEqual(keys({ ranked: "no" }), ["c-r1"]);
+    assert.deepEqual(keys({ ranked: "yes" }, "qci"), ["q-q1"]);
+    assert.equal(w.filtersForTab({ ...EMPTY, ranked: "yes" }, "qci").ranked, "");
+    const chips = w.wallChips({ ...EMPTY, period: "Fall 2026", from: "2026-01-01", coFaculty: ["Dr. A"], ranked: "no" }, "all").map((c) => c.label);
+    assert.deepEqual(chips, ["Period: Fall 2026", "Completion date from 2026-01-01", "Co-faculty: Dr. A", "Unranked only"]);
+    assert.ok(!w.wallChips({ ...EMPTY, ranked: "no" }, "qci").length);
+});
+
+test("metrics per tab follow the records on screen", () => {
+    const m = (rows, tab) => Object.fromEntries(w.wallMetrics(rows, tab).map((x) => [x.label, x.value]));
+    assert.deepEqual(m(deck, "all"), {
+        "Community Service projects": "2",
+        "QCI activities": "1",
+        "Academic & venture records": "3",
+        "Verified record hours": "53.5",
+        "Unique students": String(new Set(deck.flatMap((i) => i.students.map((s) => s.toLowerCase()))).size),
+        "Average CII": "67.0/100",
+    });
+    assert.deepEqual(m([community, ranked], "community"), {
+        "Published projects": "2",
+        "Verified project hours": "50",
+        "Unique students": "1",
+        "Average CII": "67.0/100",
+        "Ranked projects": "1",
+    });
+    assert.deepEqual(m([qci], "qci"), { "Published QCI activities": "1", "Verified activity hours": "3.5", "Unique students": "2", "Student participations": "2" });
+    assert.equal(m([], "community")["Average CII"], "—");
+    assert.equal(m([coursework], "coursework")["Coursework records"], "1");
+});
+
+test("impact over time: records per month on the date basis, per pathway", () => {
+    const t = w.wallTrend(deck, "end");
+    assert.deepEqual(
+        t.rows.map((r) => [r.month, r.total]),
+        [
+            ["2026-04", 1],
+            ["2026-09", 1],
+            ["2026-10", 1],
+            ["2026-11", 1],
+            ["2026-12", 2],
+        ],
+    );
+    assert.deepEqual(t.rows.at(-1).byKind, { qci: 1, coursework: 1 });
+    assert.equal(w.wallTrend(deck, "end", 2).hidden, 3);
+    assert.equal(w.wallTrend(deck, "start").rows[0].month, "2026-03");
+});
+
+test("the wall page shows the metrics and the impact-over-time panel; the panel has the new filters", () => {
+    const page = read("src/app/dashboard/faculty/impact/page.tsx");
+    assert.match(page, /wallMetrics\(shownItems, tab\)/);
+    assert.match(page, /wallTrend\(shownItems, filters\.dateBasis\)/);
+    assert.match(page, /Impact over time/);
+    assert.match(page, /wallItemFromCommunity\(asRecord\(source\), reportMeta\.get\(source\.id\)\)/);
+    const panel = read("src/components/ciel/ImpactWallRecordFilters.tsx");
+    for (const label of ["Academic period", "Date basis", "From", "To", "Co-faculty", "Recognition", "dateRangeError"]) {
         assert.ok(panel.includes(label), label);
     }
 });

@@ -21,7 +21,9 @@ import { isFacultyCommunityLiveCard } from "@/utils/reviewQueue";
 import { isPathEntryApproved } from "@/utils/reviewQueue";
 import type { QuickWorkLog } from "@/utils/quickWorkRules";
 import {
+    DATE_BASES,
     EMPTY_WALL_FILTERS,
+    WALL_KIND_LABEL,
     WALL_TABS,
     filtersForTab,
     matchesWallFilters,
@@ -33,9 +35,12 @@ import {
     wallItemFromFyp,
     wallItemFromQci,
     wallItemFromStartup,
+    wallMetrics,
     wallTabCounts,
+    wallTrend,
     type WallFilters,
     type WallItem,
+    type WallKind,
     type WallSort,
     type WallTab,
 } from "@/utils/facultyImpactWallFilters";
@@ -54,12 +59,27 @@ type PageItem = WallItem & { source: CommunityAwardCard | QuickWorkLog | MeritEn
 
 const asRecord = (row: unknown) => row as Record<string, unknown>;
 
+/** Impact over time: one colour per pathway (Community Service teal, QCI orange). */
+const KIND_COLOR: Record<WallKind, string> = {
+    community: "#175c59",
+    qci: "#e66b16",
+    coursework: "#287db8",
+    fyp: "#7a5bc4",
+    startup: "#c99a14",
+};
+const monthLabel = (month: string) => {
+    const d = new Date(`${month}-01T00:00:00Z`);
+    return Number.isFinite(d.getTime()) ? d.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }) : month;
+};
+
 export default function FacultyImpactWallPage() {
     const [community, setCommunity] = useState<CommunityAwardCard[]>([]);
     const [qci, setQci] = useState<QuickWorkLog[]>([]);
     const [coursework, setCoursework] = useState<MeritEntry[]>([]);
     const [fyp, setFyp] = useState<FypMeritEntry[]>([]);
     const [ventures, setVentures] = useState<VentureRow[]>([]);
+    /** Faculty reports list rows by report id: dates, academic term and co-faculty of each Community Service card. */
+    const [reportMeta, setReportMeta] = useState<Map<string, Record<string, unknown>>>(() => new Map());
     const [loading, setLoading] = useState(true);
     const [tab, setTab] = useState<WallTab>("all");
     const [filters, setFilters] = useState<WallFilters>(EMPTY_WALL_FILTERS);
@@ -113,6 +133,11 @@ export default function FacultyImpactWallPage() {
                 for (const row of live) {
                     if (!byId.has(row.id)) byId.set(row.id, reportRowToAwardCard(row));
                 }
+                const meta = new Map<string, Record<string, unknown>>();
+                for (const item of Array.isArray(reports?.data) ? reports.data : []) {
+                    if (item && typeof item === "object" && item.id) meta.set(String(item.id), item as Record<string, unknown>);
+                }
+                setReportMeta(meta);
                 const reviewed: QuickWorkLog[] = Array.isArray(quick?.data?.reviewed) ? quick.data.reviewed : [];
                 setCommunity(Array.from(byId.values()));
                 setQci(reviewed.filter((log) => log?.status === "approved"));
@@ -132,13 +157,13 @@ export default function FacultyImpactWallPage() {
 
     const items: PageItem[] = useMemo(
         () => [
-            ...community.map((source) => ({ ...wallItemFromCommunity(asRecord(source)), source })),
+            ...community.map((source) => ({ ...wallItemFromCommunity(asRecord(source), reportMeta.get(source.id)), source })),
             ...qci.map((source) => ({ ...wallItemFromQci(asRecord(source)), source })),
             ...coursework.map((source) => ({ ...wallItemFromCoursework(asRecord(source)), source })),
             ...fyp.map((source) => ({ ...wallItemFromFyp(asRecord(source)), source })),
             ...ventures.map((source) => ({ ...wallItemFromStartup(asRecord(source)), source })),
         ],
-        [community, qci, coursework, fyp, ventures],
+        [community, qci, coursework, fyp, ventures, reportMeta],
     );
     const counts = useMemo(() => wallTabCounts(items, filters), [items, filters]);
     const totals = useMemo(() => wallTabCounts(items, EMPTY_WALL_FILTERS), [items]);
@@ -146,6 +171,10 @@ export default function FacultyImpactWallPage() {
         () => sortWallItems(items.filter((item) => matchesWallFilters(item, filters, tab)), sort),
         [items, filters, tab, sort],
     );
+    const metrics = useMemo(() => wallMetrics(shownItems, tab), [shownItems, tab]);
+    const trend = useMemo(() => wallTrend(shownItems, filters.dateBasis), [shownItems, filters.dateBasis]);
+    const trendMax = Math.max(1, ...trend.rows.map((r) => r.total));
+    const trendKinds = (tab === "all" ? (Object.keys(KIND_COLOR) as WallKind[]) : [tab]).filter((k) => trend.rows.some((r) => r.byKind[k]));
 
     const changeTab = (next: WallTab) => {
         setTab(next);
@@ -205,6 +234,66 @@ export default function FacultyImpactWallPage() {
                 shown={shownItems.length}
                 total={totals[tab]}
             />
+
+            {loading ? null : (
+                <>
+                    <div className="mb-3.5 grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6" data-impact-wall-metrics>
+                        {metrics.map((m) => (
+                            <div key={m.label} className="rounded-[18px] border border-[#dce6ea] bg-white px-4 py-3 shadow-[0_10px_24px_rgba(18,48,65,.05)]">
+                                <small className="block text-[11px] font-bold text-[#71828e]">{m.label}</small>
+                                <b className="mt-1 block text-[22px] font-black text-[#183140]">{m.value}</b>
+                                <small className="text-[10px] text-[#9aa9b1]">Filtered records</small>
+                            </div>
+                        ))}
+                    </div>
+                    <section className="mb-3.5 rounded-[18px] border border-[#dce6ea] bg-white p-4" data-impact-wall-trend>
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <h3 className="text-[15px] font-black text-[#16313d]">Impact over time</h3>
+                            <small className="text-[11px] text-[#71828e]">
+                                Records per month by {(DATE_BASES.find((b) => b.id === filters.dateBasis)?.label ?? "date").toLowerCase()}
+                            </small>
+                        </div>
+                        {trend.rows.length === 0 ? (
+                            <p className="mt-2 text-[12px] text-[#71828e]">No dated records for these filters.</p>
+                        ) : (
+                            <div className="mt-3 space-y-1.5">
+                                {trend.rows.map((row) => (
+                                    <div key={row.month} className="grid grid-cols-[76px_1fr_28px] items-center gap-3">
+                                        <small className="text-[11px] font-semibold text-[#526171]">{monthLabel(row.month)}</small>
+                                        <div
+                                            className="flex h-2.5 overflow-hidden rounded-full bg-[#e7edf2]"
+                                            title={trendKinds.map((k) => `${WALL_KIND_LABEL[k]} ${row.byKind[k] ?? 0}`).join(" · ")}
+                                        >
+                                            {trendKinds.map((k) =>
+                                                row.byKind[k] ? (
+                                                    <i key={k} className="block h-full" style={{ width: `${(100 * (row.byKind[k] ?? 0)) / trendMax}%`, background: KIND_COLOR[k] }} />
+                                                ) : null,
+                                            )}
+                                        </div>
+                                        <b className="text-right text-[12px] text-[#183140]">{row.total}</b>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        {trendKinds.length ? (
+                            <div className="mt-3 flex flex-wrap gap-3">
+                                {trendKinds.map((k) => (
+                                    <span key={k} className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-[#526171]">
+                                        <i className="inline-block h-2 w-2 rounded-full" style={{ background: KIND_COLOR[k] }} />
+                                        {WALL_KIND_LABEL[k]}
+                                    </span>
+                                ))}
+                            </div>
+                        ) : null}
+                        {trend.hidden || trend.undated ? (
+                            <p className="mt-2 text-[10.5px] text-[#9aa9b1]">
+                                {trend.hidden ? `Showing the latest ${trend.rows.length} months. ` : ""}
+                                {trend.undated ? `${trend.undated} record${trend.undated === 1 ? " has" : "s have"} no date on this basis.` : ""}
+                            </p>
+                        ) : null}
+                    </section>
+                </>
+            )}
 
             {loading ? (
                 <p className="mt-4 text-sm text-[#71828e]">Loading verified records…</p>

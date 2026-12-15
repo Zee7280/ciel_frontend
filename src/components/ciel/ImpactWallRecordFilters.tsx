@@ -4,9 +4,12 @@ import { useMemo, useState, type FormEvent } from "react";
 import MultiSelectFilter from "@/components/admin/MultiSelectFilter";
 import { FILTER_FIELD_CLASS, Group, SelectField } from "@/components/ciel/community-service/FacultyProjectFilters";
 import {
+    DATE_BASES,
     EMPTY_WALL_FILTERS,
+    RANKED_OPTIONS,
     WALL_SORTS,
     ciiRangeError,
+    dateRangeError,
     removeWallChip,
     wallChips,
     wallFilterOptions,
@@ -17,8 +20,9 @@ import {
 } from "@/utils/facultyImpactWallFilters";
 
 /**
- * Faculty My Impact Wall filters: search and sort, then Academic, Impact / SDGs / partnerships and
- * (outside QCI) CII. Edits apply on "Apply filters"; chips show what is applied.
+ * Faculty My Impact Wall filters: search, academic period, date basis with a From / To range and sort,
+ * then Academic, Impact / SDGs / partnerships and (outside QCI) CII and ranking. Edits apply on
+ * "Apply filters"; chips show what is applied.
  */
 export default function ImpactWallRecordFilters({
     items,
@@ -58,7 +62,7 @@ export default function ImpactWallRecordFilters({
 
     const apply = (e?: FormEvent) => {
         e?.preventDefault();
-        const message = isQci ? null : ciiRangeError(draft);
+        const message = dateRangeError(draft) ?? (isQci ? null : ciiRangeError(draft));
         setError(message);
         if (!message) onApply(draft);
     };
@@ -69,9 +73,10 @@ export default function ImpactWallRecordFilters({
         onSortChange("latest");
     };
 
-    const academicCount = value.department.length + value.programme.length + value.student.length;
+    const academicCount = value.department.length + value.programme.length + value.student.length + value.coFaculty.length;
     const impactCount = value.sdg.length + value.partner.length;
-    const ciiCount = Number(Boolean(value.level)) + Number(Boolean(value.minCii.trim())) + Number(Boolean(value.maxCii.trim()));
+    const ciiCount =
+        Number(Boolean(value.ranked)) + Number(Boolean(value.level)) + Number(Boolean(value.minCii.trim())) + Number(Boolean(value.maxCii.trim()));
 
     return (
         <form onSubmit={apply} noValidate className="mb-3.5 rounded-[18px] border border-[#d8e5e8] bg-white p-3.5 print:hidden" data-impact-wall-filters>
@@ -93,6 +98,21 @@ export default function ImpactWallRecordFilters({
                     />
                 </label>
                 <SelectField label="Year" value={draft.year} onChange={(v) => set("year", v)} options={options.year} allLabel="All years" />
+                <SelectField label="Academic period" value={draft.period} onChange={(v) => set("period", v)} options={options.period} allLabel="All periods" />
+                <SelectField
+                    label="Date basis"
+                    value={draft.dateBasis}
+                    onChange={(v) => set("dateBasis", v as WallFilters["dateBasis"])}
+                    options={DATE_BASES}
+                />
+                <label className="block text-xs font-semibold text-slate-500">
+                    From
+                    <input type="date" value={draft.from} max={draft.to || undefined} onChange={(e) => set("from", e.target.value)} className={FILTER_FIELD_CLASS} />
+                </label>
+                <label className="block text-xs font-semibold text-slate-500">
+                    To
+                    <input type="date" value={draft.to} min={draft.from || undefined} onChange={(e) => set("to", e.target.value)} className={FILTER_FIELD_CLASS} />
+                </label>
                 {isQci ? (
                     <SelectField
                         label="QCI activity category"
@@ -120,6 +140,14 @@ export default function ImpactWallRecordFilters({
                     allLabel="All programmes"
                 />
                 <MultiSelectFilter label="Student" options={options.student} value={draft.student} onChange={(v) => set("student", v)} allLabel="All students" />
+                <MultiSelectFilter
+                    label="Co-faculty"
+                    options={options.coFaculty}
+                    value={draft.coFaculty}
+                    onChange={(v) => set("coFaculty", v)}
+                    allLabel="All co-faculty"
+                    emptyText="No co-faculty on these records"
+                />
             </Group>
 
             <Group title="Impact, SDGs & partnerships" count={impactCount}>
@@ -135,7 +163,14 @@ export default function ImpactWallRecordFilters({
             </Group>
 
             {isQci ? null : (
-                <Group title="Achievement (Community Service CII)" count={ciiCount}>
+                <Group title="Achievement (Community Service CII & ranking)" count={ciiCount}>
+                    <SelectField
+                        label="Recognition"
+                        value={draft.ranked}
+                        onChange={(v) => set("ranked", v as WallFilters["ranked"])}
+                        options={RANKED_OPTIONS}
+                        allLabel="All records"
+                    />
                     <SelectField label="CII level" value={draft.level} onChange={(v) => set("level", v)} options={options.level} allLabel="All levels" />
                     <label className="block text-xs font-semibold text-slate-500">
                         Minimum CII
@@ -163,7 +198,9 @@ export default function ImpactWallRecordFilters({
                             className={FILTER_FIELD_CLASS}
                         />
                     </label>
-                    <p className="self-end pb-2 text-[11px] text-[#7a8a93]">CII is scored on Community Service records only; a CII filter shows only those.</p>
+                    <p className="self-end pb-2 text-[11px] text-[#7a8a93]">
+                        CII and ranking apply to Community Service records only; these filters show only those.
+                    </p>
                 </Group>
             )}
 

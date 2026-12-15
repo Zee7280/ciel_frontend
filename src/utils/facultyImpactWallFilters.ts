@@ -26,6 +26,15 @@ export type WallItem = {
     hours: number | null;
     /** QCI only: the activity category. */
     category: string | null;
+    /** Activity start / completion / publication days (YYYY-MM-DD): the "Date basis" filter and trend. */
+    start: string | null;
+    end: string | null;
+    published: string | null;
+    /** Academic period, e.g. "Fall 2026" (term of the activity start). */
+    period: string | null;
+    coFaculty: string[];
+    /** Community Service only: in a published ranking (Ranking Studio / NPE); null elsewhere. */
+    ranked: boolean | null;
 };
 
 export type WallTab = "all" | WallKind;
@@ -82,9 +91,25 @@ export const SDG_NAMES = [
     "Partnerships for the Goals",
 ] as const;
 
+export type DateBasis = "end" | "start" | "published";
+export const DATE_BASES: { id: DateBasis; label: string }[] = [
+    { id: "end", label: "Completion date" },
+    { id: "start", label: "Start / activity date" },
+    { id: "published", label: "Publication date" },
+];
+
 export type WallFilters = {
     search: string;
     year: string;
+    /** Academic period ("Fall 2026"). */
+    period: string;
+    dateBasis: DateBasis;
+    /** YYYY-MM-DD, inclusive, on the date basis. */
+    from: string;
+    to: string;
+    coFaculty: string[];
+    /** Community Service ranking (not on the QCI tab). */
+    ranked: "" | "yes" | "no";
     /** QCI tab only. */
     category: string;
     department: string[];
@@ -101,6 +126,12 @@ export type WallFilters = {
 export const EMPTY_WALL_FILTERS: WallFilters = {
     search: "",
     year: "",
+    period: "",
+    dateBasis: "end",
+    from: "",
+    to: "",
+    coFaculty: [],
+    ranked: "",
     category: "",
     department: [],
     programme: [],
@@ -130,16 +161,38 @@ const yearOf = (date: unknown): string | null => {
     const t = s ? new Date(s).getTime() : NaN;
     return Number.isFinite(t) ? String(new Date(t).getFullYear()) : null;
 };
+/** "2026-11-20T10:00:00Z" / "2026-11-20" → "2026-11-20"; anything else → null. */
+const dayOf = (date: unknown): string | null => {
+    const s = str(date);
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const t = s ? new Date(s).getTime() : NaN;
+    return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+};
+const TERM_ORDER: Record<string, number> = { Spring: 1, Summer: 2, Fall: 3 };
+/**
+ * Academic period of an activity: the stated term (Spring / Summer / Fall) when there is one,
+ * else the term of the date (Jan–May Spring, Jun–Jul Summer, Aug–Dec Fall, as on the Projects filters),
+ * with the calendar year of the date: "Fall 2026".
+ */
+export function academicPeriod(stated: unknown, date: string | null): string | null {
+    if (!date) return null;
+    const raw = str(stated).toLowerCase();
+    const month = Number(date.slice(5, 7));
+    const term = /spring/.test(raw) ? "Spring" : /summer/.test(raw) ? "Summer" : /fall|autumn/.test(raw) ? "Fall" : month <= 5 ? "Spring" : month <= 7 ? "Summer" : "Fall";
+    return `${term} ${date.slice(0, 4)}`;
+}
 const names = (people: unknown): string[] =>
     Array.isArray(people) ? people.map((p) => (typeof p === "string" ? p : p && typeof p === "object" ? str((p as { name?: unknown }).name) : "")) : [];
 
 type Rec = Record<string, unknown>;
 const obj = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
 
-/** Community Service award card (faculty award-cards API). */
-export function wallItemFromCommunity(card: Rec): WallItem {
+/** Community Service award card (faculty award-cards API); `meta` is the same report's row from the
+ * faculty reports list (impact_* dates, term and co-faculty, admin approval date). */
+export function wallItemFromCommunity(card: Rec, meta: Rec = {}): WallItem {
     const sdgGoals = Array.isArray(card.sdg_goals) && card.sdg_goals.length ? card.sdg_goals : [str(card.sdg).match(/\d{1,2}/)?.[0]];
     const cii = typeof card.cii === "number" && Number.isFinite(card.cii) ? card.cii : null;
+    const start = dayOf(meta.impact_start_date);
     return {
         key: `c-${str(card.id)}`,
         kind: "community",
@@ -157,6 +210,12 @@ export function wallItemFromCommunity(card: Rec): WallItem {
         level: known(card.level) || null,
         hours: Number(card.hours) || 0,
         category: null,
+        start,
+        end: dayOf(meta.impact_end_date) || dayOf(meta.report_submitted_at) || dayOf(card.submitted_at),
+        published: dayOf(meta.admin_approved_at) || dayOf(card.submitted_at),
+        period: academicPeriod(meta.impact_semester, start || dayOf(card.submitted_at)),
+        coFaculty: list(...(Array.isArray(meta.impact_co_faculty) ? meta.impact_co_faculty : [])),
+        ranked: Boolean(card.npeStanding) || (Array.isArray(card.studioRankings) && card.studioRankings.length > 0),
     };
 }
 
@@ -168,6 +227,7 @@ export function wallItemFromQci(log: Rec): WallItem {
     const minutes = credited.reduce((n, p) => n + (Number(p.minutes) || 0), 0);
     const other = str(log.activityTypeOther);
     const type = str(log.activityType);
+    const activity = dayOf(log.activityDate);
     return {
         key: `q-${str(log.id)}`,
         kind: "qci",
@@ -184,6 +244,25 @@ export function wallItemFromQci(log: Rec): WallItem {
         level: null,
         hours: Math.round((minutes / 60) * 10) / 10,
         category: type === "Other service activity" && other ? `Other: ${other}` : type || null,
+        start: activity,
+        end: activity,
+        published: dayOf(log.reviewedAt),
+        period: academicPeriod(null, activity || dayOf(log.reviewedAt)),
+        coFaculty: [],
+        ranked: null,
+    };
+}
+
+/** Coursework / FYP / Startup: started when the student opened the record, completed and published at sign-off. */
+function pathwayDates(entry: Rec, approvedAt: string | null, statedTerm: unknown) {
+    const start = dayOf(entry.createdAt) || dayOf(approvedAt);
+    return {
+        start,
+        end: dayOf(approvedAt),
+        published: dayOf(approvedAt),
+        period: academicPeriod(statedTerm, start),
+        coFaculty: [] as string[],
+        ranked: null,
     };
 }
 
@@ -208,6 +287,7 @@ export function wallItemFromCoursework(entry: Rec): WallItem {
         level: null,
         hours: null,
         category: null,
+        ...pathwayDates(entry, date, info.semester),
     };
 }
 
@@ -233,6 +313,7 @@ export function wallItemFromFyp(entry: Rec): WallItem {
         level: null,
         hours: null,
         category: null,
+        ...pathwayDates(entry, date, null),
     };
 }
 
@@ -258,6 +339,7 @@ export function wallItemFromStartup(entry: Rec): WallItem {
         level: null,
         hours: null,
         category: null,
+        ...pathwayDates(entry, date, null),
     };
 }
 
@@ -272,6 +354,13 @@ export function ciiRangeError(f: Pick<WallFilters, "minCii" | "maxCii">): string
     return min !== null && max !== null && min > max ? "Minimum CII must not be more than the maximum." : null;
 }
 
+export function dateRangeError(f: Pick<WallFilters, "from" | "to">): string | null {
+    return f.from && f.to && f.from > f.to ? "The From date must not be after the To date." : null;
+}
+
+/** The day the selected date basis reads. */
+export const wallDateOf = (item: WallItem, basis: DateBasis): string | null => (basis === "start" ? item.start : basis === "published" ? item.published : item.end);
+
 const anyOf = (wanted: string[], have: string[]) => wanted.length === 0 || wanted.some((w) => have.includes(w));
 
 /** The CII filters apply outside the QCI tab, the activity category only on it. */
@@ -283,13 +372,21 @@ export function matchesWallFilters(item: WallItem, f: WallFilters, tab: WallTab)
         if (!q.split(/\s+/).every((word) => hay.includes(word))) return false;
     }
     if (f.year && item.year !== f.year) return false;
+    if (f.period && item.period !== f.period) return false;
+    if (f.from || f.to) {
+        const day = wallDateOf(item, f.dateBasis);
+        if (!day || (f.from && day < f.from) || (f.to && day > f.to)) return false;
+    }
     if (tab === "qci" && f.category && item.category !== f.category) return false;
     if (!anyOf(f.department, item.departments)) return false;
     if (!anyOf(f.programme, item.programmes)) return false;
     if (!anyOf(f.student, item.students)) return false;
     if (!anyOf(f.sdg, item.sdgs.map(String))) return false;
     if (!anyOf(f.partner, item.partners)) return false;
+    if (!anyOf(f.coFaculty, item.coFaculty)) return false;
     if (tab !== "qci") {
+        // Ranking applies to Community Service only: a ranking filter shows only those records.
+        if (f.ranked && (item.ranked === null || item.ranked !== (f.ranked === "yes"))) return false;
         if (f.level && item.level !== f.level) return false;
         const min = f.minCii.trim() === "" ? null : Number(f.minCii);
         const max = f.maxCii.trim() === "" ? null : Number(f.maxCii);
@@ -329,6 +426,22 @@ function countOptions(values: string[]): Option[] {
     return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).map(([id, n]) => ({ id, label: `${id} (${n})` }));
 }
 
+const periodKey = (p: string) => {
+    const [term, year] = p.split(" ");
+    return Number(year) * 10 + (TERM_ORDER[term] ?? 0);
+};
+/** Academic periods on the records, latest first, each with its count. */
+function periodOptions(items: ReadonlyArray<WallItem>): Option[] {
+    const counts = new Map<string, number>();
+    for (const i of items) if (i.period) counts.set(i.period, (counts.get(i.period) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => periodKey(b[0]) - periodKey(a[0])).map(([id, n]) => ({ id, label: `${id} (${n})` }));
+}
+
+export const RANKED_OPTIONS: Option[] = [
+    { id: "yes", label: "Ranked only" },
+    { id: "no", label: "Unranked only" },
+];
+
 /** Dropdown options from the records (each value with how many records carry it). */
 export function wallFilterOptions(items: ReadonlyArray<WallItem>) {
     const sdgCounts = new Map<number, number>();
@@ -344,14 +457,16 @@ export function wallFilterOptions(items: ReadonlyArray<WallItem>) {
             return { id: String(i + 1), label: `${i + 1} — ${name}${n ? ` (${n})` : ""}` };
         }),
         partner: countOptions(items.flatMap((i) => i.partners)),
+        coFaculty: countOptions(items.flatMap((i) => i.coFaculty)),
         level: CII_LEVELS.map((l) => ({ id: l, label: l })),
+        period: periodOptions(items),
     };
 }
 
 // ---------------------------------------------------------------- chips and CSV
 
-type ListKey = "department" | "programme" | "student" | "sdg" | "partner";
-type SingleKey = "search" | "year" | "category" | "level" | "minCii" | "maxCii";
+type ListKey = "department" | "programme" | "student" | "sdg" | "partner" | "coFaculty";
+type SingleKey = "search" | "year" | "period" | "from" | "to" | "ranked" | "category" | "level" | "minCii" | "maxCii";
 export type WallChip = { key: ListKey | SingleKey; value?: string; label: string };
 
 const LIST_CHIPS: Array<[ListKey, string]> = [
@@ -360,12 +475,17 @@ const LIST_CHIPS: Array<[ListKey, string]> = [
     ["student", "Student"],
     ["sdg", "SDG"],
     ["partner", "Partner"],
+    ["coFaculty", "Co-faculty"],
 ];
 
 export function wallChips(f: WallFilters, tab: WallTab): WallChip[] {
     const chips: WallChip[] = [];
     if (f.search.trim()) chips.push({ key: "search", label: `Search: ${f.search.trim()}` });
     if (f.year) chips.push({ key: "year", label: `Year: ${f.year}` });
+    if (f.period) chips.push({ key: "period", label: `Period: ${f.period}` });
+    const basis = DATE_BASES.find((b) => b.id === f.dateBasis)?.label ?? "Date";
+    if (f.from) chips.push({ key: "from", label: `${basis} from ${f.from}` });
+    if (f.to) chips.push({ key: "to", label: `${basis} to ${f.to}` });
     if (tab === "qci" && f.category) chips.push({ key: "category", label: `Activity: ${f.category}` });
     for (const [key, name] of LIST_CHIPS) {
         for (const v of f[key]) {
@@ -373,6 +493,7 @@ export function wallChips(f: WallFilters, tab: WallTab): WallChip[] {
         }
     }
     if (tab !== "qci") {
+        if (f.ranked) chips.push({ key: "ranked", label: f.ranked === "yes" ? "Ranked only" : "Unranked only" });
         if (f.level) chips.push({ key: "level", label: `CII level: ${f.level}` });
         if (f.minCii.trim()) chips.push({ key: "minCii", label: `CII ≥ ${f.minCii.trim()}` });
         if (f.maxCii.trim()) chips.push({ key: "maxCii", label: `CII ≤ ${f.maxCii.trim()}` });
@@ -382,7 +503,7 @@ export function wallChips(f: WallFilters, tab: WallTab): WallChip[] {
 
 export function removeWallChip(f: WallFilters, chip: WallChip): WallFilters {
     const key = chip.key;
-    if (key === "department" || key === "programme" || key === "student" || key === "sdg" || key === "partner") {
+    if (key === "department" || key === "programme" || key === "student" || key === "sdg" || key === "partner" || key === "coFaculty") {
         return { ...f, [key]: f[key].filter((v) => v !== chip.value) };
     }
     return { ...f, [key]: "" };
@@ -390,7 +511,7 @@ export function removeWallChip(f: WallFilters, chip: WallChip): WallFilters {
 
 /** Moving onto / off the QCI tab drops the filters that tab does not have (as in the spec). */
 export function filtersForTab(f: WallFilters, tab: WallTab): WallFilters {
-    return tab === "qci" ? { ...f, level: "", minCii: "", maxCii: "" } : { ...f, category: "" };
+    return tab === "qci" ? { ...f, level: "", minCii: "", maxCii: "", ranked: "" } : { ...f, category: "" };
 }
 
 const csvCell = (value: unknown) => {
@@ -412,6 +533,12 @@ export const WALL_CSV_HEADER = [
     "CII level",
     "Verified hours",
     "QCI activity",
+    "Academic period",
+    "Start date",
+    "Completion date",
+    "Publication date",
+    "Co-faculty",
+    "Ranked",
 ] as const;
 
 export function wallCsv(items: ReadonlyArray<WallItem>): string {
@@ -430,9 +557,90 @@ export function wallCsv(items: ReadonlyArray<WallItem>): string {
             i.level,
             i.hours,
             i.category,
+            i.period,
+            i.start,
+            i.end,
+            i.published,
+            i.coFaculty.join("; "),
+            i.ranked === null ? "" : i.ranked ? "Yes" : "No",
         ]
             .map(csvCell)
             .join(","),
     );
     return [WALL_CSV_HEADER.join(","), ...lines].join("\n");
+}
+
+// ---------------------------------------------------------------- metrics and impact over time
+
+export type WallMetric = { label: string; value: string };
+
+const roundHours = (n: number) => Math.round(n * 10) / 10;
+
+/** Headline numbers for the records on screen (after the filters), per tab. */
+export function wallMetrics(items: ReadonlyArray<WallItem>, tab: WallTab): WallMetric[] {
+    const of = (kind: WallKind) => items.filter((i) => i.kind === kind);
+    const hours = (rows: ReadonlyArray<WallItem>) => String(roundHours(rows.reduce((n, i) => n + (i.hours ?? 0), 0)));
+    const students = (rows: ReadonlyArray<WallItem>) => String(new Set(rows.flatMap((i) => i.students.map((s) => s.toLowerCase()))).size);
+    const avgCii = (rows: ReadonlyArray<WallItem>) => {
+        const scored = rows.filter((i) => i.cii !== null);
+        return scored.length ? `${(scored.reduce((n, i) => n + (i.cii as number), 0) / scored.length).toFixed(1)}/100` : "—";
+    };
+    const community = of("community");
+    const qci = of("qci");
+    if (tab === "community") {
+        return [
+            { label: "Published projects", value: String(community.length) },
+            { label: "Verified project hours", value: hours(community) },
+            { label: "Unique students", value: students(community) },
+            { label: "Average CII", value: avgCii(community) },
+            { label: "Ranked projects", value: String(community.filter((i) => i.ranked).length) },
+        ];
+    }
+    if (tab === "qci") {
+        return [
+            { label: "Published QCI activities", value: String(qci.length) },
+            { label: "Verified activity hours", value: hours(qci) },
+            { label: "Unique students", value: students(qci) },
+            { label: "Student participations", value: String(qci.reduce((n, i) => n + i.students.length, 0)) },
+        ];
+    }
+    if (tab !== "all") {
+        const rows = of(tab);
+        return [
+            { label: `${WALL_KIND_LABEL[tab]} records`, value: String(rows.length) },
+            { label: "Unique students", value: students(rows) },
+            { label: "Departments", value: String(new Set(rows.flatMap((i) => i.departments)).size) },
+            { label: "SDGs covered", value: String(new Set(rows.flatMap((i) => i.sdgs)).size) },
+        ];
+    }
+    return [
+        { label: "Community Service projects", value: String(community.length) },
+        { label: "QCI activities", value: String(qci.length) },
+        { label: "Academic & venture records", value: String(items.length - community.length - qci.length) },
+        { label: "Verified record hours", value: hours(items) },
+        { label: "Unique students", value: students(items) },
+        { label: "Average CII", value: avgCii(community) },
+    ];
+}
+
+export type WallTrendRow = { month: string; total: number; byKind: Partial<Record<WallKind, number>> };
+
+/** Records per month on the date basis, oldest first; only the latest `limit` months with records. */
+export function wallTrend(items: ReadonlyArray<WallItem>, basis: DateBasis, limit = 18): { rows: WallTrendRow[]; undated: number; hidden: number } {
+    const months = new Map<string, WallTrendRow>();
+    let undated = 0;
+    for (const item of items) {
+        const day = wallDateOf(item, basis);
+        if (!day) {
+            undated += 1;
+            continue;
+        }
+        const month = day.slice(0, 7);
+        const row = months.get(month) ?? { month, total: 0, byKind: {} };
+        row.total += 1;
+        row.byKind[item.kind] = (row.byKind[item.kind] ?? 0) + 1;
+        months.set(month, row);
+    }
+    const all = [...months.values()].sort((a, b) => a.month.localeCompare(b.month));
+    return { rows: all.slice(-limit), undated, hidden: Math.max(0, all.length - limit) };
 }
