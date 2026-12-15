@@ -20,6 +20,14 @@ import { normalizeEngagementAttendanceLog } from "@/utils/engagementAttendanceMa
 import { resolveAttendanceSubmitError } from "@/utils/attendanceSubmitError";
 import { uploadFileViaPresign } from "@/utils/presignedFileUpload";
 import {
+    ATTENDANCE_EVIDENCE_MAX_FILES,
+    ATTENDANCE_EVIDENCE_MULTIPART_PATH,
+    ATTENDANCE_EVIDENCE_PRESIGN_PATH,
+    addEvidenceFiles,
+    evidenceSizeLabel,
+    uploadProgressLabel,
+} from "@/utils/attendanceEvidenceFiles";
+import {
     ATTENDANCE_DESCRIPTION_MAX_CHARS,
     ATTENDANCE_DESCRIPTION_MAX_WORDS,
     MAX_DAILY_ATTENDANCE_HOURS,
@@ -167,7 +175,14 @@ export default function AttendanceForm({
     const { data: reportData, updateSection } = useReportForm();
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
-    const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+    const [evidenceFiles, setEvidenceFiles] = useState<File[]>([]);
+    /** While saving: which file is uploading and how far it is. */
+    const [uploadProgress, setUploadProgress] = useState<{ index: number; total: number; fraction: number } | null>(null);
+    const pickEvidence = (picked: FileList | null) => {
+        const { files, rejected } = addEvidenceFiles(evidenceFiles, Array.from(picked ?? []));
+        setEvidenceFiles(files);
+        for (const message of rejected) toast.error(message, { duration: 7000 });
+    };
     const [pinnedAddress, setPinnedAddress] = useState("");
     const [mounted, setMounted] = React.useState(false);
     const [formData, setFormData] = useState({
@@ -282,7 +297,7 @@ export default function AttendanceForm({
             activity_type:
                 formData.activityType === "Other" ? formData.otherActivity : formData.activityType,
             description: formData.description,
-            evidence_file: evidenceFile || undefined,
+            evidence_file: evidenceFiles[0] || undefined,
             hours: numericHours,
             participantId: activeParticipantId,
             location_pin: formData.locationPin || undefined,
@@ -307,20 +322,30 @@ export default function AttendanceForm({
                     return;
                 }
 
-                let presignedEvidenceUrl: string | undefined;
-                if (evidenceFile) {
+                // Each file uploads in turn (large videos in parts, retried on a dropped connection).
+                const evidenceUrls: string[] = [];
+                for (const [index, file] of evidenceFiles.entries()) {
+                    setUploadProgress({ index, total: evidenceFiles.length, fraction: 0 });
                     try {
-                        presignedEvidenceUrl = await uploadFileViaPresign("/api/v1/engagement/attendance/evidence/presign", evidenceFile);
+                        evidenceUrls.push(
+                            await uploadFileViaPresign(ATTENDANCE_EVIDENCE_PRESIGN_PATH, file, {
+                                multipartBasePath: ATTENDANCE_EVIDENCE_MULTIPART_PATH,
+                                onProgress: (fraction) => setUploadProgress({ index, total: evidenceFiles.length, fraction }),
+                            }),
+                        );
                     } catch (uploadErr) {
+                        setUploadProgress(null);
                         const message =
                             uploadErr instanceof Error
                                 ? uploadErr.message
-                                : "Could not upload photo. Try a smaller image or save without evidence.";
+                                : `Could not upload "${file.name}". Try again, or remove it and save the rest.`;
                         setSubmitError(message);
                         toast.error(message, { duration: 8000 });
                         return;
                     }
                 }
+                setUploadProgress(null);
+                const presignedEvidenceUrl: string | undefined = evidenceUrls[0];
 
                 const payload = {
                     participantId: realId,
@@ -336,6 +361,7 @@ export default function AttendanceForm({
                     sessionHours: numericHours,
                     evidenceUploaded: Boolean(presignedEvidenceUrl),
                     evidenceUrl: presignedEvidenceUrl,
+                    evidenceUrls: evidenceUrls.length ? evidenceUrls : undefined,
                     locationPin: formData.locationPin || undefined,
                 };
 
@@ -369,6 +395,7 @@ export default function AttendanceForm({
                                 (saved as { evidenceUrl?: string }).evidenceUrl ||
                                 newEntry.evidence_file ||
                                 undefined,
+                            evidence_urls: evidenceUrls,
                         };
                     }
                 } catch {
@@ -386,7 +413,7 @@ export default function AttendanceForm({
                 description: "",
                 otherActivity: "",
             });
-            setEvidenceFile(null);
+            setEvidenceFiles([]);
         } catch (error) {
             const message =
                 error instanceof Error && error.message.trim()
@@ -396,6 +423,7 @@ export default function AttendanceForm({
             toast.error(message, { duration: 8000 });
         } finally {
             setIsSubmitting(false);
+            setUploadProgress(null);
         }
     };
 
@@ -623,42 +651,82 @@ export default function AttendanceForm({
             {/* Supporting Evidence */}
             <div className="space-y-1.5">
                 <Label className={labelClass}>Supporting Evidence</Label>
-                {evidenceFile ? (
-                    <div className="flex items-center justify-between rounded-xl border border-[#cbe7e3] bg-[#e6f6f4] px-4 py-3">
-                        <div className="flex min-w-0 items-center gap-2">
-                            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0e7d74]" />
-                            <span className="truncate text-sm font-medium text-[#0f5e57]">
-                                {evidenceFile.name}
-                            </span>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setEvidenceFile(null)}
-                            className="shrink-0 text-[#0e7d74]/70 hover:text-[#0e7d74]"
-                            aria-label="Remove file"
-                        >
-                            <X className="h-4 w-4" />
-                        </button>
+                {evidenceFiles.length ? (
+                    <div className="space-y-2">
+                        {evidenceFiles.map((file, i) => (
+                            <div
+                                key={`${file.name}-${file.size}-${file.lastModified}`}
+                                className="flex items-center justify-between rounded-xl border border-[#cbe7e3] bg-[#e6f6f4] px-4 py-3"
+                            >
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0e7d74]" />
+                                    <span className="truncate text-sm font-medium text-[#0f5e57]">{file.name}</span>
+                                    <span className="shrink-0 text-[11px] text-[#0f5e57]/70">{evidenceSizeLabel(file.size)}</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setEvidenceFiles((list) => list.filter((_, j) => j !== i))}
+                                    disabled={isSubmitting}
+                                    className="shrink-0 text-[#0e7d74]/70 hover:text-[#0e7d74] disabled:opacity-40"
+                                    aria-label={`Remove ${file.name}`}
+                                >
+                                    <X className="h-4 w-4" />
+                                </button>
+                            </div>
+                        ))}
+                        {evidenceFiles.length < ATTENDANCE_EVIDENCE_MAX_FILES && !isSubmitting ? (
+                            <label className="relative flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#cbe7e3] bg-[#f5fbfa] px-4 py-3 text-sm font-semibold text-[#0e7d74] transition-colors hover:border-[#0e7d74] hover:bg-[#e6f6f4]/50">
+                                <input
+                                    type="file"
+                                    multiple
+                                    accept={REPORT_ATTACHMENT_ACCEPT}
+                                    onChange={(e) => {
+                                        pickEvidence(e.target.files);
+                                        e.target.value = "";
+                                    }}
+                                    className="absolute inset-0 z-10 cursor-pointer opacity-0"
+                                    data-testid="attendance-evidence-add-more"
+                                />
+                                <Upload className="h-4 w-4" />
+                                Add more files ({evidenceFiles.length}/{ATTENDANCE_EVIDENCE_MAX_FILES})
+                            </label>
+                        ) : null}
                     </div>
                 ) : (
                     <div className="relative">
                         <input
                             type="file"
+                            multiple
                             accept={REPORT_ATTACHMENT_ACCEPT}
-                            onChange={(e) => setEvidenceFile(e.target.files?.[0] || null)}
+                            onChange={(e) => {
+                                pickEvidence(e.target.files);
+                                e.target.value = "";
+                            }}
                             className="absolute inset-0 z-10 cursor-pointer opacity-0"
+                            data-testid="attendance-evidence-input"
                         />
                         <div className="flex flex-col items-center gap-1.5 rounded-xl border-2 border-dashed border-[#cbe7e3] bg-[#f5fbfa] px-4 py-8 text-center transition-colors hover:border-[#0e7d74] hover:bg-[#e6f6f4]/50">
                             <Upload className="h-5 w-5 text-[#0e7d74]" />
                             <span className="text-sm font-semibold text-slate-700">
-                                <span className="text-[#0e7d74]">📸 Attach photos</span> — JPG / PNG
+                                <span className="text-[#0e7d74]">📸 Attach photos, videos or documents</span>
                             </span>
                             <span className="text-[11px] text-slate-400">
-                                JPG, PNG, HEIC, WebP, PDF, Word
+                                Select several at once · up to {ATTENDANCE_EVIDENCE_MAX_FILES} files, 500 MB each · JPG, PNG, HEIC, video, PDF, Word
                             </span>
                         </div>
                     </div>
                 )}
+                {uploadProgress ? (
+                    <div className="space-y-1" role="status" aria-live="polite">
+                        <div className="h-2 overflow-hidden rounded-full bg-[#e6f6f4]">
+                            <div
+                                className="h-full rounded-full bg-[#0e7d74] transition-[width] duration-300"
+                                style={{ width: `${Math.round(uploadProgress.fraction * 100)}%` }}
+                            />
+                        </div>
+                        <p className="text-[11px] font-semibold text-[#0f5e57]">{uploadProgressLabel(uploadProgress)}</p>
+                    </div>
+                ) : null}
             </div>
 
             {/* Submit */}

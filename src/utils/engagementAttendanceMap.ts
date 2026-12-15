@@ -1,3 +1,4 @@
+import { attendanceEvidenceList } from "@/utils/attendanceEvidenceFiles";
 /**
  * Normalize engagement attendance API rows (camelCase or snake_case) for tables + report context.
  */
@@ -81,6 +82,7 @@ export function normalizeEngagementAttendanceLog(
         participantId,
         evidence_file:
             evidenceUrlStr ?? (evidenceUploaded ? true : undefined),
+        evidence_urls: attendanceEvidenceList(e),
         approval_status: (e.approval_status ?? e.approvalStatus ?? null) as string | null,
         approval_remark,
         assigned_approver_type: (e.assigned_approver_type ?? e.assignedApproverType ?? null) as string | null,

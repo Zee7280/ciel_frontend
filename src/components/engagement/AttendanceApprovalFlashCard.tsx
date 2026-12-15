@@ -11,6 +11,7 @@ import {
     XCircle,
 } from "lucide-react";
 import clsx from "clsx";
+import { attendanceEvidenceList } from "@/utils/attendanceEvidenceFiles";
 import { normalizeEngagementAttendanceLog } from "@/utils/engagementAttendanceMap";
 
 type PendingRow = Record<string, unknown>;
@@ -124,6 +125,7 @@ export default function AttendanceApprovalFlashCard({
                 ? row.evidence_file.trim()
                 : "";
         const evidenceUrl = fromRow || (rawUrl.startsWith("http") ? rawUrl : "");
+        const evidenceUrls = evidenceUrl ? [evidenceUrl, ...attendanceEvidenceList(raw).filter((u) => u !== evidenceUrl)] : [];
         const st = pickStr(row.start_time);
         const et = pickStr(row.end_time);
         const t1 = formatDisplayTimeSegment(st) || st;
@@ -132,6 +134,7 @@ export default function AttendanceApprovalFlashCard({
             id,
             who,
             evidenceUrl,
+            evidenceUrls,
             workType: pickStr(row.activity_type) || "Session",
             desc: pickStr(row.description),
             dateLabel: formatDisplayDate(pickStr(row.date)),
@@ -245,15 +248,20 @@ export default function AttendanceApprovalFlashCard({
                     )}
 
                     {card.evidenceUrl ? (
-                        <a
-                            href={card.evidenceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-center gap-2 rounded-[14px] border border-[#cbe7e3] bg-[#e6f6f4] px-4 py-3 text-[12px] font-extrabold text-[#0e7d74] transition hover:bg-[#d8f0ed]"
-                        >
-                            <ExternalLink className="h-4 w-4" />
-                            Open evidence photo
-                        </a>
+                        <div className="space-y-1.5" data-testid="attendance-flashcard-evidence">
+                            {card.evidenceUrls.map((url, i) => (
+                                <a
+                                    key={url}
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center justify-center gap-2 rounded-[14px] border border-[#cbe7e3] bg-[#e6f6f4] px-4 py-3 text-[12px] font-extrabold text-[#0e7d74] transition hover:bg-[#d8f0ed]"
+                                >
+                                    <ExternalLink className="h-4 w-4" />
+                                    {card.evidenceUrls.length > 1 ? `Open evidence ${i + 1} of ${card.evidenceUrls.length}` : "Open evidence photo"}
+                                </a>
+                            ))}
+                        </div>
                     ) : (
                         <div className="flex items-center justify-center gap-2 rounded-[14px] border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] font-extrabold text-amber-800">
                             <AlertTriangle className="h-4 w-4 shrink-0" />

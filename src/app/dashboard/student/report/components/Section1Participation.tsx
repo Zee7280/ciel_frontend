@@ -1089,20 +1089,24 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
     };
 
     /** V19 item 08 — persist an uploaded photo / document on a session saved without evidence. */
-    const handleAttachEvidence = async (entryId: string, evidenceUrl: string) => {
+    const handleAttachEvidence = async (entryId: string, evidence: string | string[]) => {
         const entry = attendanceLogs.find((l: any) => l.id === entryId);
         if (!entry) return;
         const realId = attendanceEntrySeatId(entry, participantId);
         if (!realId) return;
+        const added = (Array.isArray(evidence) ? evidence : [evidence]).filter(Boolean);
+        if (!added.length) return;
         const res = await authenticatedFetch(`/api/v1/engagement/${realId}/attendance/${entryId}/evidence`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ evidenceUrl }),
+            body: JSON.stringify({ evidenceUrl: added[0], evidenceUrls: added }),
         });
         if (res && res.ok) {
+            const body = await res.json().catch(() => null);
+            const saved: string[] = Array.isArray(body?.data?.evidenceUrls) ? body.data.evidenceUrls : added;
             updateSection('section1', {
                 attendance_logs: attendanceLogs.map((l: any) =>
-                    l.id === entryId ? { ...l, evidence_file: evidenceUrl, evidence_url: evidenceUrl } : l,
+                    l.id === entryId ? { ...l, evidence_file: saved[0], evidence_url: saved[0], evidence_urls: saved } : l,
                 ),
             });
             toast.success("Evidence attached to the session.");

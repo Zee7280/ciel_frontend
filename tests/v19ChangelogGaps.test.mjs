@@ -30,7 +30,9 @@ test("item 08: Section 1 shows the banner and the card offers 'Add evidence' thr
     assert.match(s1, /onAttachEvidence=\{handleAttachEvidence\}/);
     const table = read("src/app/dashboard/student/engagement/components/AttendanceSummaryTable.tsx");
     assert.match(table, /attendance-no-evidence/);
-    assert.match(table, /uploadFileViaPresign\("\/api\/v1\/engagement\/attendance\/evidence\/presign"/);
+    // The presign path now lives in one constant shared with the attendance form.
+    assert.match(table, /uploadFileViaPresign\(ATTENDANCE_EVIDENCE_PRESIGN_PATH, file/);
+    assert.match(read("src/utils/attendanceEvidenceFiles.ts"), /"\/api\/v1\/engagement\/attendance\/evidence\/presign"/);
     const chrome = read("src/app/dashboard/student/report/ReportFormChrome.tsx");
     assert.match(chrome, /evidenceBackedHours/, "summary no longer calls every logged hour evidence-backed");
 });

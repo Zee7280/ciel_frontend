@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { authenticatedFetch } from "@/utils/api";
 import { toast } from "sonner";
+import { attendanceEvidenceList } from "@/utils/attendanceEvidenceFiles";
 import { normalizeEngagementAttendanceLog } from "@/utils/engagementAttendanceMap";
 import { extractPendingAttendanceRows } from "@/utils/engagementPendingAttendanceResponse";
 import clsx from "clsx";
@@ -106,6 +107,27 @@ function formatDisplayTimeSegment(raw: string): string {
     if (h === 0) h = 12;
     else if (h > 12) h -= 12;
     return `${h}:${min} ${ap}`;
+}
+
+/** The session's other evidence files (the first opens from "View"). */
+function MoreEvidenceLinks({ urls }: { urls: string[] }) {
+    return (
+        <span className="ml-1 inline-flex flex-wrap items-center gap-1 align-middle" data-testid="attendance-more-evidence">
+            {urls.map((url, i) => (
+                <a
+                    key={url}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Open evidence file ${i + 2}`}
+                    className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-200"
+                >
+                    <ExternalLink className="h-2.5 w-2.5" aria-hidden />
+                    {i + 2}
+                </a>
+            ))}
+        </span>
+    );
 }
 
 export default function AttendancePendingQueuePanel({
@@ -582,6 +604,7 @@ export default function AttendancePendingQueuePanel({
                                 ? row.evidence_file.trim()
                                 : "";
                         const evidenceUrl = fromRow || (rawUrl.startsWith("http") ? rawUrl : "");
+                        const moreEvidence = attendanceEvidenceList(rawObj).filter((u) => u !== evidenceUrl);
                         const workType = pickStr(row.activity_type) || "—";
                         const desc = pickStr(row.description) || "—";
                         const st = pickStr(row.start_time);
@@ -662,6 +685,7 @@ export default function AttendancePendingQueuePanel({
                                             Missing
                                         </span>
                                     )}
+                                    {evidenceUrl && moreEvidence.length ? <MoreEvidenceLinks urls={moreEvidence} /> : null}
                                 </div>
 
                                 <div className="mt-3 border-t border-slate-100 pt-3">
@@ -795,6 +819,7 @@ export default function AttendancePendingQueuePanel({
                                         ? row.evidence_file.trim()
                                         : "";
                                 const evidenceUrl = fromRow || (rawUrl.startsWith("http") ? rawUrl : "");
+                                const moreEvidence = attendanceEvidenceList(rawObj).filter((u) => u !== evidenceUrl);
                                 const workType = pickStr(row.activity_type) || "—";
                                 const desc = pickStr(row.description) || "—";
                                 const st = pickStr(row.start_time);
@@ -909,6 +934,7 @@ export default function AttendancePendingQueuePanel({
                                                     Missing
                                                 </span>
                                             )}
+                                            {evidenceUrl && moreEvidence.length ? <MoreEvidenceLinks urls={moreEvidence} /> : null}
                                         </td>
                                         <td className="min-w-[248px] px-3 py-3.5 align-top sm:px-4">
                                             <div

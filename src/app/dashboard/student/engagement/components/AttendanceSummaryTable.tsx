@@ -8,6 +8,7 @@ import {
     MessageSquareText,
     ExternalLink,
     FileImage,
+    FileVideo,
     FileText,
     ImagePlus,
     Loader2,
@@ -16,6 +17,14 @@ import {
 import clsx from "clsx";
 import { toast } from "sonner";
 import { uploadFileViaPresign } from "@/utils/presignedFileUpload";
+import { REPORT_ATTACHMENT_ACCEPT } from "@/utils/reportAttachmentAccept";
+import {
+    ATTENDANCE_EVIDENCE_MULTIPART_PATH,
+    ATTENDANCE_EVIDENCE_PRESIGN_PATH,
+    addEvidenceFiles,
+    attendanceEvidenceList,
+    uploadProgressLabel,
+} from "@/utils/attendanceEvidenceFiles";
 
 /** "09:00" (24h, from a native <input type="time">) → "9:00 AM" — this table previously rendered
  * the raw 24h value verbatim (e.g. "14:30 – 17:00"). */
@@ -175,10 +184,11 @@ function isOpaqueUploadName(name: string): boolean {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(base);
 }
 
-function evidenceFileKind(nameOrHref: string): "image" | "pdf" | "file" {
+function evidenceFileKind(nameOrHref: string): "image" | "pdf" | "video" | "file" {
     const lower = nameOrHref.toLowerCase().split("?")[0];
     if (/\.(png|jpe?g|gif|webp|bmp|heic|svg)$/.test(lower)) return "image";
     if (/\.pdf$/.test(lower)) return "pdf";
+    if (/\.(mp4|m4v|mov|qt|webm|avi|mkv|wmv|flv|mpe?g|3gp)$/.test(lower)) return "video";
     return "file";
 }
 
@@ -188,13 +198,15 @@ function evidenceDisplayLabel(nameOrHref: string): string {
         const kind = evidenceFileKind(nameOrHref);
         if (kind === "image") return "Photo";
         if (kind === "pdf") return "PDF";
+        if (kind === "video") return "Video";
         return "File";
     }
     return raw.length > 28 ? `${raw.slice(0, 24)}…` : raw;
 }
 
-function EvidenceFileIcon({ kind, className }: { kind: "image" | "pdf" | "file"; className?: string }) {
+function EvidenceFileIcon({ kind, className }: { kind: "image" | "pdf" | "video" | "file"; className?: string }) {
     if (kind === "image") return <FileImage className={className} />;
+    if (kind === "video") return <FileVideo className={className} />;
     return <FileText className={className} />;
 }
 
@@ -213,7 +225,7 @@ function SessionCard({
     onDelete?: (id: string) => void;
     canDelete: boolean;
     /** V19 item 08: upload a photo / document for a session saved without evidence. */
-    onAttachEvidence?: (id: string, url: string) => Promise<void> | void;
+    onAttachEvidence?: (id: string, urls: string | string[]) => Promise<void> | void;
     canAttach?: boolean;
     isLocked: boolean;
     showVerificationStatus?: boolean;
@@ -225,6 +237,12 @@ function SessionCard({
     const locationText = pickEntryLocation(entry);
     const participantLabel = resolveParticipantDisplayName(entry.participantId, participantNames);
     const evidenceHref = resolveAttendanceEvidenceHref(entry.evidence_file, entry);
+    // Several files per session: every link, first one first (older rows carry just one).
+    const evidenceHrefs = (() => {
+        const list = attendanceEvidenceList(entry as unknown as Record<string, unknown>);
+        return evidenceHref && !list.includes(evidenceHref) ? [evidenceHref, ...list] : list;
+    })();
+    const [attachProgress, setAttachProgress] = React.useState<string>("");
     const localFile = isNativeFile(entry.evidence_file);
     const rejected = isRejectedEntry(entry);
     const showDelete = !isLocked && canDelete && !!onDelete;
@@ -236,18 +254,29 @@ function SessionCard({
     const missingEvidence = !hasEvidence && !rejected && !frozenByReviewer;
     const showAttach = missingEvidence && !isLocked && !!canAttach && !!onAttachEvidence;
     const handleEvidencePicked = async (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
+        const { files, rejected: tooMany } = addEvidenceFiles([], Array.from(event.target.files ?? []));
         event.target.value = "";
-        if (!file || !onAttachEvidence) return;
+        for (const message of tooMany) toast.error(message, { duration: 7000 });
+        if (!files.length || !onAttachEvidence) return;
         setAttaching(true);
         try {
-            const url = await uploadFileViaPresign("/api/v1/engagement/attendance/evidence/presign", file);
-            await onAttachEvidence(entry.id, url);
+            const urls: string[] = [];
+            for (const [index, file] of files.entries()) {
+                setAttachProgress(uploadProgressLabel({ index, total: files.length, fraction: 0 }));
+                urls.push(
+                    await uploadFileViaPresign(ATTENDANCE_EVIDENCE_PRESIGN_PATH, file, {
+                        multipartBasePath: ATTENDANCE_EVIDENCE_MULTIPART_PATH,
+                        onProgress: (fraction) => setAttachProgress(uploadProgressLabel({ index, total: files.length, fraction })),
+                    }),
+                );
+            }
+            await onAttachEvidence(entry.id, urls);
         } catch (err) {
-            const message = err instanceof Error ? err.message : "Could not upload the evidence file. Try a smaller image.";
+            const message = err instanceof Error ? err.message : "Could not upload the evidence file. Try again.";
             toast.error(message, { duration: 8000 });
         } finally {
             setAttaching(false);
+            setAttachProgress("");
         }
     };
     const showApproval = showVerificationStatus
@@ -355,21 +384,26 @@ function SessionCard({
                         </p>
                     ) : null}
 
-                    {evidenceHref ? (
-                        <a
-                            href={evidenceHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Open file"
-                            className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-indigo-100 bg-indigo-50/70 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-50 hover:text-indigo-900"
-                        >
-                            <EvidenceFileIcon
-                                kind={evidenceFileKind(evidenceHref)}
-                                className="h-3.5 w-3.5 shrink-0"
-                            />
-                            <span>{evidenceDisplayLabel(evidenceHref)}</span>
-                            <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-70" />
-                        </a>
+                    {evidenceHrefs.length ? (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="attendance-evidence-links">
+                            {evidenceHrefs.map((href) => (
+                                <a
+                                    key={href}
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Open file"
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-100 bg-indigo-50/70 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-50 hover:text-indigo-900"
+                                >
+                                    <EvidenceFileIcon
+                                        kind={evidenceFileKind(href)}
+                                        className="h-3.5 w-3.5 shrink-0"
+                                    />
+                                    <span>{evidenceDisplayLabel(href)}</span>
+                                    <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                                </a>
+                            ))}
+                        </div>
                     ) : localFile ? (
                         <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600">
                             <EvidenceFileIcon
@@ -394,7 +428,8 @@ function SessionCard({
                                     <input
                                         ref={fileInputRef}
                                         type="file"
-                                        accept="image/*,application/pdf"
+                                        multiple
+                                        accept={REPORT_ATTACHMENT_ACCEPT}
                                         className="hidden"
                                         onChange={handleEvidencePicked}
                                     />
@@ -405,7 +440,7 @@ function SessionCard({
                                         className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
                                     >
                                         {attaching ? <Loader2 className="h-3 w-3 animate-spin" /> : <ImagePlus className="h-3 w-3" />}
-                                        {attaching ? "Uploading…" : "Add evidence"}
+                                        {attaching ? attachProgress || "Uploading…" : "Add evidence"}
                                     </button>
                                 </>
                             ) : null}
@@ -444,7 +479,7 @@ export default function AttendanceSummaryTable({
     onDelete?: (id: string) => void;
     canDeleteEntry?: (entry: AttendanceEntry) => boolean;
     /** V19 item 08: called with the uploaded file URL; the caller persists it and refreshes the entry. */
-    onAttachEvidence?: (id: string, url: string) => Promise<void> | void;
+    onAttachEvidence?: (id: string, urls: string | string[]) => Promise<void> | void;
     /** Defaults to the delete rule (seat owner / proxy author). */
     canAttachEvidence?: (entry: AttendanceEntry) => boolean;
     isLocked?: boolean;
