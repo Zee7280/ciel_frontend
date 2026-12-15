@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { authenticatedFetch } from "@/utils/api";
 import { toast } from "sonner";
-import { Search } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import CourseworkCard from "@/components/ciel/CourseworkCard";
 import MeritModelPanel, { type MeritEntry } from "@/components/ciel/MeritModelPanel";
@@ -33,6 +32,9 @@ import { CourseworkNudgeButtons } from "@/components/ciel/coursework/CourseworkN
 import { TimeGreeting } from "@/utils/timeGreeting";
 import { readStoredCurrentUser } from "@/utils/currentUser";
 import { normalizeReviewStatus } from "@/utils/reviewQueue";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { courseworkFields } from "@/utils/facultyListFields";
 
 const BASE = "/dashboard/faculty/coursework-projects";
 const VIEWS = ["home", "review", "drafts", "wall", "ranker", "bench"] as const;
@@ -67,7 +69,11 @@ function FacultyCourseworkHub() {
     const [entries, setEntries] = useState<MeritEntry[]>([]);
     const [inProgress, setInProgress] = useState<MeritEntry[]>([]);
     const [loading, setLoading] = useState(true);
-    const [searchQuery, setSearchQuery] = useState("");
+    const cwFields = useMemo(() => courseworkFields<MeritEntry>(), []);
+    // One filter set per view: review queue, live drafts, impact wall.
+    const [reviewFiltersState, setReviewFiltersState] = useState<ListFilterValues>(() => emptyListFilterValues(courseworkFields<MeritEntry>()));
+    const [draftFilters, setDraftFilters] = useState<ListFilterValues>(() => emptyListFilterValues(courseworkFields<MeritEntry>()));
+    const [wallFilters, setWallFilters] = useState<ListFilterValues>(() => emptyListFilterValues(courseworkFields<MeritEntry>()));
     const [reviewingId, setReviewingId] = useState<string | null>(null);
     const [reviewTab, setReviewTab] = useState<ReviewTab>("pending");
     const [firstName, setFirstName] = useState("");
@@ -171,22 +177,14 @@ function FacultyCourseworkHub() {
     const ay = currentAcademicYear();
     const pubsLeft = graderRuns?.unlimited ? "∞" : String(Math.max(0, (graderRuns?.limit ?? 3) - (graderRuns?.used ?? 0)));
 
-    const matchesSearch = (entry: MeritEntry) => {
-        const q = searchQuery.toLowerCase();
-        if (!q) return true;
-        return (
-            entry.student?.name?.toLowerCase().includes(q) ||
-            entry.student?.email?.toLowerCase().includes(q) ||
-            entry.projectTitle?.toLowerCase().includes(q) ||
-            entry.course?.toLowerCase().includes(q)
-        );
-    };
-    const filteredApproved = approved.filter(matchesSearch);
-    const reviewPool =
+    const filteredApproved = applyListFilters(approved, cwFields, wallFilters);
+    const reviewTabPool =
         reviewTab === "pending" ? pending
             : reviewTab === "revision" ? revision
               : reviewTab === "rejected" ? rejected
                 : underReview;
+    const reviewPool = applyListFilters(reviewTabPool, cwFields, reviewFiltersState);
+    const shownDrafts = applyListFilters(inProgress, cwFields, draftFilters);
 
     const reviewFilters = [
         `Pending · ${pending.length}`,
@@ -342,6 +340,17 @@ function FacultyCourseworkHub() {
                             else setReviewTab("all");
                         }}
                     />
+                    {underReview.length ? (
+                        <ListFilterPanel
+                            rows={reviewTabPool}
+                            fields={cwFields}
+                            value={reviewFiltersState}
+                            onChange={setReviewFiltersState}
+                            shown={reviewPool.length}
+                            title="Filter submitted cards"
+                            testId="faculty-coursework-review-filters"
+                        />
+                    ) : null}
                     <div className="mb-4 rounded-[15px] border border-[#d5eee8] bg-[#eef8f6] px-4 py-3 text-[11px] leading-relaxed text-[#4b6f68]">
                         🔒 The AI score is visible to you, the university and CIEL PK at review stage — <b>not to the student</b>. Approval publishes the <b>final</b> score with your comment to everyone.
                     </div>
@@ -355,7 +364,9 @@ function FacultyCourseworkHub() {
                             emptyMessage={
                                 reviewPool.length === 0 && underReview.length === 0
                                     ? "No submitted cards waiting for your approval."
-                                    : "Nothing here."
+                                    : reviewTabPool.length
+                                      ? "No card matches these filters."
+                                      : "Nothing here."
                             }
                         />
                     )}
@@ -373,11 +384,26 @@ function FacultyCourseworkHub() {
                     ) : inProgress.length === 0 ? (
                         <EmptyDeck message="No drafts in progress. New student records appear here the moment they start typing." />
                     ) : (
-                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                            {inProgress.map((entry) => (
-                                <LiveDraftCard key={entry.id} entry={entry} />
-                            ))}
-                        </div>
+                        <>
+                            <ListFilterPanel
+                                rows={inProgress}
+                                fields={cwFields}
+                                value={draftFilters}
+                                onChange={setDraftFilters}
+                                shown={shownDrafts.length}
+                                title="Filter live drafts"
+                                testId="faculty-coursework-draft-filters"
+                            />
+                            {shownDrafts.length === 0 ? (
+                                <EmptyDeck message="No draft matches these filters." />
+                            ) : (
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                    {shownDrafts.map((entry) => (
+                                        <LiveDraftCard key={entry.id} entry={entry} />
+                                    ))}
+                                </div>
+                            )}
+                        </>
                     )}
                 </div>
             )}
@@ -388,20 +414,21 @@ function FacultyCourseworkHub() {
                         title="Faculty Impact Wall"
                         subtitle="Live on the student's wall, your wall, the university and CIEL PK."
                     />
-                    <div className="relative mb-3 max-w-sm">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Search by student, course, or title…"
-                            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 outline-none focus:border-blue-400"
+                    {approved.length ? (
+                        <ListFilterPanel
+                            rows={approved}
+                            fields={cwFields}
+                            value={wallFilters}
+                            onChange={setWallFilters}
+                            shown={filteredApproved.length}
+                            title="Filter approved coursework"
+                            testId="faculty-coursework-wall-filters"
                         />
-                    </div>
+                    ) : null}
                     {loading ? (
                         <DeckSkeleton />
                     ) : filteredApproved.length === 0 ? (
-                        <EmptyDeck message={approved.length === 0 ? "Approve at least one submitted card to see it here." : "No reports match your search."} />
+                        <EmptyDeck message={approved.length === 0 ? "Approve at least one submitted card to see it here." : "No coursework matches these filters."} />
                     ) : (
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                             {filteredApproved.map((entry) => (

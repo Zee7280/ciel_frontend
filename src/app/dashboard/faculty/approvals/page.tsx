@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle, XCircle, Eye, Filter, History, Loader2 } from "lucide-react";
+import { CheckCircle, XCircle, Eye, History, Loader2 } from "lucide-react";
 import { authenticatedFetch } from "@/utils/api";
 import { Button } from "@/app/dashboard/student/report/components/ui/button";
 import { Badge } from "@/app/dashboard/student/report/components/ui/badge";
@@ -34,6 +34,9 @@ import OpportunityApprovalCard, { buildOpportunityApprovalModel } from "@/compon
 import { ApprovalFollowUpActions, ContactStudentActions } from "@/components/ciel/community-service/ApprovalFollowUpActions";
 import { CommunityCrumb, HubBackButton, HubTabs } from "@/components/ciel/community-service/CommunityServiceHubChrome";
 import { MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { opportunityApprovalFields } from "@/utils/facultyListFields";
 
 /** Faculty is reviewing a student-created opportunity here, so — unlike the Create Opportunity
  * tab's "my own opportunity" pipeline — the Faculty line itself is shown as a real, live stage. */
@@ -124,7 +127,8 @@ export default function FacultyApprovalsPage() {
     const [linkedDrafts, setLinkedDrafts] = useState<FacultyApprovalRow[]>([]);
     const [revisionProjects, setRevisionProjects] = useState<FacultyApprovalRow[]>([]);
     const [justApproved, setJustApproved] = useState<FacultyApprovalRow[]>([]);
-    const [search, setSearch] = useState("");
+    const fields = useMemo(() => opportunityApprovalFields<FacultyApprovalRow>(), []);
+    const [filters, setFilters] = useState<ListFilterValues>(() => emptyListFilterValues(opportunityApprovalFields<FacultyApprovalRow>()));
     const [isLoading, setIsLoading] = useState(true);
 
     const [detailOpen, setDetailOpen] = useState(false);
@@ -265,24 +269,7 @@ export default function FacultyApprovalsPage() {
                 ? revisionProjects
                 : historyProjects;
 
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        if (!q) return visibleList;
-        return visibleList.filter((p) => {
-            const hay = [
-                p.projectTitle,
-                p.studentName,
-                p.studentId,
-                p.studentEmail || "",
-                p.publicCode || "",
-                p.currentlyWith || "",
-                p.opportunityStatus || "",
-            ]
-                .join(" ")
-                .toLowerCase();
-            return hay.includes(q);
-        });
-    }, [visibleList, search]);
+    const filtered = useMemo(() => applyListFilters(visibleList, fields, filters), [visibleList, fields, filters]);
 
     useEffect(() => {
         if (typeof window === "undefined") return;
@@ -455,18 +442,15 @@ export default function FacultyApprovalsPage() {
                 onChange={(id) => setTab(id as typeof tab)}
             />
 
-            <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="relative flex-1">
-                    <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search by student name, ID, or email..."
-                        className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
-                    />
-                </div>
-            </div>
+            <ListFilterPanel
+                rows={visibleList}
+                fields={fields}
+                value={filters}
+                onChange={setFilters}
+                shown={filtered.length}
+                title="Filter opportunities"
+                testId="faculty-approval-filters"
+            />
 
             <div className="grid gap-6">
                 {tab === "pending" && justApproved.length > 0

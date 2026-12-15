@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { authenticatedFetch } from "@/utils/api";
 import type { FypEntry } from "@/utils/fypTypes";
 import { toast } from "sonner";
-import { Search } from "lucide-react";
 import { type FypMeritEntry } from "@/components/ciel/FypMeritPanel";
 import FypRankingStudio, { currentAcademicYear } from "@/components/ciel/FypRankingStudio";
 import FacultyFypFlashcardModal, {
@@ -19,6 +18,9 @@ import FacultyFypDetailedReview from "@/components/ciel/FacultyFypDetailedReview
 import { CourseworkCrumb, HubBackButton, PathSectionHead, ActionKpiGrid, WorkflowSteps, PathFilterBar, useFacultyHubView } from "@/components/ciel/coursework/CourseworkHubChrome";
 import { FACULTY_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero } from "@/components/ciel/dashboard/MockupChrome";
 import { isPathEntryApproved, isPathEntryWaiting, normalizeReviewStatus } from "@/utils/reviewQueue";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { fypFields } from "@/utils/facultyListFields";
 
 const FYP_VIEWS = ["home", "progress", "pending", "approved", "rank", "mine"] as const;
 type FacView = (typeof FYP_VIEWS)[number];
@@ -57,7 +59,8 @@ function FacultyFypThesisHub() {
     const [entries, setEntries] = useState<FypMeritEntry[]>([]);
     const [inProgress, setInProgress] = useState<FypMeritEntry[]>([]);
     const [loading, setLoading] = useState(true);
-    const [searchQuery, setSearchQuery] = useState("");
+    const fypFilterFields = useMemo(() => fypFields<FypMeritEntry>(), []);
+    const [fypFilters, setFypFilters] = useState<ListFilterValues>(() => emptyListFilterValues(fypFields<FypMeritEntry>()));
     const [reviewingId, setReviewingId] = useState<string | null>(null);
     const [reviewTab, setReviewTab] = useState<ReviewTab>("pending");
     const [openFlashcardId, setOpenFlashcardId] = useState<string | null>(null);
@@ -205,24 +208,17 @@ function FacultyFypThesisHub() {
     const ay = currentAcademicYear();
     const pubsLeft = graderRuns?.unlimited ? "∞" : String(Math.max(0, (graderRuns?.limit ?? 3) - (graderRuns?.used ?? 0)));
 
-    const matchesSearch = (entry: FypMeritEntry) => {
-        const q = searchQuery.toLowerCase();
-        if (!q) return true;
-        return (
-            entry.student?.name?.toLowerCase().includes(q) ||
-            entry.student?.email?.toLowerCase().includes(q) ||
-            entry.projectInfo?.title?.toLowerCase().includes(q) ||
-            entry.projectTitle?.toLowerCase().includes(q)
-        );
-    };
-    const filteredApproved = approved.filter(matchesSearch);
-    const filteredInProgress = inProgress.filter(matchesSearch);
+    const filteredApproved = applyListFilters(approved, fypFilterFields, fypFilters);
+    const filteredInProgress = applyListFilters(inProgress, fypFilterFields, fypFilters);
     const reviewPool =
         reviewTab === "pending" ? waiting
             : reviewTab === "revision" ? revision
               : reviewTab === "rejected" ? rejected
                 : [...waiting, ...revision, ...rejected];
-    const filteredReview = reviewPool.filter(matchesSearch);
+    const filteredReview = applyListFilters(reviewPool, fypFilterFields, fypFilters);
+    // The panel offers the values of the list on screen.
+    const fypViewRows = view === "progress" ? inProgress : view === "approved" ? approved : reviewPool;
+    const fypViewShown = view === "progress" ? filteredInProgress.length : view === "approved" ? filteredApproved.length : filteredReview.length;
     const openFlashcard =
         entries.find((e) => e.id === openFlashcardId) ||
         inProgress.find((e) => e.id === openFlashcardId) ||
@@ -322,17 +318,16 @@ function FacultyFypThesisHub() {
                     </>
                 )}
 
-                {(view === "progress" || view === "approved") && (
-                    <div className="relative max-w-sm">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Search by student or title…"
-                            className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 outline-none focus:border-blue-400"
-                        />
-                    </div>
+                {(view === "progress" || view === "approved" || view === "pending") && fypViewRows.length > 0 && (
+                    <ListFilterPanel
+                        rows={fypViewRows}
+                        fields={fypFilterFields}
+                        value={fypFilters}
+                        onChange={setFypFilters}
+                        shown={fypViewShown}
+                        title={view === "approved" ? "Filter verified FYP / theses" : view === "pending" ? "Filter submitted FYP / theses" : "Filter records in progress"}
+                        testId="faculty-fyp-filters"
+                    />
                 )}
 
                 {view === "mine" && (
@@ -427,7 +422,7 @@ function FacultyFypThesisHub() {
                             message={
                                 inProgress.length === 0
                                     ? "No Final Year Projects in progress."
-                                    : "No records match your search."
+                                    : "No records match these filters."
                             }
                         />
                     ) : (
@@ -493,7 +488,7 @@ function FacultyFypThesisHub() {
                             message={
                                 reviewPool.length === 0
                                     ? "Nothing here. Submitted records appear until you approve them."
-                                    : "No records match your search."
+                                    : "No records match these filters."
                             }
                         />
                     ) : (
@@ -525,7 +520,7 @@ function FacultyFypThesisHub() {
                             message={
                                 approved.length === 0
                                     ? "Approved records appear here after you sign them off."
-                                    : "No records match your search."
+                                    : "No records match these filters."
                             }
                         />
                     ) : (

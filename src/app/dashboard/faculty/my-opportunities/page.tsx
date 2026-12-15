@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { authenticatedFetch } from "@/utils/api";
-import { AlertTriangle, ChevronRight, Copy, Info, Loader2, MoreVertical, Pencil, Plus, Search, Users } from "lucide-react";
+import { AlertTriangle, ChevronRight, Copy, Info, Loader2, MoreVertical, Pencil, Plus, Users } from "lucide-react";
 import { getStoredCurrentUserEmail } from "@/utils/currentUser";
 import { toast } from "sonner";
 import {
@@ -17,6 +17,9 @@ import { extractFacultyMineOpportunityRows } from "@/utils/facultyMineOpportunit
 import OpportunityListFlashHead from "@/components/opportunities/OpportunityListFlashHead";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { HubBackButton } from "@/components/ciel/community-service/CommunityServiceHubChrome";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { myOpportunityFields } from "@/utils/facultyListFields";
 
 const PAGE_SIZE = 8;
 
@@ -173,7 +176,8 @@ function stepClass(tone: StepTone): string {
 export default function FacultyMyOpportunitiesPage() {
     const [rows, setRows] = useState<Row[]>([]);
     const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState("");
+    const oppFields = useMemo(() => myOpportunityFields<Row>(partnerLabel), []);
+    const [oppFilters, setOppFilters] = useState<ListFilterValues>(() => emptyListFilterValues(myOpportunityFields<Row>(partnerLabel)));
     const [tab, setTab] = useState<StatusTab>("all");
     const [newestFirst, setNewestFirst] = useState(true);
     const [page, setPage] = useState(1);
@@ -298,26 +302,22 @@ export default function FacultyMyOpportunitiesPage() {
     }, [rows]);
 
     const visibleRows = useMemo(() => {
-        const needle = search.trim().toLowerCase();
-        return rows
-            .filter((row) => (tab === "all" ? true : listTab(row) === tab))
-            .filter((row) => {
-                if (!needle) return true;
-                const hay = `${row.title} ${partnerLabel(row)} ${row.mode ?? ""}`.toLowerCase();
-                return hay.includes(needle);
-            })
-            .sort((a, b) => {
+        return applyListFilters(
+            rows.filter((row) => (tab === "all" ? true : listTab(row) === tab)),
+            oppFields,
+            oppFilters,
+        ).sort((a, b) => {
                 const ta = new Date(a.created_at || 0).getTime();
                 const tb = new Date(b.created_at || 0).getTime();
                 const na = Number.isFinite(ta) ? ta : 0;
                 const nb = Number.isFinite(tb) ? tb : 0;
                 return newestFirst ? nb - na : na - nb;
             });
-    }, [rows, search, tab, newestFirst]);
+    }, [rows, oppFields, oppFilters, tab, newestFirst]);
 
     useEffect(() => {
         setPage(1);
-    }, [tab, search, newestFirst]);
+    }, [tab, oppFilters, newestFirst]);
 
     const pageCount = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
     const safePage = Math.min(page, pageCount);
@@ -327,7 +327,7 @@ export default function FacultyMyOpportunitiesPage() {
         const group = duplicateGroups[0];
         if (!group) return;
         setTab("all");
-        setSearch(group[0].title);
+        setOppFilters({ ...emptyListFilterValues(oppFields), search: group[0].title });
         setHighlightIds(group.map((row) => row.id));
         requestAnimationFrame(() => {
             document.getElementById(`faculty-opp-${group[0].id}`)?.scrollIntoView({
@@ -393,15 +393,6 @@ export default function FacultyMyOpportunitiesPage() {
             ) : null}
 
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-                <label className="relative min-w-0 flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search your opportunities"
-                        className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 outline-none ring-teal-600/20 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2"
-                    />
-                </label>
                 <div className="flex flex-wrap items-center gap-1 rounded-full bg-slate-100 p-1">
                     {(
                         [
@@ -434,6 +425,18 @@ export default function FacultyMyOpportunitiesPage() {
                     <option value="oldest">Oldest first</option>
                 </select>
             </div>
+
+            {rows.length ? (
+                <ListFilterPanel
+                    rows={rows}
+                    fields={oppFields}
+                    value={oppFilters}
+                    onChange={setOppFilters}
+                    shown={visibleRows.length}
+                    title="Filter my opportunities"
+                    testId="faculty-my-opportunity-filters"
+                />
+            ) : null}
 
             {loading ? (
                 <div className="flex justify-center py-24">

@@ -27,12 +27,16 @@ import {
 import { formatDisplayId } from "@/utils/displayIds";
 import { FacultyOpportunityDetailBody } from "@/components/faculty/FacultyOpportunityDetailBody";
 import { HubBackButton } from "@/components/ciel/community-service/CommunityServiceHubChrome";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { joinApplicationFields } from "@/utils/facultyListFields";
 
 export default function FacultyJoinApplicationsPage() {
     const [tab, setTab] = useState<"pending" | "history">("pending");
     const [pendingRows, setPendingRows] = useState<OpportunityApplicationListRow[]>([]);
     const [historyRows, setHistoryRows] = useState<OpportunityApplicationListRow[]>([]);
-    const [search, setSearch] = useState("");
+    const fields = useMemo(() => joinApplicationFields<OpportunityApplicationListRow>(), []);
+    const [filters, setFilters] = useState<ListFilterValues>(() => emptyListFilterValues(joinApplicationFields<OpportunityApplicationListRow>()));
     const [isLoading, setIsLoading] = useState(true);
     const [approveSubmittingId, setApproveSubmittingId] = useState<string | null>(null);
     const [rejectOpen, setRejectOpen] = useState(false);
@@ -115,14 +119,7 @@ export default function FacultyJoinApplicationsPage() {
     }, []);
 
     const visible = tab === "pending" ? pendingRows : historyRows;
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        if (!q) return visible;
-        return visible.filter((r) => {
-            const teamHay = (r.teamMembers ?? []).map((m) => `${m.name} ${m.email}`).join(" ");
-            return [r.opportunityTitle, r.studentName, r.studentEmail, r.status, r.id, teamHay].join(" ").toLowerCase().includes(q);
-        });
-    }, [visible, search]);
+    const filtered = useMemo(() => applyListFilters(visible, fields, filters), [visible, fields, filters]);
 
     /** The API's own reason (e.g. already decided, secondary supervisor cannot decide), or the fallback. */
     const apiErrorMessage = async (res: Response | null, fallback: string): Promise<string> => {
@@ -218,15 +215,15 @@ export default function FacultyJoinApplicationsPage() {
                 </div>
             ) : null}
 
-            <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search by student, opportunity, or application id…"
-                    className="w-full px-4 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-                />
-            </div>
+            <ListFilterPanel
+                rows={visible}
+                fields={fields}
+                value={filters}
+                onChange={setFilters}
+                shown={filtered.length}
+                title={tab === "pending" ? "Filter pending applications" : "Filter application history"}
+                testId="faculty-join-filters"
+            />
 
             <div className="grid gap-6">
                 {isLoading ? (
@@ -235,8 +232,14 @@ export default function FacultyJoinApplicationsPage() {
                     </div>
                 ) : filtered.length === 0 ? (
                     <div className="text-center py-12 bg-white rounded-xl border border-dashed border-slate-300">
-                        <h3 className="text-lg font-bold text-slate-900">{tab === "pending" ? "No pending applications" : "No history yet"}</h3>
-                        <p className="text-slate-500">When students apply to opportunities where you are the listed faculty contact, they will show here.</p>
+                        <h3 className="text-lg font-bold text-slate-900">
+                            {visible.length ? "No application matches these filters" : tab === "pending" ? "No pending applications" : "No history yet"}
+                        </h3>
+                        <p className="text-slate-500">
+                            {visible.length
+                                ? "Change or reset the filters above."
+                                : "When students apply to opportunities where you are the listed faculty contact, they will show here."}
+                        </p>
                     </div>
                 ) : (
                     filtered.map((row) => (

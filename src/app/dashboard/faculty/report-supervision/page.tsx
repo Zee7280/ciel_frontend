@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { supervisionFields } from "@/utils/facultyListFields";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import {
@@ -20,6 +23,15 @@ export default function FacultyReportSupervisionPage() {
     const [data, setData] = useState<{ pending: FacultySupervisionRow[]; confirmed: FacultySupervisionRow[] } | null>(null);
     const [failed, setFailed] = useState(false);
     const [busyId, setBusyId] = useState<string | null>(null);
+    const pendingIds = useMemo(() => new Set((data?.pending ?? []).map((r) => r.participation_id)), [data]);
+    const fields = useMemo(
+        () => supervisionFields<FacultySupervisionRow>((row) => (pendingIds.has(row.participation_id) ? "pending" : "confirmed")),
+        [pendingIds],
+    );
+    const [filters, setFilters] = useState<ListFilterValues>(() => emptyListFilterValues(supervisionFields<FacultySupervisionRow>(() => "pending")));
+    const allRows = useMemo(() => [...(data?.pending ?? []), ...(data?.confirmed ?? [])], [data]);
+    const pendingShown = useMemo(() => applyListFilters(data?.pending ?? [], fields, filters), [data, fields, filters]);
+    const confirmedShown = useMemo(() => applyListFilters(data?.confirmed ?? [], fields, filters), [data, fields, filters]);
 
     const load = useCallback(async () => {
         const next = await fetchFacultySupervisionRequests();
@@ -72,12 +84,28 @@ export default function FacultyReportSupervisionPage() {
                 <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
             ) : (
                 <>
-                    <h2 className="mb-2 text-sm font-bold">Waiting for you ({data.pending.length})</h2>
-                    {data.pending.length === 0 ? (
-                        <p className="mb-6 rounded-xl border border-[#e2eaed] bg-white px-4 py-5 text-sm text-[#6b7c86]">No student is waiting for your confirmation.</p>
+                    {allRows.length ? (
+                        <ListFilterPanel
+                            rows={allRows}
+                            fields={fields}
+                            value={filters}
+                            onChange={setFilters}
+                            shown={pendingShown.length + confirmedShown.length}
+                            title="Filter supervision requests"
+                            testId="faculty-supervision-filters"
+                        />
+                    ) : null}
+                    <h2 className="mb-2 text-sm font-bold">
+                        Waiting for you ({pendingShown.length}
+                        {pendingShown.length !== data.pending.length ? ` of ${data.pending.length}` : ""})
+                    </h2>
+                    {pendingShown.length === 0 ? (
+                        <p className="mb-6 rounded-xl border border-[#e2eaed] bg-white px-4 py-5 text-sm text-[#6b7c86]">
+                            {data.pending.length ? "No waiting student matches these filters." : "No student is waiting for your confirmation."}
+                        </p>
                     ) : (
                         <ul className="mb-6 grid gap-3">
-                            {data.pending.map((row) => (
+                            {pendingShown.map((row) => (
                                 <li key={row.participation_id} className="rounded-xl border border-[#e2eaed] bg-white p-4 shadow-sm">
                                     <SupervisionRowBody row={row} />
                                     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -99,9 +127,15 @@ export default function FacultyReportSupervisionPage() {
 
                     {data.confirmed.length ? (
                         <>
-                            <h2 className="mb-2 text-sm font-bold">Recently confirmed</h2>
+                            <h2 className="mb-2 text-sm font-bold">
+                                Recently confirmed
+                                {confirmedShown.length !== data.confirmed.length ? ` (${confirmedShown.length} of ${data.confirmed.length})` : ""}
+                            </h2>
+                            {confirmedShown.length === 0 ? (
+                                <p className="rounded-xl border border-[#e2eaed] bg-white px-4 py-4 text-sm text-[#6b7c86]">No confirmed student matches these filters.</p>
+                            ) : null}
                             <ul className="grid gap-2">
-                                {data.confirmed.map((row) => (
+                                {confirmedShown.map((row) => (
                                     <li key={row.participation_id} className="rounded-xl border border-[#e2eaed] bg-[#fbfcfd] p-3">
                                         <SupervisionRowBody row={row} />
                                         <p className="mt-1 text-xs font-semibold text-[#0e7d74]">Confirmed {fmt(row.confirmed_at)}</p>

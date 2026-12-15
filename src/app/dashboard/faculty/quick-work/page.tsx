@@ -1,12 +1,12 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { QciOpenEventFaculty, QciOpenEventFacultyList } from "@/components/ciel/community-service/quick-work/open-event/QciOpenEventFaculty";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { QUICK_WORK_FACULTY_PENDING_EVENT, apiMessages, quickWorkApi, type FacultyQuickWorkQueue } from "@/utils/quickWorkApi";
-import { activityLabel, formatHours, shortDate } from "@/utils/quickWorkRules";
+import { activityLabel, formatHours, shortDate, type QuickWorkLog } from "@/utils/quickWorkRules";
 import {
     ConfirmDecisionDialog,
     EvidenceGallery,
@@ -15,6 +15,9 @@ import {
     QuickWorkStatusPill,
 } from "@/components/ciel/community-service/quick-work/QuickWorkShared";
 import { facultyQuestion, revisionReminder } from "@/utils/quickWorkReminders";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { qciFields } from "@/utils/facultyListFields";
 
 type Action = "approve" | "changes" | "reject";
 
@@ -72,7 +75,14 @@ function FacultyQuickWorkQueuePage() {
         };
     }, []);
 
-    const pending = queue?.pending ?? [];
+    const allPending = useMemo(() => queue?.pending ?? [], [queue]);
+    const allReviewed = useMemo(() => queue?.reviewed ?? [], [queue]);
+    // One filter panel for both lists (status tells them apart).
+    const fields = useMemo(() => qciFields<QuickWorkLog>(), []);
+    const [filters, setFilters] = useState<ListFilterValues>(() => emptyListFilterValues(qciFields<QuickWorkLog>()));
+    const allRows = useMemo<QuickWorkLog[]>(() => [...allPending, ...allReviewed], [allPending, allReviewed]);
+    const pending = useMemo(() => applyListFilters(allPending, fields, filters), [allPending, fields, filters]);
+    const reviewed = useMemo(() => applyListFilters(allReviewed, fields, filters), [allReviewed, fields, filters]);
 
     return (
         <div className="mx-auto min-w-0 max-w-[1100px] pb-16 text-[#16313d]">
@@ -97,9 +107,22 @@ function FacultyQuickWorkQueuePage() {
                 </div>
             ) : null}
 
+            {allRows.length ? (
+                <ListFilterPanel
+                    rows={allRows}
+                    fields={fields}
+                    value={filters}
+                    onChange={setFilters}
+                    shown={pending.length + reviewed.length}
+                    title="Filter Quick Community Impact"
+                    testId="faculty-qci-filters"
+                />
+            ) : null}
+
             <div className="mb-4 flex items-center justify-between gap-4">
                 <h2 className="text-[15px] font-semibold">
                     {pending.length} item{pending.length === 1 ? "" : "s"} awaiting review
+                    {pending.length !== allPending.length ? <span className="font-normal text-[#6b7c86]"> (of {allPending.length})</span> : null}
                 </h2>
             </div>
 
@@ -109,6 +132,10 @@ function FacultyQuickWorkQueuePage() {
                 </div>
             ) : pending.length ? (
                 pending.map((log) => <ReviewCard key={log.id} log={log} onDone={load} />)
+            ) : queue && allPending.length ? (
+                <div className="rounded-2xl border border-[#dcebee] bg-white px-6 py-8 text-center text-[13px] text-[#6b7c86]">
+                    No item awaiting review matches these filters.
+                </div>
             ) : queue ? (
                 <div className="rounded-2xl border border-[#dcebee] bg-white px-6 py-11 text-center text-[#6b7c86]">
                     <h3 className="mb-2 text-[15px] font-semibold text-[#16313d]">You’re all caught up.</h3>
@@ -120,9 +147,17 @@ function FacultyQuickWorkQueuePage() {
                 </div>
             ) : null}
 
-            {queue?.reviewed.length ? (
+            {allReviewed.length ? (
                 <section className="mt-8">
-                    <h2 className="mb-3 text-[15px] font-semibold">Recently reviewed</h2>
+                    <h2 className="mb-3 text-[15px] font-semibold">
+                        Recently reviewed
+                        {reviewed.length !== allReviewed.length ? (
+                            <span className="font-normal text-[#6b7c86]">
+                                {" "}
+                                ({reviewed.length} of {allReviewed.length})
+                            </span>
+                        ) : null}
+                    </h2>
                     <div className="overflow-x-auto rounded-2xl border border-[#dcebee] bg-white">
                         <table className="w-full min-w-[600px] border-collapse text-[13px]">
                             <thead>
@@ -134,7 +169,14 @@ function FacultyQuickWorkQueuePage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {queue.reviewed.map((r) => (
+                                {reviewed.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={4} className="px-5 py-6 text-center text-[#6b7c86]">
+                                            No reviewed record matches these filters.
+                                        </td>
+                                    </tr>
+                                ) : null}
+                                {reviewed.map((r) => (
                                     <tr key={r.id} className="border-b border-[#dcebee] align-top">
                                         <td className="px-5 py-3.5">
                                             <span className="font-semibold">{r.title}</span>

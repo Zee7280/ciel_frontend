@@ -18,6 +18,9 @@ import VentureMeritPanel, { type VentureMeritPanelEntry } from "@/components/cie
 import StartupBusinessWorkspace from "@/app/dashboard/student/paths/startup-business/StartupBusinessWorkspace";
 import VentureAiCriticalReviewPanel from "@/components/ciel/venture/VentureAiCriticalReviewPanel";
 import { analyseVentureCriticalReview } from "@/utils/ventureCriticalReview";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { ventureFields } from "@/utils/facultyListFields";
 
 const VENTURE_VIEWS = ["home", "pipeline", "wall", "rank", "myventures", "create", "record", "pending", "approved", "aireview", "aireport", "assessment"] as const;
 type FacView = (typeof VENTURE_VIEWS)[number];
@@ -257,7 +260,7 @@ function FacultyStartupBusinessHub() {
     const [loading, setLoading] = useState(true);
     const [reviewingId, setReviewingId] = useState<string | null>(null);
     const [pipeTab, setPipeTab] = useState<PipeTab>(initialTab);
-    const [query, setQuery] = useState("");
+    const [ventureFilters, setVentureFilters] = useState<ListFilterValues>(() => emptyListFilterValues(ventureFields<FacultyVenture>()));
     const [certifying, setCertifying] = useState(false);
 
     const myId = getStoredCurrentUserId();
@@ -356,20 +359,19 @@ function FacultyStartupBusinessHub() {
     }, [drafts, entries, own]);
     const inProcess = pipelineAll.filter((e) => pipeTabOf(e) === "just" || pipeTabOf(e) === "process" || pipeTabOf(e) === "revision");
 
-    const matchesQuery = (entry: FacultyVenture) => {
-        const q = query.trim().toLowerCase();
-        if (!q) return true;
-        return [entry.ventureName, studentName(entry), entry.student?.email, entry.ideaInfo?.sector, displayVentureId(entry)].join(" ").toLowerCase().includes(q);
-    };
-    const pipeRows = pipelineAll
-        .filter((e) => (pipeTab === "all" ? true : pipeTabOf(e) === pipeTab))
-        .filter(matchesQuery)
+    const ventureFilterFields = ventureFields<FacultyVenture>((e) => [studentName(e), displayVentureId(e)]);
+    const pipeRows = applyListFilters(
+        pipelineAll.filter((e) => (pipeTab === "all" ? true : pipeTabOf(e) === pipeTab)),
+        ventureFilterFields,
+        ventureFilters,
+    )
         .sort((a, b) => {
             const order: Record<string, number> = { under_review: 0, revision: 1, just: 2, process: 3, approved: 4, rejected: 5 };
             return (order[pipeTabOf(a)] ?? 9) - (order[pipeTabOf(b)] ?? 9) || overallPct(b) - overallPct(a);
         });
     const tabCount = (key: PipeTab) => (key === "all" ? pipelineAll.length : pipelineAll.filter((e) => pipeTabOf(e) === key).length);
     const wallApproved = [...approved, ...(own && isPathEntryApproved(own) && !approved.some((e) => e.id === own.id) ? [own] : [])];
+    const wallShown = applyListFilters(wallApproved, ventureFilterFields, ventureFilters);
     const openRecord = (id?: string) => `${VENTURE_BASE}?view=record&id=${encodeURIComponent(id || "")}`;
     const recordEntry = pipelineAll.find((e) => e.id === recordId) || null;
 
@@ -478,12 +480,17 @@ function FacultyStartupBusinessHub() {
                                 🏆 Run Startup Ranking
                             </a>
                         </div>
-                        <input
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            placeholder="Search my ventures…"
-                            className="mb-3 min-w-[170px] w-full rounded-xl border border-[#e3e9ee] px-3 py-2.5 text-sm"
-                        />
+                        {pipelineAll.length ? (
+                            <ListFilterPanel
+                                rows={pipelineAll}
+                                fields={ventureFilterFields}
+                                value={ventureFilters}
+                                onChange={setVentureFilters}
+                                shown={pipeRows.length}
+                                title="Filter ventures"
+                                testId="faculty-venture-filters"
+                            />
+                        ) : null}
                         <div className="mb-4 flex flex-wrap gap-2">
                             {PIPE_TABS.map((t) => (
                                 <button
@@ -541,11 +548,25 @@ function FacultyStartupBusinessHub() {
                         ) : wallApproved.length === 0 ? (
                             <div className="rounded-2xl border border-dashed border-[#e3e9ee] px-8 py-8 text-center text-[#5d6c78]">No approved ventures yet.</div>
                         ) : (
+                            <>
+                            <ListFilterPanel
+                                rows={wallApproved}
+                                fields={ventureFilterFields}
+                                value={ventureFilters}
+                                onChange={setVentureFilters}
+                                shown={wallShown.length}
+                                title="Filter approved ventures"
+                                testId="faculty-venture-wall-filters"
+                            />
                             <div className="grid grid-cols-1 gap-[18px] sm:grid-cols-2">
-                                {wallApproved.filter(matchesQuery).map((entry) => (
+                                {wallShown.map((entry) => (
                                     <WallCard key={entry.id} entry={entry} onOpen={() => { window.location.href = openRecord(entry.id); }} aiHref={openAiReport(entry.id)} />
                                 ))}
                             </div>
+                            {wallShown.length === 0 ? (
+                                <div className="rounded-2xl border border-dashed border-[#e3e9ee] px-8 py-6 text-center text-[#5d6c78]">No approved venture matches these filters.</div>
+                            ) : null}
+                            </>
                         )}
                         {rejected.length ? (
                             <>

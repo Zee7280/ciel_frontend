@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { facultyReportFields } from "@/utils/facultyListFields";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authenticatedFetch } from "@/utils/api";
-import { CheckCircle2, Clock, Eye, FileText, Loader2, Search, Lock } from "lucide-react";
+import { CheckCircle2, Clock, Eye, FileText, Loader2, Lock } from "lucide-react";
 import { toast } from "sonner";
 import clsx from "clsx";
 import { isFacultyCommunityLiveCard, isFacultyCommunityWaiting } from "@/utils/reviewQueue";
@@ -56,13 +59,20 @@ export default function FacultyStudentReportsPage() {
     const router = useRouter();
     const [reports, setReports] = useState<FacultyReportRow[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<ReportStatusFilter>("waiting");
-    const [searchQuery, setSearchQuery] = useState("");
+    const fields = useMemo(
+        () =>
+            facultyReportFields<FacultyReportRow>((row) =>
+                reportMatchesTab(row, "approved") ? "approved" : reportMatchesTab(row, "waiting") ? "waiting" : "",
+            ),
+        [],
+    );
+    // "Waiting for CIEL PK" stays the default view; ?tab=approved / all still work.
+    const [filters, setFilters] = useState<ListFilterValues>(() => ({ ...emptyListFilterValues(fields), status: "waiting" }));
 
     useEffect(() => {
         const next = new URLSearchParams(window.location.search).get("tab");
         if (next === "waiting" || next === "approved" || next === "all") {
-            setActiveTab(next);
+            setFilters((f) => ({ ...f, status: next === "all" ? "" : (next as ReportStatusFilter) }));
         }
     }, []);
 
@@ -159,21 +169,7 @@ export default function FacultyStudentReportsPage() {
         );
     };
 
-    const filteredReports = reports.filter((report) => {
-        const q = searchQuery.toLowerCase();
-        const matchesSearch =
-            report.student_name?.toLowerCase().includes(q) ||
-            report.student_email?.toLowerCase().includes(q) ||
-            report.project_title?.toLowerCase().includes(q) ||
-            (report.organization_name && report.organization_name.toLowerCase().includes(q));
-        return matchesSearch && reportMatchesTab(report, activeTab);
-    });
-
-    const statusOptions = [
-        { id: "waiting", label: "Waiting for CIEL PK" },
-        { id: "approved", label: "Approved" },
-        { id: "all", label: "All reports" },
-    ] as const;
+    const filteredReports = applyListFilters(reports, fields, filters);
 
     return (
         <div className="min-h-screen bg-[#f7f9fc] px-4 py-6 sm:px-6 lg:px-8">
@@ -190,36 +186,19 @@ export default function FacultyStudentReportsPage() {
                     </p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <div className="relative min-w-0 flex-1">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                            <input
-                                type="text"
-                                placeholder="Search by student, email, or project…"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-50"
-                            />
-                        </div>
-                        <select
-                            value={activeTab}
-                            onChange={(e) => setActiveTab(e.target.value as ReportStatusFilter)}
-                            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none sm:w-52"
-                        >
-                            {statusOptions.map((option) => (
-                                <option key={option.id} value={option.id}>
-                                    {option.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <p className="mt-3 text-xs text-slate-500">
-                        {loading
-                            ? "Loading reports…"
-                            : `${filteredReports.length} report${filteredReports.length === 1 ? "" : "s"} shown`}
-                    </p>
-                </div>
+                {loading ? (
+                    <p className="text-xs text-slate-500">Loading reports…</p>
+                ) : (
+                    <ListFilterPanel
+                        rows={reports}
+                        fields={fields}
+                        value={filters}
+                        onChange={setFilters}
+                        shown={filteredReports.length}
+                        title="Filter student reports"
+                        testId="faculty-report-filters"
+                    />
+                )}
 
                 {loading ? (
                     <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white py-20 shadow-sm">

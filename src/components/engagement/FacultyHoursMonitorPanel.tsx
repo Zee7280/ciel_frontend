@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { authenticatedFetch } from "@/utils/api";
 import { normalizeEngagementAttendanceLog } from "@/utils/engagementAttendanceMap";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { activeListFilterCount, applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { sessionLogFields } from "@/utils/facultyListFields";
 
 type TeamMember = {
     id: string;
@@ -126,6 +129,10 @@ export default function FacultyHoursMonitorPanel({
         () => Math.round(team.reduce((sum, m) => sum + m.hours, 0) * 10) / 10,
         [team],
     );
+    const logFields = useMemo(() => sessionLogFields<Record<string, unknown>>(), []);
+    const [logFilters, setLogFilters] = useState<ListFilterValues>(() => emptyListFilterValues(sessionLogFields<Record<string, unknown>>()));
+    const shownLogs = useMemo(() => applyListFilters(logs, logFields, logFilters), [logs, logFields, logFilters]);
+    const shownHours = useMemo(() => Math.round(shownLogs.reduce((sum, l) => sum + (Number(l.hours) || 0), 0) * 10) / 10, [shownLogs]);
 
     if (loading && logs.length === 0 && team.length === 0) {
         return (
@@ -185,7 +192,25 @@ export default function FacultyHoursMonitorPanel({
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <p className="border-b border-slate-100 px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     Session log
+                    {activeListFilterCount(logFilters) ? (
+                        <span className="ml-2 normal-case tracking-normal text-[#0e7d74]">
+                            {shownHours} hrs in {shownLogs.length} filtered session{shownLogs.length === 1 ? "" : "s"}
+                        </span>
+                    ) : null}
                 </p>
+                {logs.length ? (
+                    <div className="border-b border-slate-100 p-3">
+                        <ListFilterPanel
+                            rows={logs}
+                            fields={logFields}
+                            value={logFilters}
+                            onChange={setLogFilters}
+                            shown={shownLogs.length}
+                            title="Filter sessions"
+                            testId="faculty-session-filters"
+                        />
+                    </div>
+                ) : null}
                 {logs.length === 0 ? (
                     <p className="px-4 py-8 text-center text-sm text-slate-500">No hours logged yet. Sessions appear here in real time as students submit them.</p>
                 ) : (
@@ -201,7 +226,14 @@ export default function FacultyHoursMonitorPanel({
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {logs.map((log, i) => {
+                                {shownLogs.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
+                                            No session matches these filters.
+                                        </td>
+                                    </tr>
+                                ) : null}
+                                {shownLogs.map((log, i) => {
                                     const p = log.participant;
                                     const po = p && typeof p === "object" ? (p as Record<string, unknown>) : null;
                                     const name = pickStr(po?.fullName ?? po?.full_name ?? po?.name) || "Student";
