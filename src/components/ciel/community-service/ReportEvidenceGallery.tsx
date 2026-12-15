@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isTrustedFileUrl } from "@/utils/safeUrl";
 
 export type ReportEvidenceGalleryKind = "image" | "pdf" | "video" | "file";
 
@@ -202,7 +203,7 @@ export default function ReportEvidenceGallery({
                             <div className="relative aspect-[4/3] w-full bg-slate-100">
                                 {file.kind === "image" ? (
                                     <img src={file.url} alt={file.name} className="h-full w-full object-cover" />
-                                ) : file.kind === "pdf" ? (
+                                ) : file.kind === "pdf" && isTrustedFileUrl(file.url) ? (
                                     <iframe title={file.name} src={file.url} className="pointer-events-none h-full w-full bg-white" />
                                 ) : file.kind === "video" ? (
                                     <video src={file.url} className="h-full w-full object-cover" muted playsInline />
@@ -292,7 +293,7 @@ export default function ReportEvidenceGallery({
                                         onClick={() => setZoomed((z) => !z)}
                                         className={zoomed ? "mx-auto max-w-none cursor-zoom-out" : "max-h-[74vh] w-auto max-w-full cursor-zoom-in object-contain"}
                                     />
-                                ) : open.kind === "pdf" ? (
+                                ) : open.kind === "pdf" && isTrustedFileUrl(open.url) ? (
                                     <iframe title={open.name} src={open.url} className="h-[76vh] w-full rounded-lg bg-white" />
                                 ) : open.kind === "video" ? (
                                     <video key={open.url} src={open.url} className="max-h-[74vh] w-full" controls autoPlay playsInline />

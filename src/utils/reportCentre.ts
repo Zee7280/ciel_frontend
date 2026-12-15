@@ -687,7 +687,7 @@ export function reportCentreHref(row: ReportCentreRow): string {
 
 const csvCell = (value: unknown) => {
     const text = value === null || value === undefined ? "" : String(value);
-    return /[",\n\r]/.test(text) || /^[=+\-@]/.test(text) ? `"${text.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : text;
+    return /[",\n\r]/.test(text) || /^[=+\-@\t\r]/.test(text) ? `"${text.replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"` : text;
 };
 
 export const REPORT_CENTRE_CSV_HEADER = [

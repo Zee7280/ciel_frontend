@@ -1,0 +1,4 @@
+# Never upload local secrets when deploying from a working copy.
+.env
+.env.*
+*.pem

@@ -72,7 +72,8 @@ test("in-app notifications carry a link: student / faculty (shared page), partne
     assert.match(header, /const openNotification = \(notification: HeaderNotification\)/);
     assert.match(header, /onClick=\{\(\) => openNotification\(notification\)\}/);
     const util = read("src/utils/notificationLink.ts");
-    assert.match(util, /v\.startsWith\("\/"\) && !v\.startsWith\("\/\/"\)/, "only same-origin paths are linkable");
+    // Only same-origin paths are linkable (shared check in safeUrl.ts, tested in securityUrls.test.mjs).
+    assert.match(util, /isSafeInternalPath\(value\)/, "only same-origin paths are linkable");
 });
 
 test("printed detailed report: entry tables fit the page instead of being cut at the scroll edge", () => {

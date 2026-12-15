@@ -1,4 +1,5 @@
 import { FRONTEND_VERIFY_FACULTY_PATH, isFrontendVerificationPath } from "@/config/verification";
+import { isSafeInternalPath } from "@/utils/safeUrl";
 
 const FACULTY_APPROVALS_RESUME = "/dashboard/faculty/approvals?tab=pending";
 
@@ -10,14 +11,11 @@ function mapStoredFacultyVerifyToApprovals(url: string): string {
     return url;
 }
 
-/** Same-origin paths only — blocks open redirects. */
+/** Same-origin paths only — blocks open redirects (incl. `/\evil.com` and tab / newline tricks). */
 export function isSafeInternalReturnPath(path: string): boolean {
+    if (!isSafeInternalPath(path)) return false;
     const p = path.trim();
-    if (!p.startsWith("/")) return false;
-    if (p.startsWith("//")) return false;
-    if (p.includes("://")) return false;
-    if (p.includes("@")) return false;
-    return true;
+    return !p.includes("://") && !p.includes("@");
 }
 
 const STORAGE_KEY = "ciel_verification_return";

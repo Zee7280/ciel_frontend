@@ -18,6 +18,7 @@ import { investorTiles, type InvestorActivity } from "@/utils/investorActivity";
 import FounderIntroRequests from "@/components/ciel/venture/FounderIntroRequests";
 import { LEGACY_VENTURE_URL, SERVER_UPDATE_NEEDED, fetchLegacyVenture, isMissingRoute, ventureUrl } from "@/utils/ventureApi";
 import { canDeleteVenture, canWithdrawVenture, ventureBucket, ventureBucketStats } from "@/utils/ventureBuckets";
+import { escHtml } from "@/utils/escHtml";
 
 const BASE = "/dashboard/student/paths/startup-business";
 const WORKSPACE_HREF = `${BASE}?view=workspace`;
@@ -367,14 +368,14 @@ function ActivityLog({ rows, onOpen }: { rows: ActivityRow[]; onOpen?: (row: Act
 function downloadVentureCard(entry: HubVenture) {
     const title = entry.ventureName || "Venture Card";
     const id = displayVentureId(entry);
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${id} · Venture Card</title>
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escHtml(id)} · Venture Card</title>
 <style>body{font-family:Georgia,serif;max-width:820px;margin:24px auto;color:#14212b;padding:0 18px}h1{font-size:22px}p{line-height:1.5}small{color:#5d6c78}</style></head>
-<body><p><small>CIEL PK Venture Studio · Venture Card (flashcard) · ${id} · generated ${new Date().toISOString().slice(0, 16).replace("T", " ")} · no AI content</small></p>
-<h1>${title}</h1>
-<p><b>${id}</b> · ${entry.academicSetup?.university || ""} · ${ventureStatusLabel(entry).label}</p>
-<p><b>Problem</b><br>${entry.ideaInfo?.problem || "—"}</p>
-<p><b>Solution</b><br>${entry.solutionInfo?.solution || "—"}</p>
-<p><b>Traction</b><br>${tractionLine(entry) || "—"}</p>
+<body><p><small>CIEL PK Venture Studio · Venture Card (flashcard) · ${escHtml(id)} · generated ${new Date().toISOString().slice(0, 16).replace("T", " ")} · no AI content</small></p>
+<h1>${escHtml(title)}</h1>
+<p><b>${escHtml(id)}</b> · ${escHtml(entry.academicSetup?.university || "")} · ${escHtml(ventureStatusLabel(entry).label)}</p>
+<p><b>Problem</b><br>${escHtml(entry.ideaInfo?.problem || "—")}</p>
+<p><b>Solution</b><br>${escHtml(entry.solutionInfo?.solution || "—")}</p>
+<p><b>Traction</b><br>${escHtml(tractionLine(entry) || "—")}</p>
 </body></html>`;
     const blob = new Blob([html], { type: "text/html" });
     const url = URL.createObjectURL(blob);

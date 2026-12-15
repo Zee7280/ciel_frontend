@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import { evidenceKindFromMime, evidencePreviewKind, type EvidencePreviewKind } from "../../utils/evidencePreviewKind";
+import { isTrustedFileUrl } from "@/utils/safeUrl";
 
 const SNIFF_TIMEOUT_MS = 8000;
 
@@ -161,7 +162,8 @@ export function EvidenceMediaPreview({
         );
     }
 
-    if (url && kind === "pdf" && !failed) {
+    // Only our own storage is framed; any other link opens as a normal link (fallback below).
+    if (url && kind === "pdf" && !failed && isTrustedFileUrl(url)) {
         return (
             <div className="flex w-full flex-col items-center gap-2">
                 <iframe key={url} src={url} title={name} className="h-[70vh] w-full rounded-lg border border-slate-200 bg-white" />

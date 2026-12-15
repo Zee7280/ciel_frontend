@@ -51,6 +51,7 @@ import {
     type UniOppRow,
     type UniPipelineRow,
 } from "./useUniversityCommunityServiceData";
+import { escHtml } from "@/utils/escHtml";
 
 const CS_VIEWS = [
     "home",
@@ -281,8 +282,10 @@ function downloadText(filename: string, content: string, mime: string) {
     }, 800);
 }
 
+/** Quoted CSV cell; a value starting with = + - @ (or tab / CR) is prefixed with ' so Excel shows it as text. */
 function csvEscape(value: string) {
-    return `"${value.replace(/"/g, '""')}"`;
+    const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return `"${text.replace(/"/g, '""')}"`;
 }
 
 function universityMonitorMode(row: UniOppRow): "pending" | "revision" | "decided" | "waiting" {
@@ -541,10 +544,11 @@ export default function UniversityCommunityServiceHub() {
         );
         const header = ["Project", "ID", "Student", "Faculty", "Department", "CII", "Level", "Hours", "SDG"].join(",");
         if (kind.includes("HTML")) {
-            const body = `<h1>${orgName} Impact Wall</h1><p>Public-safe verified records only. No private contact data.</p><ul>${deckCards
-                .map((c) => `<li>${c.project_title} · ${c.student_name} · CII ${c.cii ?? "—"}</li>`)
+            // Student-entered titles / names: escaped so the downloaded page cannot carry script.
+            const body = `<h1>${escHtml(orgName)} Impact Wall</h1><p>Public-safe verified records only. No private contact data.</p><ul>${deckCards
+                .map((c) => `<li>${escHtml(c.project_title)} · ${escHtml(c.student_name)} · CII ${escHtml(c.cii ?? "—")}</li>`)
                 .join("")}</ul>`;
-            downloadText(`${orgName.replace(/\s+/g, "_")}_impact_wall.html`, `<!doctype html><title>${orgName}</title>${body}`, "text/html");
+            downloadText(`${orgName.replace(/\s+/g, "_")}_impact_wall.html`, `<!doctype html><meta charset="utf-8"><title>${escHtml(orgName)}</title>${body}`, "text/html");
         } else {
             downloadText(`${orgName.replace(/\s+/g, "_")}_${kind.replace(/\s+/g, "_")}.csv`, [header, ...rows.map((r) => r.join(","))].join("\n"), "text/csv");
         }

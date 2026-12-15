@@ -1,3 +1,5 @@
+import { isSafeInternalPath } from "@/utils/safeUrl";
+
 /**
  * The dashboard path an in-app notification opens. The backend stores `link` as a same-origin
  * path; older rows may carry it under `url` / `target` or inside a data bag. Only relative paths
@@ -13,9 +15,7 @@ export type LinkableNotification = {
 };
 
 export function safeNotificationPath(value: unknown): string | null {
-    if (typeof value !== "string") return null;
-    const v = value.trim();
-    return v.startsWith("/") && !v.startsWith("//") ? v : null;
+    return isSafeInternalPath(value) ? value.trim() : null;
 }
 
 export function relatedLink(n: LinkableNotification | null | undefined): string | null {

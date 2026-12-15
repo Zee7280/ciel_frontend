@@ -11,6 +11,7 @@ import {
     courseworkRibbonBadgeClass,
     formatFlashDate,
 } from "@/utils/courseworkFlashCard";
+import { openSafeUrl } from "@/utils/safeUrl";
 
 function openApprovedFile(entry: CourseProjectEntry) {
     const files = courseworkApprovedFiles(entry);
@@ -18,7 +19,8 @@ function openApprovedFile(entry: CourseProjectEntry) {
         toast.message("No files attached (optional)");
         return;
     }
-    window.open(files[0], "_blank", "noopener,noreferrer");
+    // Student-supplied link: only http(s) ever opens (never javascript: / data:).
+    if (!openSafeUrl(files[0])) toast.error("This file link cannot be opened.");
 }
 
 export default function CourseworkImpactListCard({

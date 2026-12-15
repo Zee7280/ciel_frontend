@@ -32,6 +32,7 @@ import { toast } from "sonner";
 import { authenticatedFetch } from "@/utils/api";
 import { PackageDetailedReportV9, PackageFlashcardV9 } from "./v9/StudentImpactPackageV9";
 import "./impact-package.css";
+import { openSafeUrl } from "@/utils/safeUrl";
 
 /** Where an evidence file was attached (report data section) → the label the student saw in the wizard. */
 const EVIDENCE_SECTION_LABELS: Record<string, string> = {
@@ -148,7 +149,7 @@ export default function ImpactPackage({
     const downloadAllEvidence = async () => {
         if (!canDownload || zipBusy || model.files.length === 0) return;
         if (audience !== "admin" || !downloadReportId) {
-            window.open(model.files[0]?.url, "_blank", "noopener,noreferrer");
+            if (!openSafeUrl(model.files[0]?.url, { allowBlob: true })) toast.error("This file link cannot be opened.");
             return;
         }
         setZipBusy(true);
@@ -522,7 +523,7 @@ export default function ImpactPackage({
                                                         disabled={!canDownload}
                                                         onClick={() => {
                                                             if (!canDownload) return;
-                                                            window.open(file.url, "_blank", "noopener,noreferrer");
+                                                            if (!openSafeUrl(file.url, { allowBlob: true })) toast.error("This file link cannot be opened.");
                                                         }}
                                                     >
                                                         <span className="button-content">

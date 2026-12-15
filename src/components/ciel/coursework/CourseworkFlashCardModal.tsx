@@ -27,6 +27,7 @@ import {
     formatFlashDate,
 } from "@/utils/courseworkFlashCard";
 import "./coursework-flashcard.css";
+import { openSafeUrl } from "@/utils/safeUrl";
 
 /**
  * Coursework portfolio package — one record in three views (Flashcard · Detailed report · Evidence),
@@ -106,7 +107,8 @@ function openApprovedFile(files: string[]) {
         toast.message("No files attached (optional)");
         return;
     }
-    window.open(files[0], "_blank", "noopener,noreferrer");
+    // Student-supplied link: only http(s) ever opens (never javascript: / data:).
+    if (!openSafeUrl(files[0])) toast.error("This file link cannot be opened.");
 }
 
 function Missing() {

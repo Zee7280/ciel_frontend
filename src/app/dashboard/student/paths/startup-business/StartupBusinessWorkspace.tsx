@@ -132,6 +132,7 @@ import {
 } from "./VentureStudioFormUi";
 import { VsHelpModal } from "./VentureStudioHelpModal";
 import { ventureStatusLabel } from "@/utils/pathReviewStatus";
+import { escHtml } from "@/utils/escHtml";
 
 interface TeamMember {
     name: string;
@@ -599,7 +600,7 @@ export default function StartupBusinessWorkspace() {
         }
     };
     const printPlan = () => {
-        const html = `<!DOCTYPE html><html><head><title>${(snap.name || "Venture")} — Business Plan</title><style>body{font-family:Georgia,serif;max-width:780px;margin:24px auto;color:#1e2130;padding:0 18px}h1{font-size:22px}h2{font-size:15px;margin:22px 0 8px;color:#32133a}p,.gap{font-size:13px;line-height:1.55}.meta,.foot{font-size:11px;color:#6b7280}.gap{color:#9b6712;background:#fff8e8;padding:8px 10px;border-radius:8px}</style></head><body><h1>${(snap.name || "Untitled venture")} — Business Plan</h1><div class="meta">${plan.meta}</div>${plan.sections.map((s) => `<h2>${s.title}</h2>${s.body ? `<p>${s.body.replace(/</g, "&lt;")}</p>` : ""}${s.gap ? `<div class="gap">Missing: ${s.gap}</div>` : ""}`).join("")}<p class="foot">${plan.footer}</p></body></html>`;
+        const html = `<!DOCTYPE html><html><head><title>${escHtml(snap.name || "Venture")} — Business Plan</title><style>body{font-family:Georgia,serif;max-width:780px;margin:24px auto;color:#1e2130;padding:0 18px}h1{font-size:22px}h2{font-size:15px;margin:22px 0 8px;color:#32133a}p,.gap{font-size:13px;line-height:1.55}.meta,.foot{font-size:11px;color:#6b7280}.gap{color:#9b6712;background:#fff8e8;padding:8px 10px;border-radius:8px}</style></head><body><h1>${escHtml(snap.name || "Untitled venture")} — Business Plan</h1><div class="meta">${escHtml(plan.meta)}</div>${plan.sections.map((s) => `<h2>${escHtml(s.title)}</h2>${s.body ? `<p>${escHtml(s.body)}</p>` : ""}${s.gap ? `<div class="gap">Missing: ${escHtml(s.gap)}</div>` : ""}`).join("")}<p class="foot">${escHtml(plan.footer)}</p></body></html>`;
         const w = window.open("", "_blank");
         if (!w) return;
         w.document.write(html);
