@@ -1,9 +1,12 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, Download, Loader2, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Download, Loader2, Trash2, X } from "lucide-react";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { emptyListFilterValues, listDateRangeError, type ListFilterValues } from "@/utils/listFilters";
+import { adminQciFields, adminQciQuery } from "@/utils/adminListFields";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { downloadCsv } from "../_shared/csv";
 import {
@@ -180,8 +183,21 @@ function AdminQuickWorkQueue() {
         const next = new URLSearchParams(window.location.search).get("status");
         if (next && STATUS_TABS.some((t) => t.value === next)) setFilters((f) => ({ ...f, status: next as QuickWorkStatus, page: 1 }));
     }, []);
-    const [draft, setDraft] = useState({ search: "", university: "", from: "", to: "" });
     const [list, setList] = useState<AdminQuickWorkList | null>(null);
+    // Filters apply as they change (typing waits a moment); the list is paged on the server.
+    const facets = list?.facets;
+    const panelFields = useMemo(() => adminQciFields<AdminQuickWorkList["rows"][number]>(facets), [facets]);
+    const [panel, setPanel] = useState<ListFilterValues>(() => emptyListFilterValues(adminQciFields(undefined)));
+    useEffect(() => {
+        const t = window.setTimeout(() => {
+            const next = adminQciQuery(panel);
+            setFilters((f) => {
+                const same = (Object.keys(next) as (keyof typeof next)[]).every((k) => (f[k] ?? "") === next[k]);
+                return same ? f : { ...f, ...next, page: 1 };
+            });
+        }, 350);
+        return () => window.clearTimeout(t);
+    }, [panel]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [exporting, setExporting] = useState(false);
@@ -213,15 +229,6 @@ function AdminQuickWorkQueue() {
         else void load(filters);
     };
 
-    const applyText = (e: React.FormEvent) => {
-        e.preventDefault();
-        setFilters((f) => ({ ...f, ...draft, page: 1 }));
-    };
-    const clearAll = () => {
-        setDraft({ search: "", university: "", from: "", to: "" });
-        setFilters({ status: "", page: 1, limit: PAGE_SIZE });
-    };
-    const hasTextFilters = Boolean(filters.search || filters.university || filters.from || filters.to);
 
     const exportCsv = async () => {
         setExporting(true);
@@ -352,49 +359,21 @@ function AdminQuickWorkQueue() {
                     })}
                 </div>
 
-                <form onSubmit={applyText} className="grid grid-cols-1 gap-3 border-b border-slate-100 p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_auto_auto_auto]">
-                    <label className="relative">
-                        <span className="sr-only">Search</span>
-                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                        <input
-                            id="qwAdminSearch"
-                            className={`${inputCls} pl-9`}
-                            placeholder="Activity, student, student ID or faculty"
-                            value={draft.search}
-                            maxLength={120}
-                            onChange={(e) => setDraft((d) => ({ ...d, search: e.target.value }))}
-                        />
-                    </label>
-                    <label>
-                        <span className="sr-only">University</span>
-                        <input
-                            id="qwAdminUniversity"
-                            className={inputCls}
-                            placeholder="University"
-                            value={draft.university}
-                            maxLength={120}
-                            onChange={(e) => setDraft((d) => ({ ...d, university: e.target.value }))}
-                        />
-                    </label>
-                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                        From
-                        <input id="qwAdminFrom" type="date" className={inputCls} value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} />
-                    </label>
-                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                        To
-                        <input id="qwAdminTo" type="date" className={inputCls} value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} />
-                    </label>
-                    <div className="flex gap-2">
-                        <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700">
-                            Apply
-                        </button>
-                        {hasTextFilters ? (
-                            <button type="button" onClick={clearAll} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">
-                                Clear
-                            </button>
-                        ) : null}
-                    </div>
-                </form>
+                <div className="border-b border-slate-100 p-3">
+                    <ListFilterPanel
+                        rows={list?.rows ?? []}
+                        fields={panelFields}
+                        value={panel}
+                        onChange={setPanel}
+                        shown={list?.total ?? 0}
+                        total={list?.total ?? 0}
+                        title="Filter logs"
+                        testId="admin-qci-filters"
+                    />
+                    {listDateRangeError(panelFields, panel) ? (
+                        <p className="-mt-2 text-[11.5px] text-slate-500">Dates are not applied until the range is valid.</p>
+                    ) : null}
+                </div>
 
                 {loadError ? (
                     <div role="alert" className="m-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">

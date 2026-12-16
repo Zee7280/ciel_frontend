@@ -60,6 +60,9 @@ import {
 import { csvCell, escapeHtml } from "@/app/dashboard/admin/_shared/csv";
 import { CII_V45_LEVEL_BANDS } from "@/utils/ciiLevelBadge";
 import { pickCiiV45DisplayScore } from "@/utils/reportCiiSnapshot";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
+import { adminCsReportFields, adminOpportunityFields, impactCardFields } from "@/utils/adminListFields";
 
 const CS_BASE = "/dashboard/admin/community-service";
 const CS_VIEWS = [
@@ -523,23 +526,32 @@ export function AdminCommunityServiceHub() {
                 .sort((a, b) => Number(isCommunityReportFacultyApproved(b)) - Number(isCommunityReportFacultyApproved(a))),
         [pipeline],
     );
-    const revisionReportRows = useMemo(() => reportRows.filter(isAdminCsReportRevision), [reportRows]);
+    // Reports for Review: one filter set over every report; the tabs split what is left.
+    const reportFields = useMemo(() => adminCsReportFields<(typeof reportRows)[number]>(), []);
+    const [reportFilters, setReportFilters] = useState<ListFilterValues>(() => emptyListFilterValues(reportFields));
+    const shownReportRows = useMemo(() => applyListFilters(reportRows, reportFields, reportFilters), [reportRows, reportFields, reportFilters]);
+    const revisionReportRows = useMemo(() => shownReportRows.filter(isAdminCsReportRevision), [shownReportRows]);
     const pendingReportRows = useMemo(
         () =>
-            reportRows.filter(
+            shownReportRows.filter(
                 (row) =>
                     // Same bucket as Projects → Active reports, so the two counts always agree.
                     isAdminCommunityWaiting(row) &&
                     !isAdminCsReportRevision(row),
             ),
-        [reportRows],
+        [shownReportRows],
     );
     const approvedReportRows = useMemo(
-        () => reportRows.filter((row) => isAdminCommunityLiveCard(row)),
-        [reportRows],
+        () => shownReportRows.filter((row) => isAdminCommunityLiveCard(row)),
+        [shownReportRows],
     );
     const rejectedReportRows = useMemo(
-        () => reportRows.filter((row) => isCommunityReportRejected(row)),
+        () => shownReportRows.filter((row) => isCommunityReportRejected(row)),
+        [shownReportRows],
+    );
+    // The home tile counts every report waiting, whatever the Reports filters say.
+    const pendingReportTotal = useMemo(
+        () => reportRows.filter((row) => isAdminCommunityWaiting(row) && !isAdminCsReportRevision(row)).length,
         [reportRows],
     );
     // CIEL PK admin rows carry the report owner's (team lead's) WhatsApp; the wall cards do not.
@@ -581,6 +593,16 @@ export function AdminCommunityServiceHub() {
             : "published";
     const createTab = (CREATE_TABS.includes(innerTab as CreateTab) ? innerTab : defaultCreateTab) as CreateTab;
     const approvalOpps = useMemo(() => mine.filter((row) => uniMineBucket(row) === "review"), [mine]);
+    // Create view and Projects → approval: CIEL PK's own opportunities.
+    const oppFields = useMemo(() => adminOpportunityFields<UniOppRow>(), []);
+    const [oppFilters, setOppFilters] = useState<ListFilterValues>(() => emptyListFilterValues(oppFields));
+    const createTabRows = useMemo(() => mine.filter((row) => uniMineBucket(row) === createTab), [mine, createTab]);
+    const shownCreateRows = useMemo(() => applyListFilters(createTabRows, oppFields, oppFilters), [createTabRows, oppFields, oppFilters]);
+    const shownApprovalOpps = useMemo(() => applyListFilters(approvalOpps, oppFields, oppFilters), [approvalOpps, oppFields, oppFilters]);
+    // Approved Impact table.
+    const cardFields = useMemo(() => impactCardFields<CommunityAwardCard>(), []);
+    const [cardFilters, setCardFilters] = useState<ListFilterValues>(() => emptyListFilterValues(cardFields));
+    const shownDeckCards = useMemo(() => applyListFilters(deckCards, cardFields, cardFilters), [deckCards, cardFields, cardFilters]);
     const projectTab = parseProjectsTab(innerTab);
     const reportTab = ["pending", "rev", "done", "rejected"].includes(innerTab) ? innerTab : "pending";
     const q = query.trim().toLowerCase();
@@ -590,10 +612,6 @@ export function AdminCommunityServiceHub() {
         if (!q) return true;
         const hay = `${row.project_title} ${row.student_name} ${row.organization_name || ""}`.toLowerCase();
         return hay.includes(q);
-    };
-    const filterOpp = (row: UniOppRow) => {
-        if (!q) return true;
-        return `${row.title}`.toLowerCase().includes(q);
     };
 
     const exportVerified = (kind: string) => {
@@ -671,7 +689,7 @@ export function AdminCommunityServiceHub() {
                             },
                             {
                                 key: "progress",
-                                n: pendingReportRows.length,
+                                n: pendingReportTotal,
                                 title: "Reports for review",
                                 sub: "Faculty-approved · CIEL PK queue",
                                 href: `${CS_BASE}?view=reports&tab=pending`,
@@ -743,7 +761,7 @@ export function AdminCommunityServiceHub() {
                             subtitle="Review faculty-approved reports, locked package, evidence and CII; finalise CIEL PK verification."
                             badge="NATIONAL REVIEW"
                             background={MOCKUP_GRADIENTS.red}
-                            hot={pendingReportRows.length > 0}
+                            hot={pendingReportTotal > 0}
                         />
                         <MockupActionCard
                             href={`${CS_BASE}?view=approved`}
@@ -847,14 +865,26 @@ export function AdminCommunityServiceHub() {
                         active={createTab}
                         onChange={setHubTab}
                     />
+                    {!loading && createTabRows.length > 0 ? (
+                        <ListFilterPanel
+                            rows={createTabRows}
+                            fields={oppFields}
+                            value={oppFilters}
+                            onChange={setOppFilters}
+                            shown={shownCreateRows.length}
+                            title="Filter opportunities"
+                            testId="admin-create-filters"
+                        />
+                    ) : null}
                     {loading ? (
                         <p className="text-sm text-slate-500">Loading…</p>
-                    ) : mine.filter((row) => uniMineBucket(row) === createTab).length === 0 ? (
+                    ) : createTabRows.length === 0 ? (
                         <EmptyPanel title="Nothing here" text={`No records under ${createTab === "review" ? "Under Approval" : createTab}.`} />
+                    ) : shownCreateRows.length === 0 ? (
+                        <EmptyPanel title="No matches" text="No opportunities match these filters. Change or reset the filters." />
                     ) : (
                         <div className="space-y-2.5">
-                            {mine
-                                .filter((row) => uniMineBucket(row) === createTab)
+                            {shownCreateRows
                                 .map((row) => (
                                     <div key={row.id} className="relative">
                                     <Link
@@ -908,12 +938,24 @@ export function AdminCommunityServiceHub() {
                         approvalCount={approvalOpps.length}
                         renderOtherTab={(otherTab) => (
                             <>
-                                <input
-                                    value={query}
-                                    onChange={(e) => setQuery(e.target.value)}
-                                    placeholder={otherTab === "approval" ? "Search opportunity…" : "Search project / student / partner…"}
-                                    className="mb-3 w-full rounded-[10px] border border-[#dde5ea] bg-white px-2.5 py-2 text-[11px]"
-                                />
+                                {otherTab === "tracking" ? (
+                                    <input
+                                        value={query}
+                                        onChange={(e) => setQuery(e.target.value)}
+                                        placeholder="Search project / student / partner…"
+                                        className="mb-3 w-full rounded-[10px] border border-[#dde5ea] bg-white px-2.5 py-2 text-[11px]"
+                                    />
+                                ) : !loading && approvalOpps.length > 0 ? (
+                                    <ListFilterPanel
+                                        rows={approvalOpps}
+                                        fields={oppFields}
+                                        value={oppFilters}
+                                        onChange={setOppFilters}
+                                        shown={shownApprovalOpps.length}
+                                        title="Filter opportunities"
+                                        testId="admin-approval-opp-filters"
+                                    />
+                                ) : null}
                                 {otherTab === "tracking" ? (
                                     <>
                                         <ProjectFiltersBar rows={pipeline} value={projectFilters} onChange={setProjectFilters} />
@@ -927,11 +969,13 @@ export function AdminCommunityServiceHub() {
                                     </>
                                 ) : loading ? (
                                     <p className="text-sm text-slate-500">Loading…</p>
-                                ) : approvalOpps.filter(filterOpp).length === 0 ? (
+                                ) : approvalOpps.length === 0 ? (
                                     <EmptyPanel title="Nothing here" text="CIEL PK opportunities still waiting on a named partner or faculty appear here." />
+                                ) : shownApprovalOpps.length === 0 ? (
+                                    <EmptyPanel title="No matches" text="No opportunities match these filters. Change or reset the filters." />
                                 ) : (
                                     <div className="space-y-2.5">
-                                        {approvalOpps.filter(filterOpp).map((row) => (
+                                        {shownApprovalOpps.map((row) => (
                                             <Link
                                                 key={row.id}
                                                 href="/dashboard/admin/projects"
@@ -990,6 +1034,17 @@ export function AdminCommunityServiceHub() {
                             Faculty CII stays locked. Independent CIEL PK analysis never overwrites the faculty-approved score.
                         </span>
                     </div>
+                    {!loading && reportRows.length > 0 ? (
+                        <ListFilterPanel
+                            rows={reportRows}
+                            fields={reportFields}
+                            value={reportFilters}
+                            onChange={setReportFilters}
+                            shown={shownReportRows.length}
+                            title="Filter reports"
+                            testId="admin-cs-report-filters"
+                        />
+                    ) : null}
                     <HubTabs
                         tabs={[
                             { id: "pending", label: "Pending review", count: pendingReportRows.length },
@@ -1012,6 +1067,9 @@ export function AdminCommunityServiceHub() {
                                       : reportTab === "done"
                                         ? approvedReportRows
                                         : pendingReportRows;
+                            if (!list.length && shownReportRows.length !== reportRows.length) {
+                                return <EmptyPanel title="No matches" text="No reports in this tab match these filters. Change or reset the filters." />;
+                            }
                             if (!list.length) {
                                 return (
                                     <EmptyPanel
@@ -1065,6 +1123,19 @@ export function AdminCommunityServiceHub() {
                     ) : deckCards.length === 0 ? (
                         <EmptyPanel title="None yet" text="Verified cards appear here after Faculty and CIEL PK sign-off." />
                     ) : (
+                        <>
+                        <ListFilterPanel
+                            rows={deckCards}
+                            fields={cardFields}
+                            value={cardFilters}
+                            onChange={setCardFilters}
+                            shown={shownDeckCards.length}
+                            title="Filter verified records"
+                            testId="admin-approved-impact-filters"
+                        />
+                        {shownDeckCards.length === 0 ? (
+                            <EmptyPanel title="No matches" text="No verified records match these filters. Change or reset the filters." />
+                        ) : (
                         <div className="overflow-x-auto rounded-2xl border border-[#dde5ea] bg-white">
                             <table className="min-w-[720px] w-full text-left text-[12px]">
                                 <thead className="bg-[#f7fafb] text-[10px] uppercase tracking-wide text-[#70808a]">
@@ -1078,7 +1149,7 @@ export function AdminCommunityServiceHub() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {deckCards.map((c) => (
+                                    {shownDeckCards.map((c) => (
                                         <tr key={c.id} className="border-t border-[#edf2f4]">
                                             <td className="px-3 py-3">
                                                 <b className="block text-[#16313d]">{c.project_title}</b>
@@ -1106,6 +1177,8 @@ export function AdminCommunityServiceHub() {
                                 </tbody>
                             </table>
                         </div>
+                        )}
+                        </>
                     )}
                 </div>
             )}

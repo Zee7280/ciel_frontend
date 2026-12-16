@@ -28,6 +28,14 @@ import { MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSectionHead } fro
 import { isFacultyApproved } from "@/utils/courseworkSectionReview";
 import { isPathEntryApproved, isPathEntryWaiting } from "@/utils/reviewQueue";
 import { courseworkRibbons, COURSEWORK_RIBBON_LEVEL_LABEL, type CourseworkRibbonEntry } from "@/utils/courseProjectTypes";
+import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { applyListFilters, emptyListFilterValues, type ListFilterField, type ListFilterValues } from "@/utils/listFilters";
+import { courseworkFields } from "@/utils/facultyListFields";
+import { adminCourseworkFields } from "@/utils/adminListFields";
+
+type AnyRow = Record<string, unknown>;
+/** Coursework filters (search, university, faculty, course, programme, semester, department, SDG, date). */
+const COURSEWORK_FIELDS: ListFilterField<AnyRow>[] = adminCourseworkFields<AnyRow>(courseworkFields<AnyRow>());
 
 type PathTab = "course-project" | "fyp-thesis" | "startup-business";
 
@@ -396,20 +404,35 @@ function AdminPathSubmissionsHub() {
     }, [pathTab]);
 
     const q = search.trim().toLowerCase();
+    // One coursework filter set, shared by every coursework list view (each view keeps its tabs).
+    const [cwFilters, setCwFilters] = useState<ListFilterValues>(() => emptyListFilterValues(COURSEWORK_FIELDS));
+    const cwFilter = <T,>(rows: ReadonlyArray<T>): T[] => applyListFilters(rows as unknown as AnyRow[], COURSEWORK_FIELDS, cwFilters) as unknown as T[];
+    const cwPanel = (rows: ReadonlyArray<unknown>, shown: number, testId: string) =>
+        rows.length ? (
+            <ListFilterPanel
+                rows={rows as AnyRow[]}
+                fields={COURSEWORK_FIELDS}
+                value={cwFilters}
+                onChange={setCwFilters}
+                shown={shown}
+                title="Filter coursework"
+                testId={testId}
+            />
+        ) : null;
+    const cwNoMatch = <Card className="border-dashed p-10 text-center text-slate-500">No coursework records match these filters.</Card>;
 
     const filteredCourse = useMemo(() => {
         return courseRows.filter((row) => {
             if (courseFilter === "waiting" && !isPathEntryWaiting(row)) return false;
             if (courseFilter === "approved" && !isPathEntryApproved(row)) return false;
             if (courseFilter === "draft" && row.status !== "draft") return false;
-            if (!q) return true;
-            return [row.projectTitle, row.course, row.projectDescription, row.student?.name, row.student?.email, row.student?.institution]
-                .filter(Boolean)
-                .join(" ")
-                .toLowerCase()
-                .includes(q);
+            return true;
         });
-    }, [courseRows, courseFilter, q]);
+    }, [courseRows, courseFilter]);
+    const shownCourse = useMemo(
+        () => applyListFilters(filteredCourse as unknown as AnyRow[], COURSEWORK_FIELDS, cwFilters) as unknown as AdminCourseProjectRow[],
+        [filteredCourse, cwFilters],
+    );
 
     const filteredVentures = useMemo(() => {
         return ventureRows.filter((row) => {
@@ -430,10 +453,12 @@ function AdminPathSubmissionsHub() {
 
     const emptyMessage =
         pathTab === "course-project"
-            ? `No course project entries${courseFilter !== "all" ? ` with status “${courseFilter}”.` : "."}`
+            ? filteredCourse.length
+                ? "No coursework records match these filters."
+                : `No course project entries${courseFilter !== "all" ? ` with status “${courseFilter}”.` : "."}`
             : `No startup entries${ventureFilter !== "all" ? ` marked “${ventureFilter}”.` : "."}`;
 
-    const activeCount = pathTab === "course-project" ? filteredCourse.length : filteredVentures.length;
+    const activeCount = pathTab === "course-project" ? shownCourse.length : filteredVentures.length;
 
     const courseRowsAsMerit = useMemo(() => courseRows as unknown as MeritEntry[], [courseRows]);
     const approvedCourse = useMemo(
@@ -748,6 +773,7 @@ function AdminPathSubmissionsHub() {
                             </button>
                         ))}
                     </div>
+                    {!loading && !loadError ? cwPanel(commandRows, cwFilter(commandRows).length, "admin-coursework-command-filters") : null}
                     {loading ? (
                         <div className="flex justify-center py-20">
                             <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
@@ -760,9 +786,11 @@ function AdminPathSubmissionsHub() {
                         <Card className="border-dashed p-10 text-center text-slate-500">
                             {commandTab === "stalled" ? "Nothing stalled right now." : "No records in this view."}
                         </Card>
+                    ) : cwFilter(commandRows).length === 0 ? (
+                        cwNoMatch
                     ) : (
                         <div className="space-y-2">
-                            {commandRows.map((row) => (
+                            {cwFilter(commandRows).map((row) => (
                                 <CourseworkMonitorRow
                                     key={row.id}
                                     entry={row}
@@ -785,11 +813,14 @@ function AdminPathSubmissionsHub() {
                     ) : (
                         <div className="space-y-4">
                             <CourseworkAnalyticsPanel entries={meritEntries} />
+                            {cwPanel(approvedMeritEntries, cwFilter(approvedMeritEntries).length, "admin-coursework-hec-filters")}
                             {approvedMeritEntries.length === 0 ? (
                                 <Card className="border-dashed p-10 text-center text-slate-500">No faculty-approved coursework cards yet.</Card>
+                            ) : cwFilter(approvedMeritEntries).length === 0 ? (
+                                cwNoMatch
                             ) : (
                                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                                    {approvedMeritEntries.map((entry) => (
+                                    {cwFilter(approvedMeritEntries).map((entry) => (
                                         <CourseworkCard key={entry.id} entry={entry} studentName={entry.student?.name} hideScore={false} flashcardViewer="admin" />
                                     ))}
                                 </div>
@@ -812,11 +843,14 @@ function AdminPathSubmissionsHub() {
                 <>
                     <HubBackButton href={tabHref("course-project")} label="← Back to Coursework" />
                     <p className="text-sm text-slate-500">Live workspace-linked completion status across all universities.</p>
+                    {cwPanel(draftCourse, cwFilter(draftCourse).length, "admin-coursework-progress-filters")}
                     {draftCourse.length === 0 ? (
                         <Card className="border-dashed p-10 text-center text-slate-500">Nothing in progress right now.</Card>
+                    ) : cwFilter(draftCourse).length === 0 ? (
+                        cwNoMatch
                     ) : (
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                            {draftCourse.map((entry) => (
+                            {cwFilter(draftCourse).map((entry) => (
                                 <CourseworkCard
                                     key={entry.id}
                                     entry={entry}
@@ -831,12 +865,14 @@ function AdminPathSubmissionsHub() {
                 </>
             ) : pathTab === "course-project" && courseView === "review" ? (
                 (() => {
+                    // Filters first; the tabs (and their counts) split what is left.
+                    const waitingShown = cwFilter(waitingCourse);
                     const byTab = {
-                        pending: waitingCourse.filter((e) => e.facultyApprovalStatus === "pending"),
-                        revision: waitingCourse.filter((e) => e.facultyApprovalStatus === "revision_requested"),
-                        rejected: waitingCourse.filter((e) => e.facultyApprovalStatus === "rejected"),
+                        pending: waitingShown.filter((e) => e.facultyApprovalStatus === "pending"),
+                        revision: waitingShown.filter((e) => e.facultyApprovalStatus === "revision_requested"),
+                        rejected: waitingShown.filter((e) => e.facultyApprovalStatus === "rejected"),
                     };
-                    const visible = reviewTab === "all" ? waitingCourse : byTab[reviewTab];
+                    const visible = reviewTab === "all" ? waitingShown : byTab[reviewTab];
                     return (
                         <>
                             <HubBackButton href={tabHref("course-project")} label="← Back to Coursework" />
@@ -845,9 +881,10 @@ function AdminPathSubmissionsHub() {
                                 faculty member — CIEL PK sees status, owner and waiting time here. Once approved, scores and rankings
                                 become visible to CIEL PK and the university under Ranking Studio, for cross-university benchmarking.
                             </p>
+                            {cwPanel(waitingCourse, waitingShown.length, "admin-coursework-review-filters")}
                             <Tabs
                                 tabs={[
-                                    { key: "all", label: `All · ${waitingCourse.length}` },
+                                    { key: "all", label: `All · ${waitingShown.length}` },
                                     { key: "pending", label: `Waiting faculty · ${byTab.pending.length}` },
                                     { key: "revision", label: `Revision with student · ${byTab.revision.length}` },
                                     { key: "rejected", label: `Rejected · ${byTab.rejected.length}` },
@@ -856,7 +893,9 @@ function AdminPathSubmissionsHub() {
                                 onChange={(key) => setReviewTab(key as typeof reviewTab)}
                             />
                             {visible.length === 0 ? (
-                                <Card className="border-dashed p-10 text-center text-slate-500">Nothing in this tab right now.</Card>
+                                <Card className="border-dashed p-10 text-center text-slate-500">
+                                    {waitingShown.length !== waitingCourse.length ? "No coursework records in this tab match these filters." : "Nothing in this tab right now."}
+                                </Card>
                             ) : (
                                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                                     {visible.map((entry) => (
@@ -885,11 +924,18 @@ function AdminPathSubmissionsHub() {
                     ) : approvedMeritEntries.length === 0 ? (
                         <Card className="border-dashed p-10 text-center text-slate-500">No faculty-approved coursework cards yet.</Card>
                     ) : (
-                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                            {approvedMeritEntries.map((entry) => (
-                                <CourseworkCard key={entry.id} entry={entry} studentName={entry.student?.name} hideScore={false} flashcardViewer="admin" />
-                            ))}
-                        </div>
+                        <>
+                            {cwPanel(approvedMeritEntries, cwFilter(approvedMeritEntries).length, "admin-coursework-wall-filters")}
+                            {cwFilter(approvedMeritEntries).length === 0 ? (
+                                cwNoMatch
+                            ) : (
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                    {cwFilter(approvedMeritEntries).map((entry) => (
+                                        <CourseworkCard key={entry.id} entry={entry} studentName={entry.student?.name} hideScore={false} flashcardViewer="admin" />
+                                    ))}
+                                </div>
+                            )}
+                        </>
                     )}
                 </>
             ) : pathTab === "course-project" && courseView === "rank" ? (
@@ -1169,6 +1215,7 @@ function AdminPathSubmissionsHub() {
                           ))
                         : null}
                 </div>
+                {pathTab === "course-project" ? null : (
                 <label className="relative block w-full sm:max-w-xs">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
@@ -1179,7 +1226,9 @@ function AdminPathSubmissionsHub() {
                         className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-emerald-500"
                     />
                 </label>
+                )}
             </div>
+            {pathTab === "course-project" && !loading && !loadError ? cwPanel(filteredCourse, shownCourse.length, "admin-coursework-submissions-filters") : null}
 
             {loading ? (
                 <div className="flex justify-center py-20">
@@ -1194,7 +1243,7 @@ function AdminPathSubmissionsHub() {
             ) : (
                 <div className="grid gap-4">
                     {pathTab === "course-project"
-                        ? filteredCourse.map((row) => {
+                        ? shownCourse.map((row) => {
                               const expanded = expandedId === row.id;
                               return (
                                   <Card key={row.id} className="overflow-hidden border-slate-200">

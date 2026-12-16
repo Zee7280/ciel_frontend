@@ -28,6 +28,7 @@ export default function ListFilterPanel<T>({
     value,
     onChange,
     shown,
+    total: totalOverride,
     title = "Filters",
     sort,
     extra,
@@ -41,6 +42,8 @@ export default function ListFilterPanel<T>({
     onChange: (next: ListFilterValues) => void;
     /** Rows left after the filters. */
     shown: number;
+    /** Every record, when `rows` is not all of them (a server-side list); defaults to rows.length. */
+    total?: number;
     title?: string;
     sort?: { value: string; options: ListFilterOption[]; onChange: (next: string) => void };
     /** Extra controls (e.g. an export button) shown next to the sort. */
@@ -53,7 +56,7 @@ export default function ListFilterPanel<T>({
     const chips = listFilterChips(fields, value);
     const error = listDateRangeError(fields, value);
     const set = (key: string, next: string | string[]) => onChange({ ...value, [key]: next });
-    const total = rows.length;
+    const total = totalOverride ?? rows.length;
     const basic = fields.filter((f) => !f.advanced);
     const advanced = fields.filter((f) => f.advanced);
     // Advanced filters in use: the toggle says how many, so a collapsed filter is never a surprise.
@@ -76,6 +79,9 @@ export default function ListFilterPanel<T>({
             );
         }
         if (f.kind === "select") {
+            // A drop-down with nothing to choose (no row carries the field) stays hidden.
+            const current = value[f.id];
+            if (!(options[f.id] ?? []).length && !(Array.isArray(current) ? current.length : current)) return null;
             return f.multi ? (
                 <MultiSelectFilter
                     key={f.id}

@@ -36,6 +36,11 @@ export type AdminQuickWorkFilters = {
     status?: QuickWorkStatus | "";
     search?: string;
     university?: string;
+    /** Exact matches, as offered by `facets`. */
+    universityName?: string;
+    department?: string;
+    activityType?: string;
+    facultyEmail?: string;
     from?: string;
     to?: string;
     page?: number;
@@ -70,7 +75,16 @@ export type AdminQuickWorkList = {
     limit: number;
     counts: Record<QuickWorkStatus, number>;
     approvedMinutes: number;
+    /** Drop-down choices across every log CIEL PK sees (absent from older API responses). */
+    facets?: {
+        universities: AdminQuickWorkFacet[];
+        departments: AdminQuickWorkFacet[];
+        activityTypes: AdminQuickWorkFacet[];
+        faculty: AdminQuickWorkFacet[];
+    };
 };
+
+export type AdminQuickWorkFacet = { value: string; count: number; label?: string };
 
 export type AdminQuickWorkDetail = QuickWorkLog & {
     facultyAccount: { exists: boolean; name: string | null; status: string | null; authorisedUniversity: string | null };

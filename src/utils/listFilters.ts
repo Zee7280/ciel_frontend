@@ -4,7 +4,8 @@
  * "N of M" line all come from that description. Pure and import-free, so node:test loads it.
  */
 
-export type ListFilterOption = { id: string; label: string };
+/** `count`: how many records carry it, when the rows on screen are not all of them (server lists). */
+export type ListFilterOption = { id: string; label: string; count?: number };
 
 type Getter<T, R> = (row: T) => R;
 
@@ -137,7 +138,10 @@ export function listFilterOptions<T>(rows: ReadonlyArray<T>, field: ListFilterFi
     const counts = new Map<string, number>();
     for (const r of rows) for (const v of valuesOf(field, r)) counts.set(v, (counts.get(v) ?? 0) + 1);
     if (field.options) {
-        return field.options.map((o) => ({ id: o.id, label: counts.has(o.id) ? `${o.label} (${counts.get(o.id)})` : o.label }));
+        return field.options.map((o) => {
+            const n = counts.get(o.id) ?? o.count;
+            return { id: o.id, label: n != null ? `${o.label} (${n})` : o.label };
+        });
     }
     const order = field.sortOptions ?? ((a: string, b: string) => a.localeCompare(b, undefined, { numeric: true }));
     return [...counts.entries()]
