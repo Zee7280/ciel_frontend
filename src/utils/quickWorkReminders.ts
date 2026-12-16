@@ -84,3 +84,15 @@ export function facultyQuestion(p: { leadName?: string | null; title?: string | 
             `Best regards,\n${p.facultyName?.trim() || "Your faculty reviewer"}`,
     };
 }
+
+/** Faculty → the lead of a draft that names them (a nudge to finish and submit it). */
+export function draftReminder(p: { leadName?: string | null; title?: string | null; facultyName?: string | null }): ReminderMessage {
+    return {
+        subject: `Reminder: please submit ${p.title?.trim() || "your Quick Community Impact log"}`,
+        body:
+            `Dear ${firstName(p.leadName, "Student")},\n\n` +
+            `${activity(p.title)} names me as coordinating faculty on CIEL PK but is still a draft, so I cannot review it yet.\n` +
+            `Once the activity is done, please add the attendance and evidence and submit it here: ${signInLink(STUDENT_LOG)}\n\n` +
+            `Best regards,\n${p.facultyName?.trim() || "Your faculty reviewer"}`,
+    };
+}

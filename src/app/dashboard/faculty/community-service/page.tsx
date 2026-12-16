@@ -27,6 +27,7 @@ import { describeRemindNowResult, postRemindNow } from "@/utils/projectTracking"
 import { facultyApprovalRowToCardInput } from "@/utils/facultyApprovals";
 import { toast } from "sonner";
 import { useFacultyHubView } from "@/components/ciel/coursework/CourseworkHubChrome";
+import type { FacultyApprovalRow } from "@/utils/facultyApprovals";
 import { FACULTY_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
 import CommunityAwardAnalytics from "@/components/ciel/community-service/CommunityAwardAnalytics";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
@@ -73,7 +74,19 @@ import { PaginationControls } from "@/components/ui/PaginationControls";
 import { FACULTY_QUICK_WORK_HREF } from "@/utils/quickWorkApi";
 import ListFilterPanel from "@/components/ciel/ListFilterPanel";
 import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
-import { joinApplicationFields, myOpportunityFields, opportunityApprovalFields } from "@/utils/facultyListFields";
+import {
+    REVIEW_OPPORTUNITY_TABS,
+    SCI_SORTS,
+    joinApplicationFields,
+    myOpportunityFields,
+    sciCsv,
+    sciReviewFields,
+    sciReviewRows,
+    sciTabCounts,
+    sortSci,
+    type ReviewOpportunityTab,
+} from "@/utils/facultyListFields";
+import { PathFilterBar } from "@/components/ciel/coursework/CourseworkHubChrome";
 
 const CS_VIEWS = [
     "home",
@@ -307,6 +320,33 @@ function facultyPendingStageLabel(row: MineRow): string {
     return "Pending CIEL PK — Waiting for final platform approval";
 }
 
+/** A faculty approvals row on Review Opportunities, with its status tab. */
+type ReviewRow = FacultyApprovalRow & { reviewTab: ReviewOpportunityTab };
+
+/** `?tab=` → Review Opportunities tab; the old ids (linked, opps, done) still work. */
+const REVIEW_TAB_OF_PARAM: Record<string, ReviewOpportunityTab | "apps"> = {
+    all: "all",
+    done: "all",
+    linked: "drafts",
+    drafts: "drafts",
+    opps: "pending",
+    pending: "pending",
+    revision: "revision",
+    external: "external",
+    published: "published",
+    rejected: "rejected",
+    apps: "apps",
+};
+const REVIEW_PARAM_OF_TAB: Record<ReviewOpportunityTab, string> = {
+    all: "all",
+    drafts: "linked",
+    pending: "opps",
+    revision: "revision",
+    external: "external",
+    published: "published",
+    rejected: "rejected",
+};
+
 export default function FacultyCommunityServicePage() {
     return (
         <Suspense fallback={<div className="mx-auto max-w-[1240px] py-16 text-center text-sm text-[#71828e]">Loading community service…</div>}>
@@ -474,15 +514,20 @@ function FacultyCommunityServiceHub() {
     );
     const [createFilters, setCreateFilters] = useState<ListFilterValues>(() => emptyListFilterValues(createFields));
     const createRows = useMemo(() => applyListFilters(createTabRows, createFields, createFilters), [createTabRows, createFields, createFilters]);
-    // Review view: one filter set for opportunity lists, one for participation requests.
-    const oppReviewFields = useMemo(() => opportunityApprovalFields<(typeof pendingOppRows)[number]>(), []);
+    // Review view: every opportunity once with its status tab (counts follow the filters, as in the
+    // Review Opportunities design); participation requests have their own list and filters.
+    const reviewRows = useMemo(
+        () => sciReviewRows({ pending: pendingOppRows, revision: revisionOpps, linked: linkedDraftRows, history: historyOppRows }),
+        [pendingOppRows, revisionOpps, linkedDraftRows, historyOppRows],
+    );
+    const oppReviewFields = useMemo(() => sciReviewFields<ReviewRow>(), []);
     const appReviewFields = useMemo(() => joinApplicationFields<(typeof pendingAppRows)[number]>(), []);
-    const [oppReviewFilters, setOppReviewFilters] = useState<ListFilterValues>(() => emptyListFilterValues(oppReviewFields));
+    const [oppReviewFilters, setOppReviewFilters] = useState<ListFilterValues>(() => emptyListFilterValues(sciReviewFields<ReviewRow>()));
     const [appReviewFilters, setAppReviewFilters] = useState<ListFilterValues>(() => emptyListFilterValues(appReviewFields));
-    const shownLinked = useMemo(() => applyListFilters(linkedDraftRows, oppReviewFields, oppReviewFilters), [linkedDraftRows, oppReviewFields, oppReviewFilters]);
-    const shownPendingOpps = useMemo(() => applyListFilters(pendingOppRows, oppReviewFields, oppReviewFilters), [pendingOppRows, oppReviewFields, oppReviewFilters]);
-    const shownRevision = useMemo(() => applyListFilters(revisionOpps, oppReviewFields, oppReviewFilters), [revisionOpps, oppReviewFields, oppReviewFilters]);
-    const shownHistoryOpps = useMemo(() => applyListFilters(historyOppRows, oppReviewFields, oppReviewFilters), [historyOppRows, oppReviewFields, oppReviewFilters]);
+    const [oppSort, setOppSort] = useState("latest");
+    const filteredReviewRows = useMemo(() => applyListFilters(reviewRows, oppReviewFields, oppReviewFilters), [reviewRows, oppReviewFields, oppReviewFilters]);
+    const reviewCounts = useMemo(() => sciTabCounts(filteredReviewRows), [filteredReviewRows]);
+    const appRows = useMemo(() => [...pendingAppRows, ...historyAppRows], [pendingAppRows, historyAppRows]);
     const shownPendingApps = useMemo(() => applyListFilters(pendingAppRows, appReviewFields, appReviewFilters), [pendingAppRows, appReviewFields, appReviewFilters]);
     const shownHistoryApps = useMemo(() => applyListFilters(historyAppRows, appReviewFields, appReviewFilters), [historyAppRows, appReviewFields, appReviewFilters]);
     const createPageCount = Math.max(1, Math.ceil(createRows.length / CREATE_PAGE_SIZE));
@@ -499,7 +544,77 @@ function FacultyCommunityServiceHub() {
             document.getElementById("faculty-create-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
         });
     };
-    const reviewTab = ["linked", "opps", "revision", "apps", "done"].includes(innerTab) ? innerTab : "opps";
+    // ?tab= keeps the old ids (linked, opps, done) working.
+    const reviewTab: ReviewOpportunityTab | "apps" = REVIEW_TAB_OF_PARAM[innerTab] ?? "all";
+    const shownReviewRows = useMemo(
+        () => sortSci(reviewTab === "all" || reviewTab === "apps" ? filteredReviewRows : filteredReviewRows.filter((r) => r.reviewTab === reviewTab), oppSort),
+        [filteredReviewRows, reviewTab, oppSort],
+    );
+    const exportReviewCsv = () => {
+        const blob = new Blob([`\uFEFF${sciCsv(shownReviewRows)}`], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `ciel-faculty-sci-opportunities-${reviewTab}-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+    /** One opportunity card, with the actions of the tab it is listed under. */
+    const reviewCard = (row: ReviewRow) => {
+        if (row.reviewTab === "drafts") {
+            const model = buildOpportunityApprovalModel({ ...facultyApprovalRowToCardInput(row), linked_draft: true }, "faculty", { mode: "waiting" });
+            return (
+                <OpportunityApprovalCard
+                    key={row.id}
+                    {...model}
+                    actions={
+                        <>
+                            <button type="button" className={approvalActionClass.soft} onClick={() => void reviewActions.openOpportunityDetail(row.id, { showActions: false })}>
+                                View same record
+                            </button>
+                            <ContactStudentActions studentEmail={row.studentEmail} studentPhone={row.studentPhone} title={row.projectTitle} publicCode={row.publicCode} reason="draft" />
+                        </>
+                    }
+                />
+            );
+        }
+        if (row.reviewTab === "pending") {
+            const model = buildOpportunityApprovalModel(facultyApprovalRowToCardInput(row), "faculty", { mode: "pending" });
+            return (
+                <OpportunityApprovalCard
+                    key={row.id}
+                    {...model}
+                    actions={
+                        <FacultyPendingReviewButtons
+                            opportunityId={row.id}
+                            approvalAction={row.approvalAction ?? "faculty_review"}
+                            approveSubmittingId={reviewActions.approveSubmittingId}
+                            onOpenFlashcard={(id, action) => void reviewActions.openOpportunityDetail(id, { showActions: true, approvalAction: action })}
+                            onRevise={(id, action) => reviewActions.openRejectDialog(id, action, "revise")}
+                            onReject={(id, action) => reviewActions.openRejectDialog(id, action, "reject_permanent")}
+                        />
+                    }
+                />
+            );
+        }
+        const model = buildOpportunityApprovalModel(facultyApprovalRowToCardInput(row), "faculty", { mode: row.reviewTab === "revision" ? "revision" : "decided" });
+        return (
+            <OpportunityApprovalCard
+                key={row.id}
+                {...model}
+                actions={
+                    <>
+                        <button type="button" className={approvalActionClass.soft} onClick={() => void reviewActions.openOpportunityDetail(row.id, { showActions: false })}>
+                            View Flashcard
+                        </button>
+                        {row.reviewTab === "revision" ? (
+                            <ContactStudentActions studentEmail={row.studentEmail} studentPhone={row.studentPhone} title={row.projectTitle} publicCode={row.publicCode} reason="revision" />
+                        ) : null}
+                    </>
+                }
+            />
+        );
+    };
     const projectTab = parseFacultyProjectTab(innerTab);
 
     const crumb = VIEW_CRUMB[view];
@@ -782,239 +897,131 @@ function FacultyCommunityServiceHub() {
 
             {view === "review" && (
                 <div>
-                    <MockupSectionHead
-                        title="Review Opportunities"
-                        subtitle="Student → Faculty → Partner/NGO (if named) → CIEL PK. Every decision is versioned and audited."
-                    />
-                    <UserGuideBanner {...FACULTY_CS_GUIDES.review} />
-                    <HubTabs
-                        tabs={[
-                            { id: "linked", label: "Linked Drafts", count: linkedDraftRows.length },
-                            { id: "opps", label: "Pending my approval", count: pendingOppReviews },
-                            { id: "revision", label: "Revision with student", count: revisionOpps.length },
-                            { id: "apps", label: "Participation requests", count: pendingApps },
-                            { id: "done", label: "Decided", count: historyOppRows.length + historyAppRows.length },
-                        ]}
-                        active={reviewTab}
-                        onChange={setHubTab}
-                    />
-                    {!loading && (reviewTab === "linked" || reviewTab === "opps" || reviewTab === "revision" || reviewTab === "done") ? (
-                        (() => {
-                            const rows =
-                                reviewTab === "linked" ? linkedDraftRows : reviewTab === "opps" ? pendingOppRows : reviewTab === "revision" ? revisionOpps : historyOppRows;
-                            const shown =
-                                reviewTab === "linked" ? shownLinked : reviewTab === "opps" ? shownPendingOpps : reviewTab === "revision" ? shownRevision : shownHistoryOpps;
-                            return rows.length ? (
-                                <ListFilterPanel
-                                    rows={rows}
-                                    fields={oppReviewFields}
-                                    value={oppReviewFilters}
-                                    onChange={setOppReviewFilters}
-                                    shown={shown.length}
-                                    title={reviewTab === "done" ? "Filter decided opportunities" : "Filter opportunities"}
-                                    testId="faculty-review-opp-filters"
-                                />
-                            ) : null;
-                        })()
-                    ) : null}
-                    {!loading && (reviewTab === "apps" || reviewTab === "done") && (reviewTab === "apps" ? pendingAppRows : historyAppRows).length ? (
-                        <ListFilterPanel
-                            rows={reviewTab === "apps" ? pendingAppRows : historyAppRows}
-                            fields={appReviewFields}
-                            value={appReviewFilters}
-                            onChange={setAppReviewFilters}
-                            shown={(reviewTab === "apps" ? shownPendingApps : shownHistoryApps).length}
-                            title={reviewTab === "done" ? "Filter decided participation requests" : "Filter participation requests"}
-                            testId="faculty-review-app-filters"
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <MockupSectionHead
+                            title={reviewTab === "apps" ? "Participation requests" : "Review Opportunities"}
+                            subtitle={
+                                reviewTab === "apps"
+                                    ? "Students applying to published opportunities. This queue is separate from opportunity approvals."
+                                    : "Monitor student-linked opportunities from draft to publication: Student → Faculty → Partner/NGO (if named) → CIEL PK. Every decision is versioned and audited."
+                            }
                         />
-                    ) : null}
+                        <button
+                            type="button"
+                            onClick={() => setHubTab(reviewTab === "apps" ? "all" : "apps")}
+                            className="mt-1 inline-flex items-center gap-1.5 rounded-[10px] border border-[#dce6ea] bg-white px-3 py-2 text-[11.5px] font-extrabold text-[#16313d] hover:border-[#0e7d74]"
+                        >
+                            {reviewTab === "apps" ? "← Back to opportunities" : "Participation requests ↗"}
+                            {reviewTab !== "apps" && pendingApps ? <span className="rounded-full bg-[#fff1e5] px-1.5 py-0.5 text-[10px] text-[#9a440a]">{pendingApps}</span> : null}
+                        </button>
+                    </div>
+                    <UserGuideBanner {...FACULTY_CS_GUIDES.review} />
                     {loading ? (
                         <p className="text-sm text-slate-500">Loading reviews…</p>
-                    ) : reviewTab === "linked" ? (
-                        linkedDraftRows.length === 0 ? (
-                            <EmptyPanel title="No linked drafts" text="When a student names you on an unsaved draft, the same Opportunity ID appears here. Approve is locked until they submit." />
-                        ) : shownLinked.length === 0 ? (
-                            <EmptyPanel title="No match" text="No record matches these filters." />
-                        ) : (
-                            <div className="grid gap-3">
-                                {shownLinked.map((row) => {
-                                    const model = buildOpportunityApprovalModel(
-                                        { ...facultyApprovalRowToCardInput(row), linked_draft: true },
-                                        "faculty",
-                                        { mode: "waiting" },
-                                    );
-                                    return (
-                                        <OpportunityApprovalCard
-                                            key={row.id}
-                                            {...model}
-                                            actions={
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        className={approvalActionClass.soft}
-                                                        onClick={() =>
-                                                            void reviewActions.openOpportunityDetail(row.id, { showActions: false })
-                                                        }
-                                                    >
-                                                        View same record
-                                                    </button>
-                                                    <ContactStudentActions
-                                                        studentEmail={row.studentEmail}
-                                                        studentPhone={row.studentPhone}
-                                                        title={row.projectTitle}
-                                                        publicCode={row.publicCode}
-                                                        reason="draft"
-                                                    />
-                                                </>
-                                            }
-                                        />
-                                    );
-                                })}
-                            </div>
-                        )
-                    ) : reviewTab === "opps" ? (
-                        pendingOppRows.length === 0 ? (
-                            <EmptyPanel title="No opportunities pending" text="New student submissions appear here with their Flashcard." />
-                        ) : shownPendingOpps.length === 0 ? (
-                            <EmptyPanel title="No match" text="No record matches these filters." />
-                        ) : (
-                            <div className="grid gap-3">
-                                {shownPendingOpps.map((row) => {
-                                    const model = buildOpportunityApprovalModel(facultyApprovalRowToCardInput(row), "faculty", {
-                                        mode: "pending",
-                                    });
-                                    return (
-                                        <OpportunityApprovalCard
-                                            key={row.id}
-                                            {...model}
-                                            actions={
-                                                <FacultyPendingReviewButtons
-                                                    opportunityId={row.id}
-                                                    approvalAction={row.approvalAction ?? "faculty_review"}
-                                                    approveSubmittingId={reviewActions.approveSubmittingId}
-                                                    onOpenFlashcard={(id, action) =>
-                                                        void reviewActions.openOpportunityDetail(id, {
-                                                            showActions: true,
-                                                            approvalAction: action,
-                                                        })
-                                                    }
-                                                    onRevise={(id, action) =>
-                                                        reviewActions.openRejectDialog(id, action, "revise")
-                                                    }
-                                                    onReject={(id, action) =>
-                                                        reviewActions.openRejectDialog(id, action, "reject_permanent")
-                                                    }
-                                                />
-                                            }
-                                        />
-                                    );
-                                })}
-                            </div>
-                        )
-                    ) : reviewTab === "revision" ? (
-                        revisionOpps.length === 0 ? (
-                            <EmptyPanel title="None" text="Proposals you returned for correction stay visible here." />
-                        ) : shownRevision.length === 0 ? (
-                            <EmptyPanel title="No match" text="No record matches these filters." />
-                        ) : (
-                            <div className="grid gap-3">
-                                {shownRevision.map((row) => {
-                                    const model = buildOpportunityApprovalModel(facultyApprovalRowToCardInput(row), "faculty", {
-                                        mode: "revision",
-                                    });
-                                    return (
-                                        <OpportunityApprovalCard
-                                            key={row.id}
-                                            {...model}
-                                            actions={
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        className={approvalActionClass.soft}
-                                                        onClick={() =>
-                                                            void reviewActions.openOpportunityDetail(row.id, {
-                                                                showActions: false,
-                                                            })
-                                                        }
-                                                    >
-                                                        View Flashcard
-                                                    </button>
-                                                    <ContactStudentActions
-                                                        studentEmail={row.studentEmail}
-                                                        studentPhone={row.studentPhone}
-                                                        title={row.projectTitle}
-                                                        publicCode={row.publicCode}
-                                                        reason="revision"
-                                                    />
-                                                </>
-                                            }
-                                        />
-                                    );
-                                })}
-                            </div>
-                        )
                     ) : reviewTab === "apps" ? (
-                        pendingAppRows.length === 0 ? (
-                            <EmptyPanel title="No applications name you as faculty" text="Students applying to published opportunities appear here." />
-                        ) : shownPendingApps.length === 0 ? (
-                            <EmptyPanel title="No match" text="No record matches these filters." />
-                        ) : (
-                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                                {shownPendingApps.map((row) => (
-                                    <CommunityQueueCard
-                                        key={row.id}
-                                        href={`${JOIN_APPS}?tab=pending`}
-                                        title={`${row.studentName} → ${row.opportunityTitle}`}
-                                        student={row.studentEmail || row.studentName}
-                                        cta="Review participation →"
-                                    />
-                                ))}
-                            </div>
-                        )
-                    ) : historyOppRows.length === 0 && historyAppRows.length === 0 ? (
-                        <EmptyPanel title="No decided records yet" text="Completed approval decisions stay here for audit history." />
-                    ) : shownHistoryOpps.length === 0 && shownHistoryApps.length === 0 ? (
-                        <EmptyPanel title="No match" text="No record matches these filters." />
-                    ) : (
-                        <div className="grid gap-3">
-                            {shownHistoryOpps.map((row) => {
-                                const model = buildOpportunityApprovalModel(facultyApprovalRowToCardInput(row), "faculty", {
-                                    mode: "decided",
-                                });
-                                return (
-                                    <OpportunityApprovalCard
-                                        key={`opp-${row.id}`}
-                                        {...model}
-                                        actions={
-                                            <button
-                                                type="button"
-                                                className={approvalActionClass.soft}
-                                                onClick={() =>
-                                                    void reviewActions.openOpportunityDetail(row.id, { showActions: false })
-                                                }
-                                            >
-                                                View Flashcard
-                                            </button>
-                                        }
-                                    />
-                                );
-                            })}
-                            {shownHistoryApps.map((row) => (
-                                <CommunityQueueCard
-                                    key={`app-${row.id}`}
-                                    href={`${JOIN_APPS}?tab=history`}
-                                    title={`${row.studentName} → ${row.opportunityTitle}`}
-                                    student={row.studentEmail || row.studentName}
-                                    tone="approved"
-                                    cta="History →"
+                        <>
+                            {appRows.length ? (
+                                <ListFilterPanel
+                                    rows={appRows}
+                                    fields={appReviewFields}
+                                    value={appReviewFilters}
+                                    onChange={setAppReviewFilters}
+                                    shown={shownPendingApps.length + shownHistoryApps.length}
+                                    title="Filter participation requests"
+                                    testId="faculty-review-app-filters"
                                 />
-                            ))}
-                        </div>
+                            ) : null}
+                            {pendingAppRows.length === 0 ? (
+                                <EmptyPanel title="No applications name you as faculty" text="Students applying to published opportunities appear here." />
+                            ) : shownPendingApps.length === 0 ? (
+                                <EmptyPanel title="No match" text="No pending request matches these filters." />
+                            ) : (
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                    {shownPendingApps.map((row) => (
+                                        <CommunityQueueCard
+                                            key={row.id}
+                                            href={`${JOIN_APPS}?tab=pending`}
+                                            title={`${row.studentName} → ${row.opportunityTitle}`}
+                                            student={row.studentEmail || row.studentName}
+                                            cta="Review participation →"
+                                        />
+                                    ))}
+                                </div>
+                            )}
+                            {shownHistoryApps.length ? (
+                                <>
+                                    <h3 className="mb-2 mt-6 text-[13px] font-black text-[#16313d]">Decided participation requests ({shownHistoryApps.length})</h3>
+                                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                        {shownHistoryApps.map((row) => (
+                                            <CommunityQueueCard
+                                                key={`app-${row.id}`}
+                                                href={`${JOIN_APPS}?tab=history`}
+                                                title={`${row.studentName} → ${row.opportunityTitle}`}
+                                                student={row.studentEmail || row.studentName}
+                                                tone="approved"
+                                                cta="History →"
+                                            />
+                                        ))}
+                                    </div>
+                                </>
+                            ) : null}
+                        </>
+                    ) : reviewRows.length === 0 ? (
+                        <EmptyPanel
+                            title="No opportunities name you yet"
+                            text="Student opportunities that name you as faculty appear here, from linked draft to publication. Approve is locked on a draft until the student submits."
+                        />
+                    ) : (
+                        <>
+                            <ListFilterPanel
+                                rows={reviewRows}
+                                fields={oppReviewFields}
+                                value={oppReviewFilters}
+                                onChange={setOppReviewFilters}
+                                shown={shownReviewRows.length}
+                                title="Filter opportunities"
+                                testId="faculty-review-opp-filters"
+                                header={
+                                    <PathFilterBar
+                                        filters={REVIEW_OPPORTUNITY_TABS.map((t) => t.label)}
+                                        active={REVIEW_OPPORTUNITY_TABS.find((t) => t.id === reviewTab)?.label ?? REVIEW_OPPORTUNITY_TABS[0].label}
+                                        onChange={(label) => setHubTab(REVIEW_PARAM_OF_TAB[REVIEW_OPPORTUNITY_TABS.find((t) => t.label === label)?.id ?? "all"])}
+                                        counts={Object.fromEntries(REVIEW_OPPORTUNITY_TABS.map((t) => [t.label, reviewCounts[t.id]]))}
+                                    />
+                                }
+                                sort={{ value: oppSort, options: SCI_SORTS, onChange: setOppSort }}
+                                extra={
+                                    <button
+                                        type="button"
+                                        onClick={exportReviewCsv}
+                                        disabled={!shownReviewRows.length}
+                                        className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#16313d] hover:border-[#0e7d74] disabled:opacity-50"
+                                    >
+                                        Export CSV
+                                    </button>
+                                }
+                            />
+                            {shownReviewRows.length === 0 ? (
+                                <EmptyPanel
+                                    title="No match"
+                                    text={
+                                        reviewTab === "drafts" && !linkedDraftRows.length
+                                            ? "When a student names you on an unsubmitted draft, the same Opportunity ID appears here. Approve is locked until they submit."
+                                            : reviewTab === "pending" && !pendingOppRows.length
+                                              ? "New student submissions appear here with their Flashcard."
+                                              : "No opportunity matches these filters."
+                                    }
+                                />
+                            ) : (
+                                <div className="grid gap-3">{shownReviewRows.map(reviewCard)}</div>
+                            )}
+                        </>
                     )}
                     <p className="mt-4 text-[11px] text-[#7a919a]">
-                        Opportunity review and participation approval are separate decisions.{" "}
-                        <Link href={`${CS_BASE}?view=review&tab=apps`} className="font-extrabold text-[#0e7d74] hover:underline">
-                            Open participation requests
+                        Faculty access: linked opportunities only. Drafts are read-only until submitted. Opportunity review and participation approval are
+                        separate decisions.{" "}
+                        <Link href={`${CS_BASE}?view=review&tab=${reviewTab === "apps" ? "all" : "apps"}`} className="font-extrabold text-[#0e7d74] hover:underline">
+                            {reviewTab === "apps" ? "Back to opportunities" : "Open participation requests"}
                         </Link>
                     </p>
                 </div>

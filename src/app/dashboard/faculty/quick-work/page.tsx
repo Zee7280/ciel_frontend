@@ -5,8 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { QciOpenEventFaculty, QciOpenEventFacultyList } from "@/components/ciel/community-service/quick-work/open-event/QciOpenEventFaculty";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { QUICK_WORK_FACULTY_PENDING_EVENT, apiMessages, quickWorkApi, type FacultyQuickWorkQueue } from "@/utils/quickWorkApi";
-import { activityLabel, formatHours, shortDate, type QuickWorkLog } from "@/utils/quickWorkRules";
+import { QUICK_WORK_FACULTY_PENDING_EVENT, apiMessages, quickWorkApi, type FacultyQuickWorkLog, type FacultyQuickWorkQueue } from "@/utils/quickWorkApi";
+import { activityLabel, formatHours, shortDate } from "@/utils/quickWorkRules";
 import {
     ConfirmDecisionDialog,
     EvidenceGallery,
@@ -14,10 +14,11 @@ import {
     QuickWorkReminder,
     QuickWorkStatusPill,
 } from "@/components/ciel/community-service/quick-work/QuickWorkShared";
-import { facultyQuestion, revisionReminder } from "@/utils/quickWorkReminders";
+import { draftReminder, facultyQuestion, revisionReminder } from "@/utils/quickWorkReminders";
 import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import { PathFilterBar } from "@/components/ciel/coursework/CourseworkHubChrome";
 import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
-import { qciFields } from "@/utils/facultyListFields";
+import { QCI_SORTS, QCI_TABS, qciCsv, qciFields, qciStage, qciTabCounts, qciTabOf, sortQci, type QciTab } from "@/utils/facultyListFields";
 
 type Action = "approve" | "changes" | "reject";
 
@@ -77,12 +78,30 @@ function FacultyQuickWorkQueuePage() {
 
     const allPending = useMemo(() => queue?.pending ?? [], [queue]);
     const allReviewed = useMemo(() => queue?.reviewed ?? [], [queue]);
-    // One filter panel for both lists (status tells them apart).
-    const fields = useMemo(() => qciFields<QuickWorkLog>(), []);
-    const [filters, setFilters] = useState<ListFilterValues>(() => emptyListFilterValues(qciFields<QuickWorkLog>()));
-    const allRows = useMemo<QuickWorkLog[]>(() => [...allPending, ...allReviewed], [allPending, allReviewed]);
-    const pending = useMemo(() => applyListFilters(allPending, fields, filters), [allPending, fields, filters]);
-    const reviewed = useMemo(() => applyListFilters(allReviewed, fields, filters), [allReviewed, fields, filters]);
+    const allDrafts = useMemo(() => queue?.drafts ?? [], [queue]);
+    const allRows = useMemo<FacultyQuickWorkLog[]>(() => [...allDrafts, ...allPending, ...allReviewed], [allDrafts, allPending, allReviewed]);
+    // One filter panel for every list; the status tabs (with counts after the filters) pick the list.
+    const fields = useMemo(() => qciFields<FacultyQuickWorkLog>(), []);
+    const [filters, setFilters] = useState<ListFilterValues>(() => emptyListFilterValues(qciFields<FacultyQuickWorkLog>()));
+    const [tab, setTab] = useState<QciTab>("all");
+    const [sort, setSort] = useState("latest");
+    const filtered = useMemo(() => applyListFilters(allRows, fields, filters), [allRows, fields, filters]);
+    const counts = useMemo(() => qciTabCounts(filtered), [filtered]);
+    const shown = useMemo(() => sortQci(tab === "all" ? filtered : filtered.filter((r) => qciTabOf(r) === tab), sort), [filtered, tab, sort]);
+    // Logs awaiting this faculty member open as review cards; every other log is a row in the table.
+    const pending = shown.filter((r): r is FacultyQuickWorkQueue["pending"][number] => r.status === "submitted");
+    const others = shown.filter((r) => r.status !== "submitted");
+    const tabLabel = (id: QciTab) => QCI_TABS.find((t) => t.id === id)?.label ?? id;
+
+    const exportCsv = () => {
+        const blob = new Blob([`\uFEFF${qciCsv(shown)}`], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `ciel-faculty-qci-${tab}-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
 
     return (
         <div className="mx-auto min-w-0 max-w-[1100px] pb-16 text-[#16313d]">
@@ -113,103 +132,170 @@ function FacultyQuickWorkQueuePage() {
                     fields={fields}
                     value={filters}
                     onChange={setFilters}
-                    shown={pending.length + reviewed.length}
-                    title="Filter Quick Community Impact"
+                    shown={shown.length}
+                    title="Review opportunities"
                     testId="faculty-qci-filters"
+                    header={
+                        <PathFilterBar
+                            filters={QCI_TABS.map((t) => t.label)}
+                            active={tabLabel(tab)}
+                            onChange={(label) => setTab(QCI_TABS.find((t) => t.label === label)?.id ?? "all")}
+                            counts={Object.fromEntries(QCI_TABS.map((t) => [t.label, counts[t.id]]))}
+                        />
+                    }
+                    sort={{ value: sort, options: QCI_SORTS, onChange: setSort }}
+                    extra={
+                        <button
+                            type="button"
+                            onClick={exportCsv}
+                            disabled={!shown.length}
+                            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#16313d] hover:border-[#0e7d74] disabled:opacity-50"
+                        >
+                            Export CSV
+                        </button>
+                    }
                 />
             ) : null}
 
-            <div className="mb-4 flex items-center justify-between gap-4">
-                <h2 className="text-[15px] font-semibold">
-                    {pending.length} item{pending.length === 1 ? "" : "s"} awaiting review
-                    {pending.length !== allPending.length ? <span className="font-normal text-[#6b7c86]"> (of {allPending.length})</span> : null}
-                </h2>
-            </div>
+            {tab === "all" || tab === "pending" ? (
+                <>
+                    <div className="mb-4 flex items-center justify-between gap-4">
+                        <h2 className="text-[15px] font-semibold">
+                            {pending.length} item{pending.length === 1 ? "" : "s"} awaiting review
+                            {pending.length !== allPending.length ? <span className="font-normal text-[#6b7c86]"> (of {allPending.length})</span> : null}
+                        </h2>
+                    </div>
 
-            {!queue && !loadError ? (
-                <div className="flex justify-center py-12">
-                    <Loader2 className="h-5 w-5 animate-spin text-[#6b7c86]" />
-                </div>
-            ) : pending.length ? (
-                pending.map((log) => <ReviewCard key={log.id} log={log} onDone={load} />)
-            ) : queue && allPending.length ? (
-                <div className="rounded-2xl border border-[#dcebee] bg-white px-6 py-8 text-center text-[13px] text-[#6b7c86]">
-                    No item awaiting review matches these filters.
-                </div>
-            ) : queue ? (
-                <div className="rounded-2xl border border-[#dcebee] bg-white px-6 py-11 text-center text-[#6b7c86]">
-                    <h3 className="mb-2 text-[15px] font-semibold text-[#16313d]">You’re all caught up.</h3>
-                    <p className="mx-auto max-w-[440px] text-[13px]">
-                        Requests appear here only after a student submits a completed Quick Community Impact log that names your email
-                        {myEmail ? <b className="text-[#16313d]"> {myEmail}</b> : null} as coordinating faculty. If a student used another address,
-                        ask them or CIEL PK to correct it.
-                    </p>
-                </div>
+                    {!queue && !loadError ? (
+                        <div className="flex justify-center py-12">
+                            <Loader2 className="h-5 w-5 animate-spin text-[#6b7c86]" />
+                        </div>
+                    ) : pending.length ? (
+                        pending.map((log) => <ReviewCard key={log.id} log={log} onDone={load} />)
+                    ) : queue && allPending.length ? (
+                        <div className="rounded-2xl border border-[#dcebee] bg-white px-6 py-8 text-center text-[13px] text-[#6b7c86]">
+                            No item awaiting review matches these filters.
+                        </div>
+                    ) : queue ? (
+                        <div className="rounded-2xl border border-[#dcebee] bg-white px-6 py-11 text-center text-[#6b7c86]">
+                            <h3 className="mb-2 text-[15px] font-semibold text-[#16313d]">You’re all caught up.</h3>
+                            <p className="mx-auto max-w-[440px] text-[13px]">
+                                Requests appear here only after a student submits a completed Quick Community Impact log that names your email
+                                {myEmail ? <b className="text-[#16313d]"> {myEmail}</b> : null} as coordinating faculty. If a student used another address,
+                                ask them or CIEL PK to correct it.
+                            </p>
+                        </div>
+                    ) : null}
+                </>
             ) : null}
 
-            {allReviewed.length ? (
+            {tab !== "pending" && (allDrafts.length || allReviewed.length) ? (
                 <section className="mt-8">
                     <h2 className="mb-3 text-[15px] font-semibold">
-                        Recently reviewed
-                        {reviewed.length !== allReviewed.length ? (
-                            <span className="font-normal text-[#6b7c86]">
-                                {" "}
-                                ({reviewed.length} of {allReviewed.length})
-                            </span>
-                        ) : null}
+                        {tab === "all" ? "Drafts and decided records" : tabLabel(tab)}
+                        <span className="font-normal text-[#6b7c86]"> ({others.length})</span>
                     </h2>
+                    {tab === "drafts" || (tab === "all" && others.some((r) => r.status === "draft")) ? (
+                        <p className="mb-3 text-xs text-[#6b7c86]">
+                            Drafts name you as coordinating faculty but are not submitted yet: read-only, without the description, evidence or attendance.
+                            No decision is needed until the student submits.
+                        </p>
+                    ) : null}
                     <div className="overflow-x-auto rounded-2xl border border-[#dcebee] bg-white">
-                        <table className="w-full min-w-[600px] border-collapse text-[13px]">
+                        <table className="w-full min-w-[760px] border-collapse text-[13px]">
                             <thead>
                                 <tr className="bg-[#f4f8f9] text-left text-xs text-[#6b7c86]">
                                     <th className="px-5 py-3.5 font-semibold">Activity</th>
                                     <th className="px-5 py-3.5 font-semibold">Lead</th>
                                     <th className="px-5 py-3.5 font-semibold">Team hours</th>
+                                    <th className="px-5 py-3.5 font-semibold">Approval stage</th>
                                     <th className="px-5 py-3.5 font-semibold">Decision</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {reviewed.length === 0 ? (
+                                {others.length === 0 ? (
                                     <tr>
-                                        <td colSpan={4} className="px-5 py-6 text-center text-[#6b7c86]">
-                                            No reviewed record matches these filters.
+                                        <td colSpan={5} className="px-5 py-6 text-center text-[#6b7c86]">
+                                            No record matches these filters.
                                         </td>
                                     </tr>
                                 ) : null}
-                                {reviewed.map((r) => (
-                                    <tr key={r.id} className="border-b border-[#dcebee] align-top">
-                                        <td className="px-5 py-3.5">
-                                            <span className="font-semibold">{r.title}</span>
-                                            <small className="block text-xs text-[#6b7c86]">
-                                                {shortDate(r.activityDate)} · {activityLabel(r)}
-                                            </small>
-                                        </td>
-                                        <td className="px-5 py-3.5">{r.participants.find((p) => p.isLead)?.name ?? "—"}</td>
-                                        <td className="px-5 py-3.5">{formatHours(r.participants.reduce((a, p) => a + p.minutes, 0))} h</td>
-                                        <td className="px-5 py-3.5">
-                                            <QuickWorkStatusPill status={r.status} />
-                                            {r.reviewNote ? <small className="mt-1 block max-w-[260px] break-words text-xs text-[#6b7c86]">{r.reviewNote}</small> : null}
-                                            {r.status === "changes"
-                                                ? (() => {
-                                                      const lead = r.participants.find((p) => p.isLead);
-                                                      return lead?.email ? (
-                                                          <QuickWorkReminder
-                                                              label="Remind student:"
-                                                              email={lead.email}
-                                                              phone={lead.contact}
-                                                              message={revisionReminder({ leadName: lead.name, title: r.title, note: r.reviewNote, from: "faculty", senderName: r.facultyName })}
-                                                          />
-                                                      ) : null;
-                                                  })()
-                                                : null}
-                                        </td>
-                                    </tr>
+                                {others.map((r) => (
+                                    <RecordRow key={r.id} log={r} />
                                 ))}
                             </tbody>
                         </table>
                     </div>
                 </section>
             ) : null}
+        </div>
+    );
+}
+
+/** One draft or decided log in the table: what, who, hours, where it stands, the decision and a reminder. */
+function RecordRow({ log: r }: { log: FacultyQuickWorkLog }) {
+    const lead = r.participants.find((p) => p.isLead);
+    const draft = r.status === "draft";
+    return (
+        <tr className="border-b border-[#dcebee] align-top">
+            <td className="px-5 py-3.5">
+                <span className="font-semibold">{r.title || "Untitled draft"}</span>
+                <small className="block text-xs text-[#6b7c86]">
+                    {[r.publicId, r.activityDate ? shortDate(r.activityDate) : null, activityLabel(r) || null].filter(Boolean).join(" · ")}
+                </small>
+            </td>
+            <td className="px-5 py-3.5">{lead?.name ?? "—"}</td>
+            <td className="px-5 py-3.5">{draft ? "—" : `${formatHours(r.participants.reduce((a, p) => a + p.minutes, 0))} h`}</td>
+            <td className="px-5 py-3.5">
+                <StageChain log={r} />
+            </td>
+            <td className="px-5 py-3.5">
+                <QuickWorkStatusPill status={r.status} />
+                {draft ? <small className="mt-1 block text-xs text-[#6b7c86]">Read-only until submitted</small> : null}
+                {r.reviewNote ? <small className="mt-1 block max-w-[260px] break-words text-xs text-[#6b7c86]">{r.reviewNote}</small> : null}
+                {(r.status === "changes" || draft) && lead?.email ? (
+                    <QuickWorkReminder
+                        label="Remind student:"
+                        email={lead.email}
+                        phone={lead.contact}
+                        message={
+                            draft
+                                ? draftReminder({ leadName: lead.name, title: r.title, facultyName: r.facultyName })
+                                : revisionReminder({ leadName: lead.name, title: r.title, note: r.reviewNote, from: "faculty", senderName: r.facultyName })
+                        }
+                    />
+                ) : null}
+            </td>
+        </tr>
+    );
+}
+
+/** Student → Faculty → CIEL PK, with where the log is now (✕ where it was rejected). */
+function StageChain({ log }: { log: FacultyQuickWorkLog }) {
+    const steps = ["Student", "Faculty", "CIEL PK"] as const;
+    const stage = qciStage(log);
+    const at = stage === "Complete" ? steps.length : steps.indexOf(stage);
+    const rejected = log.status === "rejected";
+    return (
+        <div className="flex flex-wrap gap-1" aria-label={`Approval stage: ${stage}`}>
+            {steps.map((step, i) => (
+                <span
+                    key={step}
+                    className={
+                        "rounded-md px-1.5 py-1 text-[11px] font-semibold " +
+                        (i < at
+                            ? "bg-[#e7f4eb] text-[#21613d]"
+                            : i === at
+                              ? rejected
+                                  ? "bg-[#fbecec] text-[#9a3333]"
+                                  : "bg-[#fff1e5] text-[#9a440a]"
+                              : "bg-[#f1f3f6] text-[#6b7c86]")
+                    }
+                >
+                    {i < at ? "✓ " : i === at ? (rejected ? "✕ " : "● ") : ""}
+                    {step}
+                </span>
+            ))}
         </div>
     );
 }

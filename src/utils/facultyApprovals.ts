@@ -66,6 +66,17 @@ export type FacultyApprovalRow = {
     nextStep?: string | null;
     waitingSince?: string | null;
     linkedDraft?: boolean;
+    /** Review Opportunities filters (newer API; absent on older rows). */
+    projectStartDate?: string | null;
+    projectEndDate?: string | null;
+    /** Spring / Summer / Fall: the listing's own term, else the month the project starts. */
+    semester?: string | null;
+    /** The creating student's programme and its school / faculty. */
+    studentProgramme?: string | null;
+    studentFaculty?: string | null;
+    /** When the record was created and last changed (ISO). */
+    createdAt?: string | null;
+    updatedAt?: string | null;
 };
 
 function pickStr(raw: Record<string, unknown>, ...keys: string[]): string {
@@ -199,6 +210,13 @@ export function mapFacultyApprovalBackendRow(raw: unknown): FacultyApprovalRow |
         nextStep: pickStr(r, "nextStep", "next_step") || null,
         waitingSince: pickStr(r, "waitingSince", "waiting_since") || null,
         linkedDraft: pickBool(r, "linkedDraft", "linked_draft"),
+        projectStartDate: pickStr(r, "project_start_date", "projectStartDate") || null,
+        projectEndDate: pickStr(r, "project_end_date", "projectEndDate") || null,
+        semester: pickStr(r, "semester") || null,
+        studentProgramme: pickStr(r, "student_programme", "studentProgramme") || null,
+        studentFaculty: pickStr(r, "student_faculty", "studentFaculty") || null,
+        createdAt: pickStr(r, "created_at", "createdAt") || null,
+        updatedAt: pickStr(r, "updated_at", "updatedAt") || null,
     };
 }
 
