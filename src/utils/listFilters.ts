@@ -8,7 +8,10 @@ export type ListFilterOption = { id: string; label: string };
 
 type Getter<T, R> = (row: T) => R;
 
-export type ListFilterField<T> =
+/** A date a date-range filter can apply to ("Date basis": created, submitted, activity date …). */
+export type ListFilterDateBasis<T> = { id: string; label: string; get: Getter<T, unknown> };
+
+export type ListFilterField<T> = (
     | {
           kind: "search";
           id: string;
@@ -30,6 +33,8 @@ export type ListFilterField<T> =
           multi?: boolean;
           /** Text for a chip, when the option label is not enough. */
           chipLabel?: string;
+          /** Order of the options built from the rows (default: A–Z, numbers in order). */
+          sortOptions?: (a: string, b: string) => number;
       }
     | {
           kind: "dateRange";
@@ -37,9 +42,18 @@ export type ListFilterField<T> =
           label: string;
           /** The day the range applies to (ISO string / Date / null). */
           get: Getter<T, unknown>;
-      };
+          /**
+           * Optional choice of which date the range applies to, kept in `<id>Basis` ("" = the first
+           * basis). With bases, `get` is not used.
+           */
+          bases?: ListFilterDateBasis<T>[];
+      }
+) & {
+    /** Shown under "Advanced filters" (collapsed until opened). */
+    advanced?: boolean;
+};
 
-/** Values by field id; a date range uses `<id>From` and `<id>To` (YYYY-MM-DD). */
+/** Values by field id; a date range uses `<id>From` and `<id>To` (YYYY-MM-DD), and `<id>Basis` with bases. */
 export type ListFilterValues = Record<string, string | string[]>;
 
 export function emptyListFilterValues<T>(fields: ReadonlyArray<ListFilterField<T>>): ListFilterValues {
@@ -48,6 +62,7 @@ export function emptyListFilterValues<T>(fields: ReadonlyArray<ListFilterField<T
         if (f.kind === "dateRange") {
             out[`${f.id}From`] = "";
             out[`${f.id}To`] = "";
+            if (f.bases?.length) out[`${f.id}Basis`] = "";
         } else if (f.kind === "select" && f.multi) out[f.id] = [];
         else out[f.id] = "";
     }
@@ -67,6 +82,15 @@ export function dayKey(value: unknown): string | null {
     if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
     const t = new Date(s).getTime();
     return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
+}
+
+type DateRangeField<T> = Extract<ListFilterField<T>, { kind: "dateRange" }>;
+
+/** The date basis in use: the chosen one, else the first; null when the field has no bases. */
+export function dateRangeBasis<T>(field: DateRangeField<T>, values: ListFilterValues): ListFilterDateBasis<T> | null {
+    if (!field.bases?.length) return null;
+    const id = norm(values[`${field.id}Basis`]);
+    return field.bases.find((b) => b.id === id) ?? field.bases[0];
 }
 
 function valuesOf<T>(field: Extract<ListFilterField<T>, { kind: "select" }>, row: T): string[] {
@@ -94,7 +118,7 @@ export function matchesListFilters<T>(row: T, fields: ReadonlyArray<ListFilterFi
             const from = norm(values[`${f.id}From`]);
             const to = norm(values[`${f.id}To`]);
             if (!from && !to) continue;
-            const day = dayKey(f.get(row));
+            const day = dayKey((dateRangeBasis(f, values)?.get ?? f.get)(row));
             if (!day) return false;
             if (from && day < from) return false;
             if (to && day > to) return false;
@@ -115,8 +139,9 @@ export function listFilterOptions<T>(rows: ReadonlyArray<T>, field: ListFilterFi
     if (field.options) {
         return field.options.map((o) => ({ id: o.id, label: counts.has(o.id) ? `${o.label} (${counts.get(o.id)})` : o.label }));
     }
+    const order = field.sortOptions ?? ((a: string, b: string) => a.localeCompare(b, undefined, { numeric: true }));
     return [...counts.entries()]
-        .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+        .sort((a, b) => order(a[0], b[0]))
         .map(([id, n]) => ({ id, label: `${id} (${n})` }));
 }
 
@@ -146,8 +171,9 @@ export function listFilterChips<T>(fields: ReadonlyArray<ListFilterField<T>>, va
         } else {
             const from = norm(values[`${f.id}From`]);
             const to = norm(values[`${f.id}To`]);
-            if (from) chips.push({ key: `${f.id}From`, label: `${f.label} from ${from}` });
-            if (to) chips.push({ key: `${f.id}To`, label: `${f.label} to ${to}` });
+            const label = dateRangeBasis(f, values)?.label ?? f.label;
+            if (from) chips.push({ key: `${f.id}From`, label: `${label} from ${from}` });
+            if (to) chips.push({ key: `${f.id}To`, label: `${label} to ${to}` });
         }
     }
     return chips;
@@ -159,6 +185,7 @@ export function removeListFilterChip(values: ListFilterValues, chip: ListFilterC
     return { ...values, [chip.key]: "" };
 }
 
+/** Filters in use. A date basis on its own filters nothing, so it is not counted. */
 export function activeListFilterCount(values: ListFilterValues): number {
-    return Object.values(values).reduce((n, v) => n + (Array.isArray(v) ? v.length : norm(v) ? 1 : 0), 0);
+    return Object.entries(values).reduce((n, [k, v]) => (k.endsWith("Basis") ? n : n + (Array.isArray(v) ? v.length : norm(v) ? 1 : 0)), 0);
 }

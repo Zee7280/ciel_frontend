@@ -50,33 +50,222 @@ test("toolkit: every search word must match; selects, multi-selects and date ran
     assert.equal(lf.dayKey("not a date"), null);
 });
 
-test("Quick Community Impact: activity (with Other), lead, SDGs, status and activity date", () => {
+test("toolkit: date basis, advanced fields and option order", () => {
+    const fields = [
+        { kind: "select", id: "term", label: "Term", sortOptions: (a, b) => b.localeCompare(a), get: (r) => r.term },
+        {
+            kind: "dateRange",
+            id: "date",
+            label: "Date type",
+            advanced: true,
+            get: (r) => r.made,
+            bases: [
+                { id: "made", label: "Created", get: (r) => r.made },
+                { id: "sent", label: "Submitted", get: (r) => r.sent },
+            ],
+        },
+    ];
+    const rows = [
+        { id: "a", term: "A", made: "2026-01-05", sent: "2026-03-01" },
+        { id: "b", term: "B", made: "2026-02-05", sent: null },
+    ];
+    const empty = lf.emptyListFilterValues(fields);
+    assert.equal(empty.dateBasis, "", "a basis starts on the first one");
+    // First basis (Created) unless another is chosen; a row without that date drops out of a range.
+    assert.deepEqual(ids(rows, fields, { dateFrom: "2026-02-01" }), ["b"]);
+    assert.deepEqual(ids(rows, fields, { dateBasis: "sent", dateFrom: "2026-02-01" }), ["a"]);
+    assert.deepEqual(lf.listFilterChips(fields, { ...empty, dateBasis: "sent", dateFrom: "2026-02-01" }).map((c) => c.label), ["Submitted from 2026-02-01"]);
+    // Choosing a basis alone filters nothing, so it is not an active filter.
+    assert.equal(lf.activeListFilterCount({ ...empty, dateBasis: "sent" }), 0);
+    assert.deepEqual(lf.listFilterOptions(rows, fields[0]).map((o) => o.id), ["B", "A"]);
+});
+
+test("Quick Community Impact: status tabs, approval stage, faculty decision and the review-opportunity filters", () => {
     const fields = ff.qciFields();
     const log = (over) => ({
         id: over.id,
+        publicId: null,
         title: "Clean-up",
         status: "submitted",
         activityType: "Environmental clean-up",
         activityTypeOther: null,
-        department: "Social Work",
+        department: "BS Computer Science",
+        programme: "BS Computer Science",
+        academicFaculty: "Computer & Information Technology",
         activityDate: "2026-11-20",
+        createdAt: "2026-11-18T10:00:00Z",
+        submittedAt: "2026-11-21T10:00:00Z",
+        reviewedAt: null,
+        updatedAt: "2026-11-21T10:00:00Z",
         sdg: 13,
         secondarySdgs: [],
+        host: null,
         partners: [],
-        participants: [{ name: "Lead One", email: "lead@x.edu", isLead: true }],
+        participants: [{ name: "Lead One", email: "lead@x.edu", isLead: true, minutes: 120 }],
         ...over,
     });
     const rows = [
-        log({ id: "a" }),
-        log({ id: "b", status: "approved", activityType: "Other service activity", activityTypeOther: "Workshop", sdg: 4, secondarySdgs: [10], participants: [{ name: "Sara", isLead: true }] }),
+        log({ id: "a", publicId: "CIEL-CUI-2026-0007" }),
+        log({
+            id: "b",
+            status: "approved",
+            facultyDecision: "approved",
+            activityType: "Other service activity",
+            activityTypeOther: "Workshop",
+            sdg: 4,
+            secondarySdgs: [10],
+            programme: "BBA",
+            academicFaculty: "Management Sciences",
+            host: "Allied School",
+            partners: ["Rotaract"],
+            activityDate: "2026-03-08",
+            submittedAt: "2026-03-09T10:00:00Z",
+            updatedAt: "2026-03-12T10:00:00Z",
+            participants: [
+                { name: "Sara", isLead: true, minutes: 60 },
+                { name: "Zara", isLead: false, minutes: 60 },
+            ],
+        }),
+        log({ id: "c", status: "draft", facultyDecision: "not_submitted", title: "Book drive", activityDate: null, submittedAt: null, createdAt: "2025-10-02T10:00:00Z", updatedAt: "2025-10-03T10:00:00Z", participants: [{ name: "Ali", isLead: true, minutes: 0 }] }),
+        log({ id: "d", status: "rejected", facultyDecision: "ciel_pk", updatedAt: "2026-11-25T10:00:00Z" }),
+        log({ id: "e", status: "admin_review" }),
     ];
+
+    // Tabs: one per status, counted after the filters.
+    assert.deepEqual(ff.qciTabCounts(rows), { all: 5, drafts: 1, pending: 1, revision: 0, external: 1, published: 1, rejected: 1 });
+    assert.deepEqual(ff.QCI_TABS.map((t) => t.label), [
+        "All Opportunities",
+        "Linked Drafts",
+        "Pending My Approval",
+        "Awaiting Revision",
+        "Awaiting External Approval",
+        "Published",
+        "Rejected",
+    ]);
+    // Approval stage: a rejection stops with whoever rejected it; older API rows read the decision from the status.
+    assert.deepEqual(rows.map(ff.qciStage), ["Faculty", "Complete", "Student", "CIEL PK", "CIEL PK"]);
+    assert.equal(ff.qciFacultyDecision({ status: "admin_review" }), "approved");
+    assert.deepEqual(ids(rows, fields, { decision: "ciel_pk" }), ["d"]);
+    assert.deepEqual(ids(rows, fields, { stage: "Student" }), ["c"]);
+
+    // Basic filters: search (title, ID, student), semester / year, department, partner.
+    assert.deepEqual(ids(rows, fields, { search: "CIEL-CUI-2026-0007" }), ["a"]);
+    assert.deepEqual(ids(rows, fields, { search: "zara" }), ["b"]);
+    assert.deepEqual(ids(rows, fields, { semester: "Spring 2026" }), ["b"]);
+    assert.deepEqual(ids(rows, fields, { semester: "Fall 2025" }), ["c"], "a draft with no date: when it was started");
+    assert.deepEqual(ff.compareSemesters("Spring 2026", "Fall 2026") > 0, true, "newest semester first");
+    assert.deepEqual(ids(rows, fields, { department: "Management Sciences" }), ["b"]);
+    assert.deepEqual(ids(rows, fields, { partner: "Rotaract" }), ["b"]);
+    assert.deepEqual(ids(rows, fields, { partner: "Allied School" }), ["b"]);
+    assert.equal(ids(rows, fields, { partner: "No partner" }).length, 4);
+
+    // Advanced: any student on the team, programme, activity (with Other), SDGs, date type.
+    assert.deepEqual(ids(rows, fields, { student: "Zara" }), ["b"]);
+    assert.deepEqual(ids(rows, fields, { programme: "BBA" }), ["b"]);
     assert.deepEqual(ids(rows, fields, { activity: "Other: Workshop" }), ["b"]);
-    assert.deepEqual(ids(rows, fields, { lead: "Sara" }), ["b"]);
     assert.deepEqual(ids(rows, fields, { sdg: ["SDG 10"] }), ["b"]);
-    assert.deepEqual(ids(rows, fields, { status: "submitted" }), ["a"]);
-    assert.deepEqual(ids(rows, fields, { search: "lead@x.edu" }), ["a"]);
-    assert.deepEqual(ids(rows, fields, { dateFrom: "2026-11-21" }), []);
+    assert.deepEqual(ids(rows, fields, { dateTo: "2026-04-01" }), ["b"], "activity date is the default date type");
+    assert.deepEqual(ids(rows, fields, { dateBasis: "created", dateTo: "2025-12-31" }), ["c"]);
+    assert.deepEqual(ids(rows, fields, { dateBasis: "submitted", dateFrom: "2026-11-21" }), ["a", "d", "e"]);
+    assert.ok(
+        fields.filter((f) => f.advanced).map((f) => f.id).join() === "student,programme,activity,sdg,stage,decision,date",
+        "search, semester, department and partner stay visible; the rest are advanced",
+    );
     assert.equal(new Set(fields.map((f) => f.id)).size, fields.length, "field ids are unique (React keys)");
+
+    // Sort and CSV.
+    assert.deepEqual(ff.sortQci(rows, "latest").map((r) => r.id), ["d", "a", "e", "b", "c"]);
+    assert.deepEqual(ff.sortQci(rows, "oldest").map((r) => r.id)[0], "c");
+    assert.deepEqual(ff.sortQci(rows, "title").map((r) => r.title)[0], "Book drive");
+    const csv = ff.qciCsv([rows[1]]).split("\r\n");
+    assert.equal(csv.length, 2);
+    assert.match(csv[0], /^"Record ID","Title","Status","Approval stage","Faculty decision"/);
+    assert.match(csv[1], /"Published","Complete","Approved","Sara","Sara; Zara","Management Sciences","BBA","Spring 2026","Other: Workshop","2026-03-08","SDG 4; SDG 10","Allied School; Rotaract","2"/);
+});
+
+test("Community Service Review Opportunities: one row per opportunity, status tabs, stage, decisions and filters", () => {
+    const opp = (over) => ({
+        id: over.id,
+        projectTitle: "Reading circle",
+        publicCode: null,
+        studentName: "Ali Raza",
+        studentId: "FA23-1",
+        opportunityStatus: "pending_faculty",
+        workflowStage: "pending_faculty",
+        requiresPartnerApproval: false,
+        facultyApprovalStatus: "pending",
+        partnerApprovalStatus: "not_applicable",
+        adminApprovalStatus: "pending",
+        partnerOrganization: null,
+        supervision: {},
+        sdg: "4",
+        sdgIds: ["4"],
+        location: { city: "Islamabad" },
+        projectStartDate: "2026-12-10",
+        projectEndDate: "2027-01-10",
+        semester: "Fall",
+        studentProgramme: "BS Computer Science",
+        studentFaculty: "Computer & Information Technology",
+        createdAt: "2026-12-01T10:00:00Z",
+        updatedAt: "2026-12-02T10:00:00Z",
+        ...over,
+    });
+    const pending = [opp({ id: "p", publicCode: "CS-2026-218" })];
+    const revision = [opp({ id: "v", opportunityStatus: "revision", workflowStage: "revision", facultyApprovalStatus: "revision_requested" })];
+    const linked = [opp({ id: "d", opportunityStatus: "draft", workflowStage: null, facultyApprovalStatus: null, linkedDraft: true, projectStartDate: null, semester: null, createdAt: "2026-03-02T10:00:00Z" })];
+    const history = [
+        // Also in "pending": listed once, under my approval.
+        opp({ id: "p" }),
+        opp({
+            id: "x",
+            opportunityStatus: "pending_partner",
+            workflowStage: "pending_partner",
+            requiresPartnerApproval: true,
+            facultyApprovalStatus: "approved",
+            partnerApprovalStatus: "pending",
+            partnerOrganization: { organization_name: "Allied School" },
+            studentName: "Sara Ahmed",
+            studentProgramme: "BBA",
+            studentFaculty: "Management Sciences",
+            projectStartDate: "2026-12-20",
+            updatedAt: "2026-12-12T10:00:00Z",
+        }),
+        opp({ id: "c", opportunityStatus: "pending_approval", workflowStage: "pending_admin", facultyApprovalStatus: "approved", adminApprovalStatus: "pending" }),
+        opp({ id: "l", opportunityStatus: "active", workflowStage: "live", facultyApprovalStatus: "approved", adminApprovalStatus: "approved", sdgIds: ["13", "15"] }),
+        opp({ id: "r", opportunityStatus: "rejected", workflowStage: "rejected", facultyApprovalStatus: "rejected" }),
+    ];
+    const rows = ff.sciReviewRows({ pending, revision, linked, history });
+    assert.deepEqual(rows.map((r) => `${r.id}:${r.reviewTab}`), ["p:pending", "v:revision", "d:drafts", "x:external", "c:external", "l:published", "r:rejected"]);
+    assert.deepEqual(ff.sciTabCounts(rows), { all: 7, drafts: 1, pending: 1, revision: 1, external: 2, published: 1, rejected: 1 });
+
+    // Stage, faculty decision and partner status as in the design.
+    assert.deepEqual(rows.map(ff.sciStage), ["Faculty", "Student", "Student", "Partner", "CIEL PK", "Complete", "Faculty"]);
+    assert.deepEqual(rows.map(ff.sciFacultyDecision), ["pending", "revision_requested", "not_submitted", "approved", "approved", "approved", "rejected"]);
+    assert.equal(ff.sciPartnerStatus(rows[3]), "pending");
+    assert.equal(ff.sciPartnerStatus(rows[0]), "not_required");
+    assert.equal(ff.sciPartnerStatus({ requiresPartnerApproval: true, partnerApprovalStatus: "pending", workflowStage: "pending_faculty", facultyApprovalStatus: "pending" }), "not_started");
+
+    const fields = ff.sciReviewFields();
+    assert.deepEqual(ids(rows, fields, { search: "CS-2026-218" }), ["p"]);
+    assert.deepEqual(ids(rows, fields, { search: "sara" }), ["x"]);
+    assert.deepEqual(ids(rows, fields, { semester: "Spring 2026" }), ["d"], "a draft without dates: the semester it was created in");
+    assert.deepEqual(ids(rows, fields, { department: "Management Sciences" }), ["x"]);
+    assert.deepEqual(ids(rows, fields, { partner: "Allied School" }), ["x"]);
+    assert.equal(ids(rows, fields, { partner: "No partner" }).length, 6);
+    assert.deepEqual(ids(rows, fields, { programme: "BBA" }), ["x"]);
+    assert.deepEqual(ids(rows, fields, { sdg: ["SDG 15"] }), ["l"]);
+    assert.deepEqual(ids(rows, fields, { stage: "Partner" }), ["x"]);
+    assert.deepEqual(ids(rows, fields, { decision: "rejected" }), ["r"]);
+    assert.deepEqual(ids(rows, fields, { partnerStatus: "pending" }), ["x"]);
+    assert.deepEqual(ids(rows, fields, { dateBasis: "start", dateFrom: "2026-12-15" }), ["x"]);
+    assert.deepEqual(ids(rows, fields, { dateTo: "2026-06-01" }), ["d"], "Created is the default date type");
+    assert.equal(new Set(fields.map((f) => f.id)).size, fields.length);
+
+    assert.deepEqual(ff.sortSci(rows, "latest")[0].id, "x");
+    assert.deepEqual(ff.sortSci(rows, "start").map((r) => r.id).slice(-2), ["x", "d"], "soonest start first, no start last");
+    const csv = ff.sciCsv([rows[3]]).split("\r\n");
+    assert.match(csv[0], /^"Opportunity ID","Title","Status","Approval stage","Faculty decision","Partner status"/);
+    assert.match(csv[1], /"Awaiting External Approval","Partner","Approved","Pending","Sara Ahmed","Management Sciences","BBA","Fall 2026","Allied School"/);
 });
 
 test("join applications, approvals, reports, supervision, sessions: the main filters work on real-shaped rows", () => {
@@ -179,7 +368,7 @@ test("every faculty list screen uses the shared filter panel", () => {
         "src/app/dashboard/faculty/fyp-thesis/page.tsx": "fypFields",
         "src/app/dashboard/faculty/startup-business/page.tsx": "ventureFields",
         "src/app/dashboard/faculty/my-opportunities/page.tsx": "myOpportunityFields",
-        "src/app/dashboard/faculty/community-service/page.tsx": "opportunityApprovalFields",
+        "src/app/dashboard/faculty/community-service/page.tsx": "sciReviewFields",
     };
     for (const [file, builder] of Object.entries(pages)) {
         const src = read(file);

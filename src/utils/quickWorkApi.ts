@@ -13,9 +13,21 @@ export type QuickWorkMine = {
 };
 
 /** `approveBlockedReason` is set when this faculty member may not approve (not authorised for the students' university). */
+/** A log in the faculty review list, with what its filters need (older API: these are absent). */
+export type FacultyQuickWorkLog = QuickWorkLog & {
+    /** The faculty's own decision since the latest submit; `ciel_pk` when CIEL PK decided without one. */
+    facultyDecision?: "not_submitted" | "pending" | "approved" | "changes" | "rejected" | "ciel_pk";
+    /** The programme the student typed, spelled out ("BSCS" → "BS Computer Science"). */
+    programme?: string | null;
+    /** The school / faculty of that programme. */
+    academicFaculty?: string;
+};
+
 export type FacultyQuickWorkQueue = {
-    pending: (QuickWorkLog & { approveBlockedReason?: string | null })[];
-    reviewed: QuickWorkLog[];
+    pending: (FacultyQuickWorkLog & { approveBlockedReason?: string | null })[];
+    reviewed: FacultyQuickWorkLog[];
+    /** Unsubmitted logs that name this faculty member: read-only, without description, evidence or attendance (older API: absent). */
+    drafts?: FacultyQuickWorkLog[];
 };
 
 export type QuickWorkReviewBody = { action: "approve" | "changes" | "reject"; note?: string; verified?: boolean };
