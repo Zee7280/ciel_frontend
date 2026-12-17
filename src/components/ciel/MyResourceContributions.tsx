@@ -9,7 +9,7 @@ import type { CommunityAwardCard } from "@/utils/communityAwardModel";
 
 export const MY_CONTRIBUTIONS_API = "/api/v1/contributions/me";
 
-type Item = ContributionCertificate & {
+export type MyContributionItem = ContributionCertificate & {
     id: string;
     certificate_url: string;
     /** The report's Impact Wall flashcard while it is live (CII / level are never sent here). */
@@ -22,8 +22,10 @@ function fmtDate(value?: string | null): string {
     return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
+type Item = MyContributionItem;
+
 /** What this account gave to the project, with its certificate — under the flashcard or on its own. */
-function ContributionStrip({ item }: { item: Item }) {
+export function ContributionStrip({ item }: { item: Item }) {
     return (
         <div className="w-full rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5" data-ciel-my-contribution-strip>
             <p className="text-[8px] font-black uppercase tracking-wide text-emerald-700">Your contribution</p>

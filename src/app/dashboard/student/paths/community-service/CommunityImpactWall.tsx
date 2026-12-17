@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { fetchStudentReportsList, peekStudentReportsList } from "@/utils/student-community-cache";
@@ -14,8 +14,47 @@ import { sdgData } from "@/utils/sdgData";
 import { studentImpactPackageHref } from "@/utils/studentImpactPackageHref";
 import { CII_L6_PENDING_LABEL, isCiiL6Pending, pickCiiV45DisplayBadgeName, pickCiiV45DisplayScore } from "@/utils/reportCiiSnapshot";
 import { displayOrganizationName } from "@/utils/displayOrganizationName";
-import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
-import QuickImpactWallSection from "@/components/ciel/community-service/quick-work/QuickImpactWallSection";
+import { QuickImpactViewer } from "@/components/ciel/community-service/quick-work/QuickImpactFlashcard";
+import { MY_CONTRIBUTIONS_API, type MyContributionItem } from "@/components/ciel/MyResourceContributions";
+import {
+    ContributionDetailModal,
+    ImpactFiltersModal,
+    ImpactMetrics,
+    ImpactNotificationsModal,
+    ImpactRecordCard,
+    ImpactTabs,
+    PendingContributionsModal,
+    fieldClass,
+    ghostBtn,
+    labelClass,
+    primaryActionClass,
+    type PendingContribution,
+} from "@/components/ciel/community-service/StudentImpactWallParts";
+import { authenticatedFetch } from "@/utils/api";
+import { quickWorkApi } from "@/utils/quickWorkApi";
+import { quickImpactPublishedForViewer, type QuickWorkLog } from "@/utils/quickWorkRules";
+import {
+    EMPTY_IMPACT_FILTERS,
+    IMPACT_WALL_TABS,
+    activeAdvancedCount,
+    filterImpactRecords,
+    impactAdvancedOptions,
+    impactCategoryOptions,
+    impactTabCounts,
+    impactWallCsv,
+    impactWallMetrics,
+    impactYears,
+    inImpactTab,
+    qciImpactRecord,
+    resourceImpactRecord,
+    sciImpactRecord,
+    sortImpactRecords,
+    unseenImpactKeys,
+    type ImpactWallFilters,
+    type ImpactWallRecord,
+    type ImpactWallSort,
+    type ImpactWallTab,
+} from "@/utils/studentImpactWall";
 
 const HUB = "/dashboard/student/paths/community-service";
 
@@ -43,6 +82,11 @@ type WallRow = {
     };
     required_hours?: number | null;
     sdgs?: unknown;
+    /** Report + opportunity SDGs (newer API). */
+    sdg_goals?: number[];
+    public_id?: string | null;
+    student_id?: string | null;
+    admin_approved_at?: string | null;
     story?: string;
     executive_summary?: string;
     hours?: number;
@@ -104,15 +148,6 @@ type WallRow = {
         note?: string;
     }> | null;
 };
-
-function studentDetailedReportHref(r: Pick<WallRow, "project_id" | "opportunity_id" | "actions">): string | null {
-    return (
-        studentImpactPackageHref(r.project_id || r.opportunity_id, "report") ||
-        r.actions?.report_url ||
-        r.actions?.v17_url ||
-        null
-    );
-}
 
 function WallAction({
     href,
@@ -230,11 +265,6 @@ function sdgNumbers(raw: unknown): number[] {
     return [...new Set(out)];
 }
 
-function sdgShort(nums: number[]): string {
-    if (!nums.length) return "—";
-    return nums.map((n) => `SDG ${n}`).join(" + ");
-}
-
 function wallCiiScore(r: WallRow): number | null {
     return pickCiiV45DisplayScore(r.ciiV45, r.ciiV45Lock) ?? (typeof r.cii_score === "number" ? r.cii_score : null);
 }
@@ -249,10 +279,6 @@ function wallBadgeName(r: WallRow, score: number | null): string {
         r.level ||
         "Verified"
     );
-}
-
-function nationalBadge(r: WallRow): CommunityAwardBadge | undefined {
-    return (r.awardBadges || []).find((b) => b.kind === "ciel");
 }
 
 
@@ -660,6 +686,48 @@ function CommunityFlashModal({ flash, onClose }: { flash: FlashState; onClose: (
     );
 }
 
+const WALL_SEEN_PREFIX = "ciel.studentImpactWall.seen.";
+
+type LoadState = "loading" | "ok" | "failed";
+
+function liveWallRows(list: unknown): WallRow[] {
+    return ((Array.isArray(list) ? list : []) as WallRow[]).filter((r) => isCommunityReportOnLiveDeck(r) && !isCommunityReportRejected(r));
+}
+
+function readSeen(viewer: string): string[] | null {
+    try {
+        const raw = window.localStorage.getItem(WALL_SEEN_PREFIX + viewer);
+        if (raw == null) return null;
+        const parsed: unknown = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === "string") : null;
+    } catch {
+        return null;
+    }
+}
+
+function writeSeen(viewer: string, keys: string[]) {
+    try {
+        window.localStorage.setItem(WALL_SEEN_PREFIX + viewer, JSON.stringify(keys));
+    } catch {
+        /* private mode: markers simply reset */
+    }
+}
+
+const EMPTY_TAB_TEXT: Record<ImpactWallTab, string> = {
+    overview:
+        "Only verified records appear here. When Faculty and CIEL PK approve your Community Service report or Quick Impact log, or verify a resource you contributed, it lands here.",
+    sci: "When Faculty signs off a Community Service report and CIEL PK publishes it, its package appears here and in My Impact Portfolio.",
+    qci: "Approved Quick Community Impact activities appear here after final CIEL PK publication.",
+    resources:
+        "When a student team names you as a resource contributor and CIEL PK verifies their report, your contribution and its acknowledgement appear here.",
+};
+
+/**
+ * Student · Community Service · My Impact Wall: every verified record in one place, in four tabs —
+ * Overview, Structured Community Impact (published reports), Quick Community Impact (CIEL PK approved
+ * logs) and Resource Contributions (verified gifts to other teams' projects). Analytics, filters, sort
+ * and CSV follow the open tab and its filters; records verified since the last visit are marked NEW.
+ */
 export default function CommunityImpactWall(_props: {
     projects?: ActiveProject[];
     verifiedHours?: number;
@@ -667,75 +735,274 @@ export default function CommunityImpactWall(_props: {
     completion?: number;
 }) {
     const cachedReports = peekStudentReportsList();
-    const [rows, setRows] = useState<WallRow[]>(() =>
-        ((cachedReports ?? []) as WallRow[]).filter((r) => isCommunityReportOnLiveDeck(r) && !isCommunityReportRejected(r)),
-    );
-    const [loading, setLoading] = useState(!cachedReports);
+    const [rows, setRows] = useState<WallRow[]>(() => liveWallRows(cachedReports));
+    const [sciState, setSciState] = useState<LoadState>(cachedReports ? "ok" : "loading");
+    const [qciLogs, setQciLogs] = useState<QuickWorkLog[]>([]);
+    const [qciState, setQciState] = useState<LoadState>("loading");
+    const [contributions, setContributions] = useState<MyContributionItem[]>([]);
+    const [pending, setPending] = useState<PendingContribution[]>([]);
+    const [resState, setResState] = useState<LoadState>("loading");
     const [flash, setFlash] = useState<FlashState | null>(null);
-    const [query, setQuery] = useState("");
-    const [filter, setFilter] = useState<"all" | "ranked">("all");
-    // "CII / Badges / Certificates" deep-links to the ranked records (?filter=ranked).
+    const [viewer, setViewer] = useState<{ id: string | null; key: string } | null>(null);
+    const [tab, setTab] = useState<ImpactWallTab>("overview");
+    const [filters, setFilters] = useState<ImpactWallFilters>(EMPTY_IMPACT_FILTERS);
+    const [sort, setSort] = useState<ImpactWallSort>("recent");
+    const [modal, setModal] = useState<null | "filters" | "notifications" | "pending">(null);
+    const [qciOpen, setQciOpen] = useState<{ log: QuickWorkLog; view: "flash" | "certificate" } | null>(null);
+    const [contributionOpen, setContributionOpen] = useState<MyContributionItem | null>(null);
+    /** Record keys already seen; undefined until read, null when there is no list yet (nothing is NEW). */
+    const [seen, setSeen] = useState<string[] | null | undefined>(undefined);
+    const [highlight, setHighlight] = useState<string | null>(null);
+
     useEffect(() => {
-        if (new URLSearchParams(window.location.search).get("filter") === "ranked") setFilter("ranked");
+        const user = readStoredCurrentUser();
+        const id = typeof user?.id === "string" && user.id ? user.id : null;
+        const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
+        const params = new URLSearchParams(window.location.search);
+        // "CII / Badges / Certificates" deep-links to the ranked records (?filter=ranked).
+        const ranked = params.get("filter") === "ranked";
+        const wall = params.get("wall");
+        void Promise.resolve().then(() => {
+            setViewer({ id, key: id || email || "me" });
+            if (ranked) {
+                setTab("sci");
+                setFilters({ ...EMPTY_IMPACT_FILTERS, category: "Ranked" });
+            } else if (wall === "sci" || wall === "qci" || wall === "resources") {
+                setTab(wall);
+            }
+        });
     }, []);
-    const [sort, setSort] = useState<"recent" | "cii">("recent");
-    const [yearFilter, setYearFilter] = useState("all");
 
     useEffect(() => {
         let cancelled = false;
         fetchStudentReportsList()
             .then((list) => {
                 if (cancelled) return;
-                setRows(
-                    (list as WallRow[]).filter((r) => isCommunityReportOnLiveDeck(r) && !isCommunityReportRejected(r)),
-                );
-                setLoading(false);
+                setRows(liveWallRows(list));
+                setSciState("ok");
             })
             .catch(() => {
-                if (!cancelled) setLoading(false);
+                if (!cancelled) setSciState((s) => (s === "ok" ? s : "failed"));
+            });
+        quickWorkApi
+            .mine()
+            .then((mine) => {
+                if (cancelled) return;
+                setQciLogs(quickImpactPublishedForViewer(mine.logs));
+                setQciState("ok");
+            })
+            .catch(() => {
+                if (!cancelled) setQciState("failed");
+            });
+        authenticatedFetch(MY_CONTRIBUTIONS_API, {}, { redirectToLogin: false })
+            .then(async (res) => {
+                if (!res || !res.ok) throw new Error("contributions unavailable");
+                const body = (await res.json()) as { items?: MyContributionItem[]; pending?: PendingContribution[] };
+                if (cancelled) return;
+                setContributions((body.items || []).filter((i) => i && i.id));
+                setPending(Array.isArray(body.pending) ? body.pending : []);
+                setResState("ok");
+            })
+            .catch(() => {
+                if (!cancelled) setResState("failed");
             });
         return () => {
             cancelled = true;
         };
     }, []);
 
-    const years = useMemo(() => {
-        const set = new Set<string>();
-        for (const r of rows) {
-            const y = yearOf(r.created_at);
-            if (y) set.add(y);
+    const sciRows = useMemo(() => {
+        const map = new Map<string, WallRow>();
+        for (const r of rows) map.set(`sci:${r.id}`, r);
+        return map;
+    }, [rows]);
+    const qciByKey = useMemo(() => new Map(qciLogs.map((l) => [`qci:${l.id}`, l])), [qciLogs]);
+    const contributionByKey = useMemo(() => new Map(contributions.map((c) => [`resources:${c.id}`, c])), [contributions]);
+
+    const records = useMemo<ImpactWallRecord[]>(() => {
+        const viewerId = viewer?.id ?? null;
+        return [
+            ...rows.map((r) => {
+                const cii = wallCiiScore(r);
+                return sciImpactRecord(r as unknown as Record<string, unknown>, { viewerId, cii, recognition: wallBadgeName(r, cii) });
+            }),
+            ...qciLogs.map((l) => qciImpactRecord(l as unknown as Record<string, unknown>)),
+            ...contributions.map((c) => resourceImpactRecord(c as unknown as Record<string, unknown>)),
+        ];
+    }, [rows, qciLogs, contributions, viewer]);
+
+    const loading = sciState === "loading" || qciState === "loading" || resState === "loading";
+    const allOk = sciState === "ok" && qciState === "ok" && resState === "ok";
+
+    // NEW markers: compare with the keys seen on earlier visits. The first visit (nothing stored)
+    // records everything as seen — only when every source loaded, so a failed source is not later
+    // reported as "new".
+    useEffect(() => {
+        if (loading || !viewer || seen !== undefined) return;
+        const stored = readSeen(viewer.key);
+        const keys = records.map((r) => r.key);
+        void Promise.resolve().then(() => {
+            if (stored === null) {
+                if (allOk) writeSeen(viewer.key, keys);
+                setSeen(allOk ? keys : null);
+                return;
+            }
+            setSeen(stored);
+            const fresh = unseenImpactKeys(records, stored);
+            if (fresh.length) {
+                toast(fresh.length === 1 ? "New verified impact record" : `${fresh.length} new verified impact records`, {
+                    description: "Verified since your last visit.",
+                    action: { label: "View", onClick: () => setModal("notifications") },
+                });
+            }
+        });
+    }, [loading, viewer, seen, records, allOk]);
+
+    const unseen = useMemo(() => new Set(seen ? unseenImpactKeys(records, seen) : []), [records, seen]);
+    const markRead = useCallback(
+        (keys: string[]) => {
+            if (!viewer) return;
+            setSeen((prev) => {
+                if (!prev) return prev;
+                const next = [...new Set([...prev, ...keys])];
+                writeSeen(viewer.key, next);
+                return next;
+            });
+        },
+        [viewer],
+    );
+
+    const changeTab = useCallback((next: ImpactWallTab) => {
+        setTab(next);
+        setFilters(EMPTY_IMPACT_FILTERS);
+        setSort((s) => (s === "rank" && next !== "sci" ? "recent" : s));
+    }, []);
+
+    const base = useMemo(() => filterImpactRecords(records, tab, filters), [records, tab, filters]);
+    const visible = useMemo(() => sortImpactRecords(base, sort), [base, sort]);
+    const metrics = useMemo(() => impactWallMetrics(base, tab), [base, tab]);
+    const counts = useMemo(() => impactTabCounts(records), [records]);
+    const newCounts = useMemo(() => impactTabCounts(records.filter((r) => unseen.has(r.key))), [records, unseen]);
+    const categories = useMemo(() => impactCategoryOptions(records, tab), [records, tab]);
+    const years = useMemo(() => impactYears(records.filter((r) => inImpactTab(r, tab))), [records, tab]);
+    const advancedOptions = useMemo(() => impactAdvancedOptions(records, tab), [records, tab]);
+    const advancedCount = activeAdvancedCount(filters);
+    const anyFilter = Object.values(filters).some(Boolean);
+    const unseenRecords = useMemo(() => sortImpactRecords(records.filter((r) => unseen.has(r.key)), "recent"), [records, unseen]);
+    const tabCount = counts[tab];
+    const failedKinds = [sciState === "failed" ? "Structured Community Impact" : "", qciState === "failed" ? "Quick Community Impact" : "", resState === "failed" ? "Resource Contributions" : ""].filter(Boolean);
+
+    const setFilter = (key: keyof ImpactWallFilters) => (e: { target: { value: string } }) => setFilters((f) => ({ ...f, [key]: e.target.value }));
+
+    const exportCsv = () => {
+        const blob = new Blob([impactWallCsv(visible)], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `my-impact-${tab}.csv`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
+    const goToRecord = (r: ImpactWallRecord) => {
+        setModal(null);
+        changeTab(r.kind);
+        markRead([r.key]);
+        setHighlight(r.key);
+        window.setTimeout(() => document.getElementById(`impact-${r.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+        window.setTimeout(() => setHighlight((h) => (h === r.key ? null : h)), 2600);
+    };
+
+    const actionsFor = (r: ImpactWallRecord) => {
+        const primaryCls = primaryActionClass(r.kind);
+        if (r.kind === "sci") {
+            const row = sciRows.get(r.key);
+            const projectId = row?.project_id || row?.opportunity_id;
+            const packageHref = studentImpactPackageHref(projectId, "package", { from: "wall" });
+            const certificateHref = studentImpactPackageHref(projectId, "certificate", { from: "wall" }) || row?.actions?.certificate_url || null;
+            return {
+                primary: packageHref ? (
+                    <Link href={packageHref} className={primaryCls} onClick={() => markRead([r.key])}>
+                        View package →
+                    </Link>
+                ) : (
+                    <button type="button" className={primaryCls} onClick={() => toast.message("Package is not available yet")}>
+                        View package →
+                    </button>
+                ),
+                secondary: certificateHref ? (
+                    <Link href={certificateHref} className={ghostBtn} onClick={() => markRead([r.key])}>
+                        Certificate
+                    </Link>
+                ) : (
+                    <button type="button" className={ghostBtn} onClick={() => toast.message("Certificate is not available yet")}>
+                        Certificate
+                    </button>
+                ),
+            };
         }
-        return [...set].sort((a, b) => Number(b) - Number(a));
-    }, [rows]);
-
-    const stats = useMemo(() => {
-        const hours = rows.reduce((sum, r) => sum + Number(r.hours || r.section1?.metrics?.total_verified_hours || 0), 0);
-        const scores = rows.map((r) => wallCiiScore(r)).filter((n): n is number => n != null && Number.isFinite(n));
-        const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
-        const national = rows.filter((r) => nationalBadge(r)).length;
+        if (r.kind === "qci") {
+            const log = qciByKey.get(r.key);
+            return {
+                primary: (
+                    <button
+                        type="button"
+                        className={primaryCls}
+                        onClick={() => {
+                            if (!log) return;
+                            markRead([r.key]);
+                            setQciOpen({ log, view: "flash" });
+                        }}
+                    >
+                        View package →
+                    </button>
+                ),
+                secondary: (
+                    <button
+                        type="button"
+                        className={ghostBtn}
+                        onClick={() => {
+                            if (!log?.certificate?.code) {
+                                toast.message("Certificate is not issued yet");
+                                return;
+                            }
+                            markRead([r.key]);
+                            setQciOpen({ log, view: "certificate" });
+                        }}
+                    >
+                        Certificate
+                    </button>
+                ),
+            };
+        }
+        const item = contributionByKey.get(r.key);
         return {
-            published: rows.length,
-            hours: Math.round(hours),
-            avg,
-            national,
+            primary: (
+                <button
+                    type="button"
+                    className={primaryCls}
+                    onClick={() => {
+                        if (!item) return;
+                        markRead([r.key]);
+                        setContributionOpen(item);
+                    }}
+                >
+                    View contribution →
+                </button>
+            ),
+            secondary: r.resource?.certificateUrl ? (
+                <a href={r.resource.certificateUrl} target="_blank" rel="noopener noreferrer" className={ghostBtn} onClick={() => markRead([r.key])}>
+                    Acknowledgement
+                </a>
+            ) : (
+                <button type="button" className={ghostBtn} onClick={() => toast.message("Acknowledgement is not available yet")}>
+                    Acknowledgement
+                </button>
+            ),
         };
-    }, [rows]);
+    };
 
-    const visible = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        const next = rows.filter((r) => {
-            if (q && !String(r.project_title || "").toLowerCase().includes(q)) return false;
-            if (filter === "ranked" && !(r.awardBadges || []).length) return false;
-            if (yearFilter !== "all" && yearOf(r.created_at) !== yearFilter) return false;
-            return true;
-        });
-        next.sort((a, b) => {
-            if (sort === "cii") return (wallCiiScore(b) ?? -1) - (wallCiiScore(a) ?? -1);
-            return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
-        });
-        return next;
-    }, [rows, query, filter, yearFilter, sort]);
-
+    // Two-column flashcard + locked CII analysis for one published report (kept from the earlier wall).
     const openFlash = (r: WallRow) => {
         const hours = Number(r.hours || r.section1?.metrics?.total_verified_hours || 0);
         const year = yearOf(r.created_at);
@@ -803,118 +1070,83 @@ export default function CommunityImpactWall(_props: {
         });
     };
 
-    const avgLabel =
-        stats.avg == null ? "—" : Number.isInteger(stats.avg) ? String(Math.round(stats.avg)) : stats.avg.toFixed(1);
+    const sectionTitle = tab === "overview" ? "My verified impact" : IMPACT_WALL_TABS.find((t) => t.id === tab)?.label;
 
     return (
-        <div className="mx-auto max-w-[1500px] pb-16">
-            <CommunityCrumb role="Student" view="My Impact" />
+        <div className="mx-auto max-w-[1500px] pb-16 text-[#16383e]">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <CommunityCrumb role="Student" view="My Impact Wall" />
+                <button type="button" className={ghostBtn} onClick={() => setModal("notifications")} aria-label={`Notifications, ${unseen.size} new`}>
+                    Notifications{" "}
+                    <span className="ml-1 rounded-full bg-[#e7efef] px-2 py-0.5 text-[11px] text-[#28504e]">{unseen.size}</span>
+                </button>
+            </div>
             <HubBackButton href={HUB} label="← Back to Community Service" />
 
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
                 <div className="min-w-0 max-w-3xl">
-                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-[#0e7d74]">Community Service · Verified record</p>
-                    <h1 className="mt-1 text-[32px] font-semibold tracking-tight text-[#143f3b]">My Impact Wall</h1>
-                    <p className="mt-1.5 text-[13px] leading-relaxed text-[#6b7c86]">
-                        A curated record of your published community service projects — verified outcomes, composite scores,
-                        institutional recognition and supporting documentation, all in one place.
+                    <h1 className="text-[34px] font-semibold tracking-tight text-[#143f3b] sm:text-[40px]">My Impact Wall</h1>
+                    <p className="mt-1 text-[14px] leading-relaxed text-[#657b81]">
+                        Your verified engagement, achievements and generosity — all in one place.
                     </p>
                 </div>
                 <Link
                     href="/dashboard/student/impact?area=Community%20Service"
-                    className="rounded-full bg-[#0e4d4e] px-5 py-2.5 text-[12px] font-bold text-white shadow-[0_6px_16px_rgba(14,77,78,.18)] transition hover:bg-[#0b3f40]"
+                    className="rounded-[9px] border border-[#105c55] bg-[#105c55] px-4 py-2.5 text-[13px] font-semibold text-white hover:opacity-95"
                 >
-                    View full portfolio →
+                    View full portfolio ↗
                 </Link>
             </div>
 
-            <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4 [&>div]:shadow-[0_4px_14px_rgba(20,63,59,.04)]">
-                <div className="rounded-2xl border border-[#e4eeec] bg-white px-5 py-4">
-                    <p className="text-[9px] font-black uppercase tracking-[0.12em] text-[#7a919a]">Published projects</p>
-                    <p className="mt-2 text-[28px] font-semibold tracking-tight text-[#143f3b]">{stats.published}</p>
-                    <p className="text-[11px] text-[#7a919a]">Accepted and published</p>
-                </div>
-                <div className="rounded-2xl border border-[#e4eeec] bg-white px-5 py-4">
-                    <p className="text-[9px] font-black uppercase tracking-[0.12em] text-[#7a919a]">Verified hours</p>
-                    <p className="mt-2 text-[28px] font-semibold tracking-tight text-[#143f3b]">
-                        {stats.hours}
-                        <span className="text-[14px] font-semibold text-[#7a919a]">h</span>
-                    </p>
-                    <p className="text-[11px] text-[#7a919a]">Across these records</p>
-                </div>
-                <div className="rounded-2xl border border-[#e4eeec] bg-[#f3faf7] px-5 py-4">
-                    <p className="text-[9px] font-black uppercase tracking-[0.12em] text-[#7a919a]">Average CII</p>
-                    <p className="mt-2 text-[28px] font-semibold tracking-tight text-[#143f3b]">
-                        {avgLabel}
-                        <span className="text-[14px] font-semibold text-[#7a919a]">/100</span>
-                    </p>
-                    <p className="text-[11px] text-[#7a919a]">Composite Impact Index</p>
-                </div>
-                <div className="rounded-2xl border border-[#efe6d4] bg-[#fbf6ee] px-5 py-4">
-                    <p className="text-[9px] font-black uppercase tracking-[0.12em] text-[#7a919a]">National recognitions</p>
-                    <p className="mt-2 text-[28px] font-semibold tracking-tight text-[#143f3b]">{stats.national}</p>
-                    <p className="text-[11px] text-[#7a919a]">Projects with rankings</p>
-                </div>
-            </div>
+            <section className="my-5 rounded-[18px] bg-[linear-gradient(110deg,#104d4e,#168d79)] p-[18px] text-white sm:p-[25px]">
+                <small className="text-[12px] tracking-wide text-[#bce8dd]">YOUR PERSONAL IMPACT JOURNEY</small>
+                <h2 className="mt-1 text-[28px] font-semibold leading-tight sm:text-[32px]">Every contribution counts.</h2>
+                <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-[#d0eee7]">
+                    Whether you lead a project, join a quick activity or donate resources, your verified contribution deserves recognition.
+                </p>
+                <button
+                    type="button"
+                    onClick={() => changeTab("resources")}
+                    className="mt-3 rounded-[9px] bg-white px-3.5 py-2.5 text-[13px] font-semibold text-[#105c55] hover:shadow-[0_2px_8px_#143b4020]"
+                >
+                    Explore my resource contributions →
+                </button>
+            </section>
 
-            {loading ? (
-                <p className="py-10 text-center text-sm text-[#7a919a]">Loading verified records…</p>
-            ) : rows.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#cbe7e3] bg-[#fbfefd] px-5 py-10 text-center text-[12px] text-[#7a919a]">
-                    Only approved records appear here. When Faculty signs off a Community Service report, its flashcard lands here and in My Impact Portfolio.
-                </div>
-            ) : (
-                <>
-                    <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                        <div>
-                            <h2 className="text-[18px] font-semibold text-[#143f3b]">Published impact projects</h2>
-                            <p className="text-[12px] text-[#7a919a]">Only accepted and published projects appear on your Impact Wall.</p>
-                        </div>
-                        <p className="text-[12px] text-[#7a919a]">
-                            Showing {visible.length} of {rows.length} {rows.length === 1 ? "project" : "projects"}
-                        </p>
+            <ImpactTabs tab={tab} counts={counts} newCounts={newCounts} onChange={changeTab} />
+            <ImpactMetrics metrics={metrics} />
+
+            <section className="my-[18px] rounded-[15px] border border-[#dce7e7] bg-white p-5" aria-labelledby="impactWallSection">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div>
+                        <h2 id="impactWallSection" className="text-[24px] font-semibold leading-tight sm:text-[27px]">
+                            {sectionTitle}
+                        </h2>
+                        <small className="text-[12px] text-[#657b81]">Only verified and published records appear here. Analytics reflect current filters.</small>
                     </div>
-                    <div className="mb-4 flex flex-wrap items-center gap-2">
-                        <input
-                            type="search"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            placeholder="Search your project titles..."
-                            className="min-w-[220px] flex-1 rounded-full border border-[#d7e4e1] bg-white px-4 py-2 text-[13px] text-[#16313d] outline-none placeholder:text-[#9aadb3]"
-                        />
-                        <div className="flex flex-wrap gap-1 rounded-full bg-[#eef4f2] p-1">
-                            {(
-                                [
-                                    ["all", "All projects"],
-                                    ["ranked", "Ranked"],
-                                ] as const
-                            ).map(([id, label]) => (
-                                <button
-                                    key={id}
-                                    type="button"
-                                    onClick={() => setFilter(id)}
-                                    className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${
-                                        filter === id ? "bg-white text-[#143f3b] shadow-sm" : "text-[#5f737b]"
-                                    }`}
-                                >
-                                    {label}
-                                </button>
-                            ))}
-                        </div>
-                        <select
-                            value={sort}
-                            onChange={(e) => setSort(e.target.value === "cii" ? "cii" : "recent")}
-                            className="rounded-full border border-[#d7e4e1] bg-white px-3 py-2 text-[12px] font-semibold text-[#174b43]"
-                        >
-                            <option value="recent">Most recent</option>
-                            <option value="cii">Highest CII</option>
-                        </select>
-                        <select
-                            value={yearFilter}
-                            onChange={(e) => setYearFilter(e.target.value)}
-                            className="rounded-full border border-[#d7e4e1] bg-white px-3 py-2 text-[12px] font-semibold text-[#174b43]"
-                        >
-                            <option value="all">All years</option>
+                    <div className="flex flex-wrap gap-2.5">
+                        <button type="button" className={ghostBtn} onClick={() => setModal("filters")}>
+                            ☷ Filters{advancedCount ? ` (${advancedCount})` : ""}
+                        </button>
+                        <button type="button" className={ghostBtn} onClick={exportCsv} disabled={!visible.length}>
+                            Export CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+                    <div className="col-span-2 lg:col-span-1">
+                        <label className={labelClass} htmlFor="impact-search">
+                            Search
+                        </label>
+                        <input id="impact-search" type="search" className={fieldClass} placeholder="Title, ID or organisation" value={filters.q} onChange={setFilter("q")} />
+                    </div>
+                    <div>
+                        <label className={labelClass} htmlFor="impact-year">
+                            Year
+                        </label>
+                        <select id="impact-year" className={fieldClass} value={filters.year} onChange={setFilter("year")}>
+                            <option value="">All years</option>
                             {years.map((y) => (
                                 <option key={y} value={y}>
                                     {y}
@@ -922,122 +1154,96 @@ export default function CommunityImpactWall(_props: {
                             ))}
                         </select>
                     </div>
-                    {visible.length === 0 ? (
-                        <div className="rounded-2xl border border-dashed border-[#cbe7e3] bg-[#fbfefd] px-5 py-10 text-center text-[12px] text-[#7a919a]">
-                            No published projects match this search.
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                            {visible.map((r) => {
-                                const hours = Number(r.hours || r.section1?.metrics?.total_verified_hours || 0);
-                                const year = yearOf(r.created_at);
-                                const sdgs = sdgNumbers(r.sdgs);
-                                const uni = r.university || displayOrganizationName(r.organization_name) || "Community Service";
-                                const score = wallCiiScore(r);
-                                const badge = wallBadgeName(r, score);
-                                const national = nationalBadge(r);
-                                const packageHref = studentImpactPackageHref(r.project_id || r.opportunity_id, "package", { from: "wall" });
-                                const reportHref = studentImpactPackageHref(r.project_id || r.opportunity_id, "report", { from: "wall" }) || studentDetailedReportHref(r);
-                                return (
-                                    <article key={r.id} className="flex flex-col overflow-hidden rounded-[22px] border border-[#dde8e5] bg-white shadow-[0_8px_24px_rgba(20,63,59,.06)] transition hover:shadow-[0_12px_30px_rgba(20,63,59,.11)]">
-                                        <div className="bg-[linear-gradient(135deg,#0e4d4e,#117669)] px-5 py-4 text-white">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <p className="min-w-0 truncate text-[8.5px] font-black tracking-[0.1em] text-[#9fe2d7]">
-                                                    COMMUNITY SERVICE · {year || "—"}
-                                                </p>
-                                                <span className="shrink-0 whitespace-nowrap rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-[8px] font-black tracking-wide">
-                                                    ✓ VERIFIED & PUBLISHED
-                                                </span>
-                                            </div>
-                                            <h4
-                                                className="mt-2 line-clamp-2 min-h-[2.5em] break-words text-[17px] font-semibold leading-[1.25] [overflow-wrap:anywhere]"
-                                                title={r.project_title || undefined}
-                                            >
-                                                {r.project_title || "Community service"}
-                                            </h4>
-                                            <p className="mt-1 truncate text-[11px] text-[#d7eeea]" title={uni}>
-                                                {uni}
-                                                {hours ? ` · ${Math.round(hours)} verified hours` : ""}
-                                            </p>
-                                        </div>
-                                        <div className="flex flex-1 flex-col px-5 py-4">
-                                            <div className="flex min-h-[104px] items-center gap-3">
-                                                <ImpactWallCiiRing score={score} />
-                                                <div className="min-w-0">
-                                                    <p className="text-[8px] font-black uppercase tracking-[0.12em] text-[#7a919a]">Composite Impact Index</p>
-                                                    <p className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-tight text-[#16313d]">{badge}</p>
-                                                    <p className="mt-0.5 text-[11px] text-[#7a919a]">Verified CII score</p>
-                                                </div>
-                                                {national ? (
-                                                    <div className="ml-auto shrink-0 rounded-xl border border-[#efdfb6] bg-[#fff9e9] px-2.5 py-2 text-center">
-                                                        <p className="text-[7.5px] font-black uppercase tracking-wide text-[#875f16]">National rank</p>
-                                                        <p className="text-[16px] font-black text-[#875f16]">#{national.rank}</p>
-                                                    </div>
-                                                ) : null}
-                                            </div>
-                                            <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#eef2f1] pt-3 text-center">
-                                                <div>
-                                                    <p className="text-[8px] font-black uppercase tracking-wide text-[#7a919a]">Hours</p>
-                                                    <p className="mt-1 text-[13px] font-semibold text-[#16313d]">{hours ? `${Math.round(hours)} verified` : "—"}</p>
-                                                </div>
-                                                <div>
-                                                    <p className="text-[8px] font-black uppercase tracking-wide text-[#7a919a]">Year</p>
-                                                    <p className="mt-1 text-[13px] font-semibold text-[#16313d]">{year || "—"}</p>
-                                                </div>
-                                                <div>
-                                                    <p className="text-[8px] font-black uppercase tracking-wide text-[#7a919a]">SDG link</p>
-                                                    <p className="mt-1 text-[13px] font-semibold text-[#16313d]">{sdgs.length ? sdgShort(sdgs) : "—"}</p>
-                                                </div>
-                                            </div>
-                                            <div className="mt-3 flex flex-wrap gap-1.5">
-                                                <span className="rounded-full bg-[#e8f5ef] px-2.5 py-1 text-[10px] font-bold text-[#1d765d]">✓ Accepted</span>
-                                            </div>
-                                            <div className="mt-auto flex gap-2 border-t border-[#eef2f1] pt-3">
-                                                {packageHref ? (
-                                                    <Link
-                                                        href={packageHref}
-                                                        className="flex-1 rounded-full bg-[#0e4d4e] px-4 py-2.5 text-center text-[12px] font-bold text-white"
-                                                    >
-                                                        View package →
-                                                    </Link>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => toast.message("Package is not available yet")}
-                                                        className="flex-1 rounded-full bg-[#0e4d4e] px-4 py-2.5 text-[12px] font-bold text-white"
-                                                    >
-                                                        View package →
-                                                    </button>
-                                                )}
-                                                {reportHref ? (
-                                                    <Link
-                                                        href={reportHref}
-                                                        className="rounded-full border border-[#d7e4e1] bg-white px-4 py-2.5 text-[12px] font-bold text-[#174b43]"
-                                                        title="Detailed report"
-                                                    >
-                                                        Report
-                                                    </Link>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => toast.message("Detailed report is not available yet")}
-                                                        className="rounded-full border border-[#d7e4e1] bg-white px-4 py-2.5 text-[12px] font-bold text-[#174b43]"
-                                                    >
-                                                        Report
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </article>
-                                );
-                            })}
-                        </div>
-                    )}
-                </>
-            )}
+                    <div>
+                        <label className={labelClass} htmlFor="impact-category">
+                            {tab === "qci" ? "Activity type" : "Category"}
+                        </label>
+                        <select id="impact-category" className={fieldClass} value={filters.category} onChange={setFilter("category")}>
+                            <option value="">All categories</option>
+                            {categories.map((c) => (
+                                <option key={c} value={c}>
+                                    {c}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="col-span-2 lg:col-span-1">
+                        <label className={labelClass} htmlFor="impact-sort">
+                            Sort by
+                        </label>
+                        <select id="impact-sort" className={fieldClass} value={sort} onChange={(e) => setSort(e.target.value as ImpactWallSort)}>
+                            <option value="recent">Most recent</option>
+                            <option value="old">Oldest first</option>
+                            <option value="title">Title A–Z</option>
+                            {tab === "sci" ? <option value="rank">University rank</option> : null}
+                        </select>
+                    </div>
+                </div>
 
-            <QuickImpactWallSection />
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <small className="text-[12px] text-[#657b81]">
+                        Showing {visible.length} of {tabCount} {tabCount === 1 ? "record" : "records"}
+                        {advancedCount ? ` · ${advancedCount} advanced ${advancedCount === 1 ? "filter" : "filters"} applied` : ""}
+                    </small>
+                    <button type="button" className={ghostBtn} onClick={() => setFilters(EMPTY_IMPACT_FILTERS)} disabled={!anyFilter}>
+                        Clear filters
+                    </button>
+                </div>
 
+                {tab === "resources" ? (
+                    <div className="my-3 rounded-[10px] border border-[#f1dbb4] bg-[#fff7e8] p-3 text-[13px] leading-relaxed text-[#78531d]">
+                        Resource contributions are recognised independently of project participation. Verified donations do not earn attendance
+                        hours, CII scores or SCI/QCI rankings. Pending claims are not part of published impact.{" "}
+                        <button type="button" className={`${ghostBtn} mt-1.5 sm:mt-0`} onClick={() => setModal("pending")}>
+                            View contribution status{pending.length ? ` (${pending.length} pending)` : ""}
+                        </button>
+                    </div>
+                ) : null}
+
+                {failedKinds.length ? (
+                    <p className="mt-3 text-[12px] text-[#8a6414]">{failedKinds.join(", ")} could not be loaded right now. Refresh to try again.</p>
+                ) : null}
+
+                {loading && !records.length ? (
+                    <p className="py-10 text-center text-[13px] text-[#657b81]">Loading verified records…</p>
+                ) : !tabCount ? (
+                    <div className="mt-4 rounded-2xl border border-dashed border-[#cbe7e3] bg-[#fbfefd] px-5 py-10 text-center text-[13px] text-[#657b81]">
+                        {EMPTY_TAB_TEXT[tab]}
+                    </div>
+                ) : !visible.length ? (
+                    <div className="mt-4 px-5 py-9 text-center text-[13px] text-[#657b81]">No matching impact records. Try clearing your filters.</div>
+                ) : (
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        {visible.map((r) => {
+                            const { primary, secondary } = actionsFor(r);
+                            return <ImpactRecordCard key={r.key} record={r} isNew={unseen.has(r.key)} highlighted={highlight === r.key} primary={primary} secondary={secondary} />;
+                        })}
+                    </div>
+                )}
+            </section>
+
+            {modal === "filters" ? (
+                <ImpactFiltersModal
+                    value={filters}
+                    options={advancedOptions}
+                    onClose={() => setModal(null)}
+                    onApply={(next) => {
+                        setFilters((f) => ({ ...f, ...next }));
+                        setModal(null);
+                    }}
+                />
+            ) : null}
+            {modal === "notifications" ? (
+                <ImpactNotificationsModal
+                    records={unseenRecords}
+                    onView={goToRecord}
+                    onMarkAll={() => markRead(unseenRecords.map((r) => r.key))}
+                    onClose={() => setModal(null)}
+                />
+            ) : null}
+            {modal === "pending" ? <PendingContributionsModal pending={pending} onClose={() => setModal(null)} /> : null}
+            {contributionOpen ? <ContributionDetailModal item={contributionOpen} onClose={() => setContributionOpen(null)} /> : null}
+            {qciOpen ? <QuickImpactViewer log={qciOpen.log} initialView={qciOpen.view} onClose={() => setQciOpen(null)} /> : null}
             {flash ? <CommunityFlashModal flash={flash} onClose={() => setFlash(null)} /> : null}
         </div>
     );

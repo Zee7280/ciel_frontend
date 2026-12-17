@@ -221,7 +221,7 @@ export default function CommunityServiceHub({
                     emoji="🏅"
                     ghost="🏅"
                     title="My Impact"
-                    subtitle="Verified records after faculty approval: flashcard, badge, ranking + trend, CII, detailed report, PDF, certificate and QR."
+                    subtitle="My Impact Wall: verified SCI projects, Quick Community Impact activities and resource contributions — CII, rankings, certificates and QR."
                     badge="MY IMPACT"
                     background={MOCKUP_GRADIENTS.green}
                     onPrefetch={() => {

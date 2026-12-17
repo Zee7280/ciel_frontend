@@ -126,8 +126,17 @@ function applyCertificatePrintScale() {
  * (View Certificate) and its public QR verification. One dialog: the certificate replaces the flashcard
  * view, so the two never print together.
  */
-export function QuickImpactViewer({ log, onClose }: { log: QuickWorkLog; onClose: () => void }) {
-    const [view, setView] = useState<"flash" | "certificate">("flash");
+export function QuickImpactViewer({
+    log,
+    onClose,
+    initialView = "flash",
+}: {
+    log: QuickWorkLog;
+    onClose: () => void;
+    /** Open straight on the certificate (My Impact Wall's Certificate button); falls back to the flashcard. */
+    initialView?: "flash" | "certificate";
+}) {
+    const [view, setView] = useState<"flash" | "certificate">(initialView);
     const [tab, setTab] = useState<"card" | "evidence">("card");
     const evidenceCount = log.evidence.length;
     const [mounted, setMounted] = useState(false);
