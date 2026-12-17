@@ -53,7 +53,7 @@ test("frontend and backend keep the same faculty table (page never blocks what t
     const api = readFileSync(new URL("../../ciel_backend/src/opportunities/university-scope.util.ts", import.meta.url), "utf8");
     assert.match(api, /departments\.some\(\(d\) => own\.some\(\(o\) => departmentScopeMatch\(d, o\)\)\)/);
     const apply = readFileSync(new URL("../../ciel_backend/src/students/students.service.ts", import.meta.url), "utf8");
-    assert.match(apply, /departments\.some\(\(d\) => departmentScopeMatch\(d, userDept\)\)/);
+    assert.match(apply, /ownUnits\.some\(\(o\) => departments\.some\(\(d\) => departmentScopeMatch\(d, o\)\)\)/);
     const page = readFileSync(new URL("../src/utils/studentOpportunityApplyEligibility.ts", import.meta.url), "utf8");
     assert.match(page, /departments\.some\(\(d\) => departmentScopeMatch\(d, dept\)\)/);
 });

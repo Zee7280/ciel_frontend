@@ -269,6 +269,8 @@ export default function ApplicationDialog({
     }, [participationType, teamId]);
 
     const teamIsFull = maxTeamSize != null && teamMembers.length >= maxTeamSize;
+    // No seat left: say so up front instead of after the whole form (the API refuses anyway).
+    const noSeatsLeft = typeof seatsRemaining === "number" && Number.isFinite(seatsRemaining) && seatsRemaining <= 0;
 
     const handleAddMember = () => {
         if (teamIsFull) {
@@ -450,6 +452,10 @@ export default function ApplicationDialog({
 
     const handleSubmit = async () => {
         if (!opportunityId) return;
+        if (noSeatsLeft) {
+            toast.error("All seats for this opportunity are taken.");
+            return;
+        }
 
         // Primary faculty is always required
         if (!primaryFacultyEmail || !primaryFacultyEmail.includes('@')) {
@@ -648,6 +654,11 @@ export default function ApplicationDialog({
                 </DialogHeader>
 
                 <div className="space-y-8 py-4 px-1">
+                    {noSeatsLeft ? (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800" role="alert" data-testid="apply-no-seats">
+                            All seats for this opportunity are taken, so new applications cannot be submitted.
+                        </div>
+                    ) : null}
                     {participationGuide?.messages?.en ? (
                         <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
                             {participationGuide.messages.en}
@@ -1056,7 +1067,7 @@ export default function ApplicationDialog({
 
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>Cancel</Button>
-                    <Button onClick={handleSubmit} disabled={isSubmitting}>
+                    <Button onClick={handleSubmit} disabled={isSubmitting || noSeatsLeft}>
                         {isSubmitting ? (
                             <>
                                 <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Submitting...

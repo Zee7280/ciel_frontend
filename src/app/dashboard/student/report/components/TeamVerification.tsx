@@ -61,7 +61,15 @@ export default function TeamVerification({
 
     const handleMemberSuccess = (index: number, participant: Participant) => {
         const newMembers = [...members];
-        newMembers[index] = { ...newMembers[index], ...participant, verified: true };
+        newMembers[index] = {
+            ...newMembers[index],
+            ...participant,
+            // Roster rows use the report's field names alongside the Participant shape.
+            name: participant.fullName || newMembers[index]?.name,
+            university: participant.universityName || newMembers[index]?.university,
+            program: participant.academicProgram || newMembers[index]?.program,
+            verified: true,
+        };
         onUpdateMembers(newMembers);
         setExpandedIndex(null);
         warnIfUnlinked(participant);
@@ -91,6 +99,9 @@ export default function TeamVerification({
             alert("You are not allowed to remove this team member.");
             return;
         }
+
+        const name = member.fullName || member.name || member.email || "this teammate";
+        if (!window.confirm(`Remove ${name} from this team? Their seat on this project is deleted.`)) return;
 
         const participantId = member.id || member.participantId;
 
@@ -318,8 +329,11 @@ export default function TeamVerification({
                         primaryFacultyEmail={primaryFacultyEmail}
                         secondaryFacultyEmail={secondaryFacultyEmail}
                         reservedEmails={reservedEmails}
-                        enforceUniqueOnProject
+                        // The roster duplicate check is for a NEW teammate; an existing (Pending) member
+                        // re-sending their own code is already on the roster by definition.
+                        enforceUniqueOnProject={draftOpen}
                         ownEmail={ownEmailForPanel}
+                        prefillFromProfile={false}
                         showSemester
                         allowedUniversities={allowedUniversities}
                         onSuccess={(p) => (draftOpen ? handleDraftSuccess(p) : handleMemberSuccess(expandedIndex as number, p))}

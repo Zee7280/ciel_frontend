@@ -107,6 +107,7 @@ export default function IdentityVerification({
     enforceUniqueOnProject = false,
     allowedUniversities,
     ownEmail = "",
+    prefillFromProfile = true,
 }: {
     projectId: string;
     onSuccess: (p: Participant) => void;
@@ -127,6 +128,9 @@ export default function IdentityVerification({
     allowedUniversities?: string[];
     /** The signed-in student's own email: never usable on a teammate row (they are the team lead). */
     ownEmail?: string;
+    /** false when this form is for another student (a lead adding / editing a teammate): never pre-fill
+     * the signed-in student's own CNIC into it. */
+    prefillFromProfile?: boolean;
 }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [activeTab, setActiveTab] = useState<'personal' | 'academic'>('personal');
@@ -295,6 +299,8 @@ export default function IdentityVerification({
                 return { ...prev, cnic: fromInitial };
             }
 
+            // A teammate's form must never carry the signed-in lead's own CNIC.
+            if (!prefillFromProfile) return prev;
             const storedUserStr = localStorage.getItem("user") || localStorage.getItem("ciel_user");
             if (!storedUserStr) return prev;
             try {

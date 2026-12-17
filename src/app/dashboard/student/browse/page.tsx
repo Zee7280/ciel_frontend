@@ -452,6 +452,10 @@ export default function StudentBrowseOpportunitiesPage() {
     const [applyingId, setApplyingId] = useState<string | null>(null);
     const [applyingTitle, setApplyingTitle] = useState<string | undefined>(undefined);
     const [applyingAttendanceApproverType, setApplyingAttendanceApproverType] = useState<AttendanceApproverType>("faculty");
+    // Same scope + seats the opportunity page passes, so the dialog offers only allowed universities
+    // and caps the team at the seats left (the grid used to open it with neither).
+    const [applyingAllowedUniversities, setApplyingAllowedUniversities] = useState<string[]>([]);
+    const [applyingSeatsRemaining, setApplyingSeatsRemaining] = useState<number | null>(null);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
     // Team Dialog
@@ -649,7 +653,10 @@ export default function StudentBrowseOpportunitiesPage() {
         const title = opportunity.title ?? "Opportunity";
         setApplyingId(opportunity.id);
         setApplyingTitle(title);
-        setApplyingAttendanceApproverType(resolveAttendanceApproverType(opportunity as unknown as Record<string, unknown>));
+        const raw = opportunity as unknown as Record<string, unknown>;
+        setApplyingAttendanceApproverType(resolveAttendanceApproverType(raw));
+        setApplyingAllowedUniversities(resolveStudentUniversityApplyEligibility(raw, studentInstitution).allowedUniversities ?? []);
+        setApplyingSeatsRemaining(computeSeatsRemaining(raw));
         setIsDialogOpen(true);
     };
 
@@ -1204,6 +1211,8 @@ export default function StudentBrowseOpportunitiesPage() {
             <ApplicationDialog
                 opportunityId={applyingId}
                 opportunityTitle={applyingTitle}
+                allowedUniversities={applyingAllowedUniversities}
+                seatsRemaining={applyingSeatsRemaining}
                 attendanceApproverType={applyingAttendanceApproverType}
                 open={isDialogOpen}
                 onOpenChange={(open) => {
