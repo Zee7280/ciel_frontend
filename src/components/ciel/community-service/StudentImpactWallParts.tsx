@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import { ContributionStrip, type MyContributionItem } from "@/components/ciel/MyResourceContributions";
@@ -120,12 +121,15 @@ export function ImpactRecordCard({
     highlighted,
     primary,
     secondary,
+    onOpenLinked,
 }: {
     record: ImpactWallRecord;
     isNew: boolean;
     highlighted?: boolean;
     primary: ReactNode;
     secondary: ReactNode;
+    /** Jump to the linked SCI card on this wall (resource records whose project is here). */
+    onOpenLinked?: () => void;
 }) {
     const theme = KIND_THEME[r.kind];
     const resource = r.resource;
@@ -161,16 +165,27 @@ export function ImpactRecordCard({
                 {resource ? (
                     <div>
                         <small className="line-clamp-1 text-[12px] text-[#657b81]" title={resource.type}>
-                            {resource.kind === "Cash" ? "Verified cash contribution" : `Verified in-kind contribution${resource.type ? ` · ${resource.type}` : ""}`}
+                            {resource.by === "team"
+                                ? resource.kind === "Cash"
+                                    ? "Student team cash"
+                                    : `Student team in-kind${resource.type ? ` · ${resource.type}` : ""}`
+                                : resource.kind === "Cash"
+                                  ? "Verified cash contribution"
+                                  : `Verified in-kind contribution${resource.type ? ` · ${resource.type}` : ""}`}
                         </small>
                         <h4 className="break-words text-[24px] font-semibold leading-tight text-[#16383e]">{resourceAmountText(resource)}</h4>
                         <small className="text-[12px] text-[#657b81]">
-                            {resource.kind === "Cash"
-                                ? "Monetary donation"
-                                : resource.valuePkr != null
-                                  ? `Estimated value: ${formatPkr(resource.valuePkr)}`
-                                  : "Value not assessed"}
+                            {resource.joint
+                                ? "Given together with an outside contributor"
+                                : resource.by === "team"
+                                  ? `Credited to ${resource.creditedTo.length ? resource.creditedTo.join(", ") : "the student team"}`
+                                  : resource.kind === "Cash"
+                                    ? "Monetary donation"
+                                    : resource.valuePkr != null
+                                      ? `Estimated value: ${formatPkr(resource.valuePkr)}`
+                                      : "Value not assessed"}
                         </small>
+                        <LinkedProject resource={resource} onOpenLinked={onOpenLinked} />
                     </div>
                 ) : r.kind === "sci" ? (
                     <div className="flex items-center gap-3">
@@ -190,12 +205,15 @@ export function ImpactRecordCard({
                     </div>
                 )}
                 <div className="grid grid-cols-2 gap-2 border-y border-[#e4eded] py-3">
-                    <Stat label={resource ? "Linked project" : "Verified hours"} value={resource ? resource.project : r.hours != null ? `${r.hours}h` : "—"} />
+                    <Stat
+                        label={resource ? "Contributed by" : "Verified hours"}
+                        value={resource ? (resource.by === "team" ? (resource.joint ? "Team + outside" : "Student team") : "You") : r.hours != null ? `${r.hours}h` : "—"}
+                    />
                     <Stat label="SDG" value={sdgText(r.sdgs)} />
                     <Stat label="Verified / published" value={fmtDay(r.date)} />
                     <Stat
                         label={resource ? "Recognition" : r.kind === "qci" ? "Ranking" : "University rank"}
-                        value={resource ? "Acknowledged" : r.rank != null ? `#${r.rank}` : "Not ranked"}
+                        value={resource ? (resource.by === "team" ? "Team credit" : "Acknowledged") : r.rank != null ? `#${r.rank}` : "Not ranked"}
                     />
                 </div>
                 <small className="-mt-1 truncate text-[11px] text-[#657b81]" title={r.code}>
@@ -208,6 +226,90 @@ export function ImpactRecordCard({
                 </div>
             </div>
         </article>
+    );
+}
+
+/**
+ * "Linked to": the Structured Community Impact project a resource went to. Opens that project's
+ * card on this wall when it is here, else its public verified-report page.
+ */
+function LinkedProject({ resource, onOpenLinked }: { resource: ImpactWallRecord["resource"]; onOpenLinked?: () => void }) {
+    if (!resource) return null;
+    const label = (
+        <>
+            <small className="block text-[11px] font-semibold uppercase tracking-wide text-[#8a6414]">Linked to · Structured Community Impact</small>
+            <b className="line-clamp-2 block text-[13px] text-[#16383e]">{resource.project}</b>
+        </>
+    );
+    const box = "mt-2 block w-full rounded-[10px] border border-[#f1dbb4] bg-[#fff9ef] px-3 py-2 text-left";
+    if (resource.linkedKey && onOpenLinked) {
+        return (
+            <button type="button" className={`${box} hover:border-[#e2c088]`} onClick={onOpenLinked} title="Show this project on your wall">
+                {label}
+                <small className="mt-0.5 block text-[12px] font-semibold text-[#105c55]">Show project on my wall →</small>
+            </button>
+        );
+    }
+    if (resource.projectUrl) {
+        return (
+            <a href={resource.projectUrl} target="_blank" rel="noopener noreferrer" className={`${box} hover:border-[#e2c088]`}>
+                {label}
+                <small className="mt-0.5 block text-[12px] font-semibold text-[#105c55]">View verified project ↗</small>
+            </a>
+        );
+    }
+    return <div className={box}>{label}</div>;
+}
+
+/** A student-team resource: what was given, who it is credited to and the project it went to. */
+export function TeamResourceModal({
+    record,
+    packageHref,
+    onOpenLinked,
+    onClose,
+}: {
+    record: ImpactWallRecord;
+    packageHref: string | null;
+    onOpenLinked: () => void;
+    onClose: () => void;
+}) {
+    const res = record.resource;
+    if (!res) return null;
+    const rows: [string, string][] = [
+        ["What", res.type || "Resource"],
+        ["How much", resourceAmountText(res)],
+        ["What it made possible", res.purpose || "—"],
+        ["Contributed by", res.joint ? "The student team with an outside contributor" : "The student team"],
+        ["Credited to", res.creditedTo.join(", ") || "The student team"],
+        ["Project", res.project],
+        ["Verified / published", fmtDay(record.date)],
+        ["Record", record.code],
+    ];
+    return (
+        <ImpactModal title={record.title} onClose={onClose}>
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2">
+                {rows.map(([k, v]) => (
+                    <div key={k} className="min-w-0">
+                        <dt className="text-[12px] text-[#657b81]">{k}</dt>
+                        <dd className="break-words text-[14px] font-semibold text-[#16383e]">{v}</dd>
+                    </div>
+                ))}
+            </dl>
+            <p className="mt-3 text-[12px] text-[#657b81]">
+                From Section 5 of the published report. Team resources are credited to the whole team, as the report shows; they do
+                not add attendance hours, CII scores or rankings.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+                {packageHref ? (
+                    <Link href={packageHref} className={primaryActionClass("resources")}>
+                        View project package →
+                    </Link>
+                ) : null}
+                <button type="button" className={ghostBtn} onClick={onOpenLinked}>
+                    Show project on my wall
+                </button>
+            </div>
+        </ImpactModal>
     );
 }
 

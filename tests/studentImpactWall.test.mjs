@@ -181,7 +181,7 @@ test("analytics per tab follow the filtered records", () => {
     assert.equal(value("sci", "Average CII"), "70.0");
     assert.equal(value("sci", "Ranked packages"), "1");
     assert.equal(value("qci", "SDGs addressed"), "3");
-    assert.equal(value("resources", "Cash donated"), "PKR 5,000");
+    assert.equal(value("resources", "Cash contributed"), "PKR 5,000");
     assert.equal(value("resources", "In-kind value"), "PKR 7,500");
     assert.equal(value("sci", "Published projects", all.filter((r) => r.kind === "sci" && r.date.startsWith("2025"))), "1");
 });
@@ -195,10 +195,66 @@ test("CSV: header, one row per visible record, quotes and formula-safe cells", (
     assert.match(lines[7], /"'=HYPERLINK\(""x""\)"/);
 });
 
+test("team resources: the report's own Section 5 entries, credited to the whole team and linked to the SCI project", () => {
+    const sci = w.sciImpactRecord(sciRow({ id: "rep-7", public_id: "CIEL-CS-0042", project_title: "Bright Spaces: SOS Classroom Transformation Drive", organization_name: "SOS Village", sdg_goals: [4] }), { viewerId: "member-2" });
+    const names = w.reportTeamNames({
+        participation_type: "team",
+        team_lead: { fullName: "FATIMA KHALID" },
+        team_members: [{ fullName: "zubair ali" }, { name: "" }],
+    });
+    assert.deepEqual(names, ["FATIMA KHALID", "zubair ali"]);
+    assert.deepEqual(w.reportTeamNames({ participation_type: "individual", team_lead: { name: "Solo" }, team_members: [{ name: "x" }] }), ["Solo"]);
+    const records = w.teamResourceRecords({
+        sci,
+        teamNames: names,
+        resources: [
+            { type: "Cash / Funding", amount: "10000", unit: "PKR", sources: ["Student Team"], contributed_by: "team", purpose: "funds for stationanry" },
+            { type: "Materials / Consumables", amount: "20", unit: "Items", sources: ["Self-funded"], purpose: "Paint and brushes" },
+            { type: "Cash / Funding", amount: "3000", unit: "PKR", sources: ["Corporate / CSR"], contributor_email: "csr@co.pk" },
+            { type: "Educational / Learning Materials", amount: "50", unit: "Books / Materials", sources: ["Student Team", "Individual Donor"], student_team_share: "20" },
+            { type: "Venue / Space / Land", amount: "1", unit: "Rooms / Classrooms", sources: ["Student Team", "NGO"], contributed_by: "both" },
+        ],
+    });
+    assert.deepEqual(records.map((r) => r.key), ["resources:team:rep-7:0", "resources:team:rep-7:1", "resources:team:rep-7:3", "resources:team:rep-7:4"], "outside-only entry 2 is left out");
+    const [cash, paint, mixed, joint] = records;
+    assert.equal(cash.role, "Student team");
+    assert.equal(cash.title, "funds for stationanry");
+    assert.equal(cash.code, "CIEL-CS-0042-R1");
+    assert.equal(cash.date, sci.date);
+    assert.deepEqual(cash.sdgs, [4]);
+    assert.equal(cash.resource.by, "team");
+    assert.equal(cash.resource.valuePkr, 10000);
+    assert.deepEqual(cash.resource.creditedTo, ["FATIMA KHALID", "zubair ali"]);
+    assert.equal(cash.resource.linkedKey, "sci:rep-7");
+    assert.equal(cash.resource.project, "Bright Spaces: SOS Classroom Transformation Drive");
+    assert.equal(paint.category, "In-kind");
+    assert.equal(paint.title, "Paint and brushes");
+    assert.equal(mixed.resource.amount, "20", "a joint entry credits the team's share only");
+    assert.equal(mixed.resource.joint, false);
+    assert.equal(joint.resource.joint, true, "no team share recorded: shown as a joint gift");
+    assert.equal(joint.title, "Venue / Space / Land for Bright Spaces: SOS Classroom Transformation Drive");
+    assert.equal(w.resourceContributedBy({ sources: ["Student Team"], contributed_by: "outside" }), "team", "a stale answer follows the sources");
+    assert.deepEqual(w.teamResourceRecords({ sci, teamNames: [], resources: null }), []);
+});
+
+test("an outside contribution links to its SCI card when that project is on this wall, else to the verified report", () => {
+    const onWall = w.resourceImpactRecord(contribution({ opportunity_id: "opp-9", report_verify_url: "https://cielpk.com/impact/verify/x" }), new Map([["opp-9", "sci:rep-9"]]));
+    assert.equal(onWall.resource.linkedKey, "sci:rep-9");
+    const elsewhere = w.resourceImpactRecord(contribution({ opportunity_id: "opp-1", report_verify_url: "https://cielpk.com/impact/verify/x" }), new Map());
+    assert.equal(elsewhere.resource.linkedKey, null);
+    assert.equal(elsewhere.resource.projectUrl, "https://cielpk.com/impact/verify/x");
+    assert.equal(elsewhere.resource.by, "outside");
+});
+
 test("NEW markers: nothing on the first visit; afterwards only records not seen before", () => {
     const all = records();
     assert.deepEqual(w.unseenImpactKeys(all, null), []);
     assert.deepEqual(w.unseenImpactKeys(all, all.slice(1).map((r) => r.key)), ["sci:rep-1"]);
+    // Team resources are new only with their project.
+    const sci = all[0];
+    const team = w.teamResourceRecords({ sci, teamNames: [], resources: [{ type: "Cash / Funding", amount: "100", unit: "PKR", sources: ["Student Team"] }] });
+    assert.deepEqual(w.unseenImpactKeys([sci, ...team], [sci.key]), [], "project already seen");
+    assert.deepEqual(w.unseenImpactKeys([sci, ...team], ["other"]), [sci.key, team[0].key], "project new: so is its resource");
 });
 
 test("wall page wiring: four tabs, filters dialog, notifications, pending contributions, QCI certificate view", () => {
@@ -209,5 +265,7 @@ test("wall page wiring: four tabs, filters dialog, notifications, pending contri
     assert.match(wall, /<PendingContributionsModal pending=\{pending\}/);
     assert.match(wall, /<QuickImpactViewer log=\{qciOpen\.log\} initialView=\{qciOpen\.view\}/);
     assert.match(wall, /authenticatedFetch\(MY_CONTRIBUTIONS_API/);
+    assert.match(wall, /teamResourceRecords\(\{ sci: project, resources: p\.resources, teamNames: p\.teamNames \}\)/);
+    assert.match(wall, /<TeamResourceModal/);
     assert.doesNotMatch(wall, /QuickImpactWallSection/, "QCI now lives in its own tab");
 });
