@@ -358,6 +358,89 @@ export function academicDepartmentsMatch(a: string | null | undefined, b: string
     return ka.some((k) => kb.has(k));
 }
 
+// ------------------------------------------------------------------ school / faculty of a programme
+// Same table as ciel_backend/src/platform-stats/faculty-breakdown.util.ts (tests/departmentFacultyScope
+// keeps the two in step): the department scope of a listing admits the department's whole school /
+// faculty, on the page and in the API alike.
+
+const FACULTY_NOT_SPECIFIED = "Not specified";
+const FACULTY_OTHER = "Other programmes";
+
+const foldFacultyKey = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
+
+const BNU_FACULTY_OF_PROGRAMME = new Map<string, string>(
+    BNU_DEGREE_PROGRAMS.flatMap((g) => g.programs.map((p) => [foldFacultyKey(p), stripSchoolWrapperFromAcademicUnit(g.school)] as const)),
+);
+
+const FACULTY_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+    [/\b(llb|llm|laws?)\b/, "Law"],
+    [/\b(agricultur|veterinary|dvm|forestry|food science)/, "Agriculture, Food & Veterinary Sciences"],
+    [/\b(mbbs|bds|medic|dental|surgery|pharm|nursing|physiotherapy|physical therapy|dpt|radiology|nutrition|dietetic|public health|health)/, "Health & Medical Sciences"],
+    [/\b(computer science|software|artificial intelligence|data science|cyber|information technology|computing|bs ?cs|bs ?se|bs ?it|cs|se|it|ai)\b/, "Computer & Information Technology"],
+    [/\b(engineering|mechatronics)\b/, "Engineering & Technology"],
+    [/\b(architecture|b\.? ?arch|interior design|urban and regional planning|town planning)\b/, "Architecture"],
+    [/\b(journalism|media|mass communication|film|theatre|broadcast|public relations|advertising)\b/, "Media & Mass Communication"],
+    [/\b(fine arts|visual|design|animation|multimedia|music|art)\b/, "Visual Arts & Design"],
+    [/psycholog/, "Psychology"],
+    [/\b(education|b\.? ?ed|m\.? ?ed|tesol|teaching|sports)\b/, "Education"],
+    [/\b(bio|botany|zoology|chemi|physics|math|statistic|microbio|environment|geolog|home economics)/, "Natural & Life Sciences"],
+    [/\b(sms|business|bba|mba|commerce|b\.? ?com|accounting|financ|econom|marketing|human resource|supply chain|management|hospitality|tourism|actuarial|public administration|banking)/, "Management Sciences"],
+    [/\b(social|sociolog|anthropolog|criminolog|histor|politic|international relations|english|linguistic|literature|urdu|islamic|library|geograph|liberal arts|humanities|philosoph|gender|pakistan studies)/, "Liberal Arts & Social Sciences"],
+    [/\b(ba|ma|arts)\b/, "Liberal Arts & Social Sciences"],
+];
+
+const PROGRAMME_ABBREVIATIONS: Record<string, string> = {
+    cs: "BS Computer Science",
+    bscs: "BS Computer Science",
+    se: "BS Software Engineering",
+    bsse: "BS Software Engineering",
+    ai: "BS Artificial Intelligence",
+    bsai: "BS Artificial Intelligence",
+    it: "BS Information Technology",
+    bsit: "BS Information Technology",
+    ds: "BS Data Science",
+    bsds: "BS Data Science",
+    mbc: "BS Management & Business Computing",
+    bsmbc: "BS Management & Business Computing",
+    bia: "BS Business Intelligence & Analytics",
+    bsbia: "BS Business Intelligence & Analytics",
+};
+
+function facultyOfProgramme(programme: string | null | undefined): string {
+    const trimmed = String(programme ?? "").trim();
+    const raw = PROGRAMME_ABBREVIATIONS[trimmed.toLowerCase().replace(/[^a-z0-9]+/g, "")] ?? trimmed;
+    if (!raw || /^(other\b.*|n\/?a|none|-|—)$/i.test(raw)) return FACULTY_NOT_SPECIFIED;
+    const key = foldFacultyKey(raw);
+    const bnu = BNU_FACULTY_OF_PROGRAMME.get(key);
+    if (bnu) return bnu;
+    for (const [pattern, faculty] of FACULTY_RULES) if (pattern.test(key)) return faculty;
+    return FACULTY_OTHER;
+}
+
+/** The school / faculty a department or programme label belongs to, or "" when not known. */
+export function academicFacultyOf(value: unknown): string {
+    const raw = typeof value === "string" ? value.trim() : "";
+    if (!raw) return "";
+    const faculty = facultyOfProgramme(raw);
+    return faculty === FACULTY_OTHER || faculty === FACULTY_NOT_SPECIFIED ? "" : faculty;
+}
+
+/** A listing's department admits its whole school / faculty (BBA → BS Business Analytics, Economics …). */
+export function departmentScopeMatch(allowed: unknown, own: unknown): boolean {
+    const a = typeof allowed === "string" ? allowed : "";
+    const o = typeof own === "string" ? own : "";
+    if (academicDepartmentsMatch(a, o)) return true;
+    const faculty = academicFacultyOf(a);
+    return Boolean(faculty) && faculty === academicFacultyOf(o);
+}
+
+/** "Management Sciences students (BBA (Bachelor of Business Administration))". */
+export function departmentScopeLabel(departments: ReadonlyArray<string>): string {
+    const faculties = [...new Set(departments.map((d) => academicFacultyOf(d)).filter(Boolean))];
+    const listed = departments.join(", ");
+    return faculties.length ? `${faculties.join(" / ")} students (${listed})` : `${listed} students`;
+}
+
 /**
  * Report Academic "Department" must not include the school name.
  * Prefer a department derived from the degree program when the stored value is a school.

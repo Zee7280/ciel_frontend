@@ -1,5 +1,5 @@
 import { pickVisibilityBucket } from "@/utils/opportunityListing";
-import { academicDepartmentsMatch } from "@/utils/universityData";
+import { departmentScopeLabel, departmentScopeMatch } from "@/utils/universityData";
 
 function normUni(value: unknown): string {
     if (typeof value !== "string") return "";
@@ -218,14 +218,13 @@ function applyDepartmentGate(
         };
     }
     // Profile holds an HEC programme ("BS Computer Science"); the listing holds a department or
-    // BNU school — same tolerant comparison as the API.
-    const ok = departments.some((d) => academicDepartmentsMatch(d, dept));
+    // BNU school. Same rule as the API: the department's whole school / faculty counts.
+    const ok = departments.some((d) => departmentScopeMatch(d, dept));
     if (!ok) {
         return {
             ...base,
             canApply: false,
-            blockedReason:
-                "This opportunity is limited to selected departments, and your department or major is not on the allowed list.",
+            blockedReason: `This opportunity is open to ${departmentScopeLabel(departments)} only, and your department or major (${dept}) is not in that school / faculty.`,
             listingRestrictionLabel: label,
         };
     }
