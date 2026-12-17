@@ -63,6 +63,8 @@ interface TeamMember {
     verificationStatus: 'unverified' | 'sending' | 'otp_sent' | 'verified';
     otp?: string;
     showOtpInput?: boolean;
+    /** The teammate email has no CIEL account yet (from the OTP send reply). */
+    noAccount?: boolean;
 }
 
 /** Profile spelling → picker entry ("BNU" → "Beaconhouse National University (BNU)"). Unknown names stay as typed. */
@@ -339,7 +341,10 @@ export default function ApplicationDialog({
 
         // Reset verification if email changes
         if (field === 'email' && newMembers[index].verificationStatus === 'verified') {
-            newMembers[index] = { ...newMembers[index], [field]: value, verificationStatus: 'unverified' };
+            newMembers[index] = { ...newMembers[index], [field]: value, verificationStatus: 'unverified', noAccount: false };
+        } else if (field === 'email') {
+            // The account note belongs to the email the code went to.
+            newMembers[index] = { ...newMembers[index], [field]: value, noAccount: false };
         } else {
             newMembers[index] = { ...newMembers[index], [field]: value };
         }
@@ -377,9 +382,15 @@ export default function ApplicationDialog({
             });
 
             if (res && res.ok) {
+                const sent = (await res.json().catch(() => ({}))) as { has_account?: boolean };
                 setTeamMembers(prev => {
                     const updated = [...prev];
-                    updated[index] = { ...updated[index], verificationStatus: 'otp_sent', showOtpInput: true };
+                    updated[index] = {
+                        ...updated[index],
+                        verificationStatus: 'otp_sent',
+                        showOtpInput: true,
+                        noAccount: sent.has_account === false,
+                    };
                     return updated;
                 });
                 toast.success(`OTP sent to ${member.email}`);
@@ -1010,6 +1021,11 @@ export default function ApplicationDialog({
                                                     {member.verificationStatus === 'otp_sent' && (
                                                         <p className="text-[10px] text-blue-600 font-medium">OTP code has been sent to this email.</p>
                                                     )}
+                                                    {member.noAccount && member.role !== "Lead" ? (
+                                                        <p className="text-[10px] font-medium text-amber-700" data-testid={`apply-member-no-account-${index}`}>
+                                                            No CIEL account uses this email yet. They can still be on your team, but they see the project only after they sign up on CIEL with this exact email.
+                                                        </p>
+                                                    ) : null}
                                                 </div>
                                             </div>
 

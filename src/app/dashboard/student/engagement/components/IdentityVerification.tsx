@@ -492,6 +492,23 @@ export default function IdentityVerification({
         universityAllowlist.length === 0 ||
         universityAllowlist.some((u) => u.toLowerCase() === String(formData.universityName || "").trim().toLowerCase());
     const isAcademicValid = !!(formData.universityId && formData.universityName && universityWithinScope && formData.academicProgram && (!showSemester || formData.semester));
+    // Say why a button is disabled instead of leaving it greyed out with no reason.
+    const personalMissing = [
+        !formData.fullName.trim() ? "full name" : "",
+        cnicNormalized.length !== 13 ? "13-digit CNIC" : "",
+        !phoneOk ? "valid mobile number" : "",
+        !otpVerified.email ? "email code confirmed" : "",
+    ].filter(Boolean);
+    const academicMissing = [
+        !formData.universityId ? "Student ID" : "",
+        !formData.universityName ? "university" : "",
+        formData.universityName && !universityWithinScope
+            ? `a university from the list (this opportunity is open to ${universityAllowlist.join(", ")})`
+            : "",
+        !formData.academicProgram ? "degree program" : "",
+        showSemester && !formData.semester ? "semester" : "",
+        ...(isPersonalValid ? [] : ["the personal details on the first tab"]),
+    ].filter(Boolean);
 
     /** Verified / email-linked records can still lack CNIC (e.g. individual apply). Keep CNIC editable until 13 digits are saved. */
     const cnicDigitsLen = cnicNormalized.length;
@@ -646,6 +663,11 @@ export default function IdentityVerification({
                     >
                         Confirm info &amp; proceed to academic <ChevronRight className="w-3.5 h-3.5" />
                     </button>
+                    {!isPersonalValid && personalMissing.length ? (
+                        <p className="cer-hint !mt-2" data-testid="identity-personal-missing">
+                            Still needed: {personalMissing.join(", ")}.
+                        </p>
+                    ) : null}
                 </div>
             ) : (
                 <div className="space-y-1">
@@ -836,6 +858,11 @@ export default function IdentityVerification({
                             {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Verify identity & link record"}
                         </button>
                     </div>
+                    {!isSubmitting && academicMissing.length ? (
+                        <p className="cer-hint !mt-2" data-testid="identity-academic-missing">
+                            Still needed: {academicMissing.join(", ")}.
+                        </p>
+                    ) : null}
                 </div>
             )}
 

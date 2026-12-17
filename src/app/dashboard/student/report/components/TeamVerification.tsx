@@ -21,6 +21,7 @@ export default function TeamVerification({
     teamLeadName = "",
     currentUserEmail = "",
     maxMembers,
+    fullListingMessage = "",
     allowedUniversities,
 }: {
     projectId: string;
@@ -38,6 +39,8 @@ export default function TeamVerification({
     currentUserEmail?: string;
     /** Max members besides the lead (opportunity seats − 1). Undefined = no cap known. */
     maxMembers?: number;
+    /** Set when the cap comes from the listing having no free seats left (other teams took them). */
+    fullListingMessage?: string;
     /** Opportunity university scope — forwarded to each member's IdentityVerification. */
     allowedUniversities?: string[];
 }) {
@@ -130,9 +133,13 @@ export default function TeamVerification({
 
     const atCapacity = typeof maxMembers === "number" && members.length >= maxMembers;
 
+    const capacityMessage =
+        fullListingMessage ||
+        `Team is full — ${(maxMembers ?? 0) + 1} seats = team lead + ${maxMembers} member${maxMembers === 1 ? "" : "s"}.`;
+
     const handleAddMember = () => {
         if (atCapacity) {
-            alert(`This opportunity has ${maxMembers! + 1} seats (team lead + ${maxMembers} member${maxMembers === 1 ? "" : "s"}).`);
+            alert(capacityMessage);
             return;
         }
         setExpandedIndex(null);
@@ -191,6 +198,8 @@ export default function TeamVerification({
                         const displayName = member.fullName || member.name || `Team Member ${idx + 1}`;
                         // Roster rows carry the seat's account id; a verified seat without one is invisible to that teammate.
                         const unlinked = Boolean(member.verified) && participantSeatIsUnlinked(member);
+                        // Verified, but forming the team failed: they are not on the team.
+                        const teamJoinError = typeof member.team_join_error === "string" ? member.team_join_error : "";
                         return (
                             <div key={idx} className="inline-flex items-center gap-1">
                                 <button
@@ -200,7 +209,9 @@ export default function TeamVerification({
                                         setExpandedIndex(isOpen ? null : idx);
                                     }}
                                     title={
-                                        unlinked
+                                        teamJoinError
+                                            ? `${displayName}: not on your team yet — ${teamJoinError}`
+                                            : unlinked
                                             ? `${displayName}: not linked to a CIEL account — they will not see this project. Remove and re-add with their registered email.`
                                             : `Teammate · ${member.university || "Pending university"}${member.email ? ` · ${member.email}` : ""}`
                                     }
@@ -221,7 +232,14 @@ export default function TeamVerification({
                                         {displayName.charAt(0).toUpperCase()}
                                     </span>
                                     <span className="text-[var(--ink)]">{displayName}</span>
-                                    {unlinked ? (
+                                    {teamJoinError ? (
+                                        <span
+                                            className="shrink-0 rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-rose-800"
+                                            data-testid="teammate-not-on-team"
+                                        >
+                                            Not on team
+                                        </span>
+                                    ) : unlinked ? (
                                         <span
                                             className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800"
                                             data-testid="teammate-unlinked"
@@ -257,6 +275,17 @@ export default function TeamVerification({
                     <Users className="h-3.5 w-3.5 shrink-0" />
                     No teammates yet — this report stays individual until you add members.
                 </div>
+            ) : members.some((m) => typeof m?.team_join_error === "string" && m.team_join_error) ? (
+                <div className="cer-hint !mb-0 flex items-start gap-1.5 text-rose-800" data-testid="teammate-not-on-team-hint" role="alert">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                        {members
+                            .filter((m) => typeof m?.team_join_error === "string" && m.team_join_error)
+                            .map((m) => `${m.fullName || m.name || m.email}: ${m.team_join_error}`)
+                            .join(" ")}{" "}
+                        They are not on your team yet. Remove them and add them again, or contact CIEL PK.
+                    </span>
+                </div>
             ) : members.some((m) => m?.verified && participantSeatIsUnlinked(m)) ? (
                 <div className="cer-hint !mb-0 flex items-start gap-1.5 text-amber-800" data-testid="teammate-unlinked-hint" role="alert">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -288,7 +317,7 @@ export default function TeamVerification({
             {!lockAddMembers && atCapacity ? (
                 <div className="cer-hint !mb-0 flex items-center gap-1.5">
                     <Users className="h-3.5 w-3.5 shrink-0" />
-                    Team is full — {maxMembers! + 1} seats = team lead + {maxMembers} member{maxMembers === 1 ? "" : "s"}.
+                    <span data-testid="team-capacity-message">{capacityMessage}</span>
                 </div>
             ) : null}
 

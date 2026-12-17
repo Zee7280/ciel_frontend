@@ -1,5 +1,6 @@
 "use client";
 
+import ApplicationTeammateProfile from "@/components/ciel/ApplicationTeammateProfile";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle, Clock, GraduationCap, Loader2, Users, XCircle } from "lucide-react";
 import Link from "next/link";
@@ -358,6 +359,7 @@ export default function AdminJoinApplicationsPage() {
                                                     <li key={`${m.email}-${idx}`} className="break-words">
                                                         <strong className="text-slate-800">{m.name}</strong>
                                                         <span className="break-all text-slate-600"> · {m.email}</span>
+                                                        <ApplicationTeammateProfile member={m} />
                                                     </li>
                                                 ))}
                                             </ul>

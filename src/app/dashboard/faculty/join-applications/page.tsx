@@ -28,6 +28,7 @@ import { formatDisplayId } from "@/utils/displayIds";
 import { FacultyOpportunityDetailBody } from "@/components/faculty/FacultyOpportunityDetailBody";
 import { HubBackButton } from "@/components/ciel/community-service/CommunityServiceHubChrome";
 import ListFilterPanel from "@/components/ciel/ListFilterPanel";
+import ApplicationTeammateProfile from "@/components/ciel/ApplicationTeammateProfile";
 import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
 import { joinApplicationFields } from "@/utils/facultyListFields";
 
@@ -192,7 +193,7 @@ export default function FacultyJoinApplicationsPage() {
             <div>
                 <h1 className="text-3xl font-bold text-slate-900">Join applications</h1>
                 <p className="text-slate-500 max-w-3xl">
-                    Students who applied to join partner-listed opportunities appear here. This is separate from{" "}
+                    Students (and their teammates) who applied to join an opportunity where you are named as supervisor appear here, with each teammate's CIEL university and department. This is separate from{" "}
                     <Link href="/dashboard/faculty/approvals" className="text-blue-600 font-medium hover:underline">
                         Project Approvals
                     </Link>{" "}
@@ -280,9 +281,10 @@ export default function FacultyJoinApplicationsPage() {
                                             </p>
                                             <ul className="space-y-1 text-sm text-slate-700">
                                                 {row.teamMembers.map((m, idx) => (
-                                                    <li key={`${m.email}-${idx}`} className="break-words">
+                                                    <li key={`${m.email}-${idx}`} className="break-words" data-testid="faculty-teammate">
                                                         <strong className="text-slate-800">{m.name}</strong>
                                                         <span className="break-all text-slate-600"> · {m.email}</span>
+                                                        <ApplicationTeammateProfile member={m} />
                                                     </li>
                                                 ))}
                                             </ul>

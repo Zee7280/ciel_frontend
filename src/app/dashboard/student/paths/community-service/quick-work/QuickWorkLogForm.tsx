@@ -247,6 +247,14 @@ export default function QuickWorkLogForm({ logId }: { logId: string }) {
             try {
                 const saved = await quickWorkApi.save(log.id, payload);
                 lastSaved.current = json;
+                // A teammate just added from another university: faculty approve their own students
+                // only, so say it now rather than at approval.
+                const teammateWarnings = (saved as { teammate_warnings?: unknown }).teammate_warnings;
+                if (Array.isArray(teammateWarnings)) {
+                    for (const w of teammateWarnings) {
+                        if (typeof w === "string" && w.trim()) toast.warning(w, { duration: 12000 });
+                    }
+                }
                 const fresh = formFromLog(saved);
                 setLog(saved);
                 setForm((f) =>
@@ -788,7 +796,7 @@ export default function QuickWorkLogForm({ logId }: { logId: string }) {
                                                 </p>
                                             ) : null}
                                             <p className="mt-2 text-xs text-[#6b7c86]">
-                                                Teammates need a CIEL student account. They get a join request and confirm from their own Quick Impact Log page.
+                                                Teammates must be students. Each gets a join request by email and confirms from their own Quick Impact Log page; someone new to CIEL signs up first with that same email. Add students of your own university: faculty approve hours for their own students only.
                                                 You can submit without waiting: they can confirm until CIEL PK’s final approval, and hours are credited only to
                                                 teammates who confirm.
                                             </p>

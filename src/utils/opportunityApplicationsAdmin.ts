@@ -23,7 +23,7 @@ export type OpportunityApplicationListRow = {
     primaryFacultyEmail?: string;
     /** From apply payload — applicant/lead is shown separately as studentName/studentEmail. */
     participationType?: string;
-    teamMembers?: { name: string; email: string }[];
+    teamMembers?: ApplicationTeamMember[];
     /** Faculty list only: false when the viewer is the secondary (visibility-only) supervisor. */
     canDecide?: boolean;
     viewerSupervisorRole?: "primary" | "secondary" | "delegate" | null;
@@ -49,17 +49,41 @@ export function extractOpportunityApplicationsArray(payload: unknown): unknown[]
     return [];
 }
 
-function pickTeamMembers(raw: Record<string, unknown>): { name: string; email: string }[] | undefined {
+/** Teammate on a join application, with their CIEL profile when the API sends it. */
+export type ApplicationTeamMember = {
+    name: string;
+    email: string;
+    /** false: no CIEL account uses this email yet. Absent on older API replies. */
+    hasAccount?: boolean;
+    university?: string;
+    department?: string;
+    program?: string;
+    /** Why this teammate is outside who the listing is open to (null / absent = fine). */
+    scopeProblem?: string;
+};
+
+function pickTeamMembers(raw: Record<string, unknown>): ApplicationTeamMember[] | undefined {
     const v = raw["team_members"] ?? raw["teamMembers"];
     if (!Array.isArray(v)) return undefined;
-    const out: { name: string; email: string }[] = [];
+    const out: ApplicationTeamMember[] = [];
+    const str = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : undefined);
     for (const item of v) {
         if (!item || typeof item !== "object") continue;
         const o = item as Record<string, unknown>;
         const email = typeof o.email === "string" ? o.email.trim() : "";
         if (!email) continue;
         const name = typeof o.name === "string" && o.name.trim() ? o.name.trim() : "—";
-        out.push({ name, email });
+        const row: ApplicationTeamMember = { name, email };
+        if (typeof o.has_account === "boolean") row.hasAccount = o.has_account;
+        const university = str(o.university);
+        const department = str(o.department);
+        const program = str(o.program);
+        const scopeProblem = str(o.scope_problem);
+        if (university) row.university = university;
+        if (department) row.department = department;
+        if (program) row.program = program;
+        if (scopeProblem) row.scopeProblem = scopeProblem;
+        out.push(row);
     }
     return out.length ? out : undefined;
 }

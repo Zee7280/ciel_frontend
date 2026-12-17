@@ -398,6 +398,12 @@ function ParticipationQuest({
     );
 }
 
+/** An API `message` (string or class-validator string[]) as one readable line. */
+function apiMessageText(message: unknown, fallback: string): string {
+    const parts = ([] as unknown[]).concat(message ?? []).filter((x): x is string => typeof x === "string" && x.trim() !== "");
+    return parts.length ? parts.join(" ") : fallback;
+}
+
 export default function Section1Participation({ projectData, onWillAdvanceSection }: { projectData?: any; onWillAdvanceSection?: () => void } = {}) {
     const {
         data,
@@ -428,7 +434,20 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
     // Builder listings (team_mode set) also cap each report team at 20 people, matching the server.
     const seatCap = Number.isFinite(seatCapRaw) && seatCapRaw > 0 ? seatCapRaw : 0;
     const teamSizeCap = projectData?.team_mode ? (seatCap ? Math.min(seatCap, 20) : 20) : seatCap;
-    const maxTeammates = teamSizeCap > 0 ? Math.max(0, teamSizeCap - 1) : undefined;
+    const perTeamMax = teamSizeCap > 0 ? Math.max(0, teamSizeCap - 1) : undefined;
+    // Builder listings also cap the listing's TOTAL seats (the server refuses a new seat when other
+    // teams took the rest): teammates already seated + the free places left.
+    const freeListingSeats =
+        typeof projectData?.remaining_seats === "number" && Number.isFinite(projectData.remaining_seats)
+            ? Math.max(0, Math.floor(projectData.remaining_seats))
+            : null;
+    const listingMax = freeListingSeats === null ? undefined : team_members.length + freeListingSeats;
+    const maxTeammates =
+        perTeamMax === undefined ? listingMax : listingMax === undefined ? perTeamMax : Math.min(perTeamMax, listingMax);
+    const listingIsTheLimit = listingMax !== undefined && (perTeamMax === undefined || listingMax < perTeamMax);
+    const fullListingMessage = listingIsTheLimit
+        ? "No free seats are left on this opportunity: other teams have taken the rest, so no more teammates can be added."
+        : "";
     const requiredHoursPerStudent = resolveRequiredHoursPerStudent(projectData, data.required_hours || 16);
 
 
@@ -1665,6 +1684,7 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                         members={team_members}
                                         lockAddMembers={lockTeamMemberAdd}
                                         maxMembers={maxTeammates}
+                                        fullListingMessage={fullListingMessage}
                                         canRemoveMember={canRemoveTeamMember}
                                         teamId={teamId}
                                         primaryFacultyEmail={primaryFacultyEmail}
@@ -1702,6 +1722,9 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                 try {
                                                     const projectId = data.project_id || projectIdFromUrl || '';
                                                     if (projectId) {
+                                                        // When the team is not formed the new teammates are NOT on the
+                                                        // team: mark their chips with the reason instead of a green tick.
+                                                        let teamJoinError = "";
                                                         const formRes = await formTeamFromLead(projectId, newlyVerifiedIds);
                                                         if (formRes?.ok) {
                                                             const formJson = await formRes.json().catch(() => ({}));
@@ -1715,23 +1738,35 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                                     setTeamId(formJson.data.team_id);
                                                                 }
                                                             } else {
-                                                                const msg =
-                                                                    typeof formJson?.data?.message === "string"
-                                                                        ? formJson.data.message
-                                                                        : typeof formJson?.message === "string"
-                                                                          ? formJson.message
-                                                                          : "Team was not formed. Add verified members and try again.";
-                                                                toast.error(msg);
+                                                                teamJoinError = apiMessageText(
+                                                                    formJson?.data?.message ?? formJson?.message,
+                                                                    "Team was not formed. Add verified members and try again.",
+                                                                );
                                                             }
                                                         } else {
                                                             const errJson = formRes
                                                                 ? await formRes.json().catch(() => ({}))
                                                                 : {};
-                                                            toast.error(
-                                                                typeof (errJson as { message?: string }).message === "string"
-                                                                    ? (errJson as { message: string }).message
-                                                                    : "Could not form team. Please try again.",
+                                                            teamJoinError = apiMessageText(
+                                                                (errJson as { message?: unknown }).message,
+                                                                "Could not form team. Please try again.",
                                                             );
+                                                        }
+                                                        if (teamJoinError) toast.error(teamJoinError);
+                                                        const newIds = new Set(newlyVerifiedIds);
+                                                        const finalMembers = newMembers.map((m: any) => {
+                                                            const id = String(m?.id || m?.participantId || "");
+                                                            if (!newIds.has(id)) return m;
+                                                            if (teamJoinError) return { ...m, team_join_error: teamJoinError };
+                                                            const { team_join_error: _drop, ...rest } = m ?? {};
+                                                            void _drop;
+                                                            return rest;
+                                                        });
+                                                        if (teamJoinError) {
+                                                            updateSection('section1', {
+                                                                team_members: finalMembers,
+                                                                participation_type: newType,
+                                                            });
                                                         }
                                                         const payload = await prepareReportEvidenceForSave(
                                                             {
@@ -1739,7 +1774,7 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                                 project_id: projectId,
                                                                 section1: {
                                                                     ...data.section1,
-                                                                    team_members: newMembers,
+                                                                    team_members: finalMembers,
                                                                     participation_type: newType,
                                                                 },
                                                                 status: "continue",
