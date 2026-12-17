@@ -34,6 +34,16 @@ export type ImpactResourceDetail = {
     purpose: string;
     certificateCode: string;
     certificateUrl: string;
+    /** "outside": named as an outside contributor on a verified report; "team": the student team's own resource. */
+    by: "outside" | "team";
+    /** Everyone the report credits a team resource to (the whole team, as the report shows). */
+    creditedTo: string[];
+    /** Team and an outside contributor gave this entry together and the team's share is not recorded. */
+    joint: boolean;
+    /** The linked SCI record's key when that project is on this wall (sci:<report id>). */
+    linkedKey: string | null;
+    /** Public verified-report page for a project that is not on this wall. */
+    projectUrl: string;
 };
 
 export type ImpactWallRecord = {
@@ -189,8 +199,8 @@ export function isCashContribution(unit: unknown, type: unknown): boolean {
     return CASH_UNITS.includes(str(unit).toUpperCase()) || /cash|funding|financial/i.test(str(type));
 }
 
-/** A resource contribution CIEL PK verified (GET /contributions/me item). */
-export function resourceImpactRecord(item: Loose): ImpactWallRecord {
+/** A resource contribution CIEL PK verified (GET /contributions/me item). `sciKeyByOpportunity` links it to an SCI card on this wall. */
+export function resourceImpactRecord(item: Loose, sciKeyByOpportunity?: Map<string, string>): ImpactWallRecord {
     const id = str(item.id);
     const unit = str(item.unit);
     const type = str(item.resource_type);
@@ -226,8 +236,113 @@ export function resourceImpactRecord(item: Loose): ImpactWallRecord {
             purpose: str(item.purpose),
             certificateCode: str(item.certificate_code),
             certificateUrl: str(item.certificate_url),
+            by: "outside",
+            creditedTo: [],
+            joint: false,
+            linkedKey: sciKeyByOpportunity?.get(str(item.opportunity_id)) ?? null,
+            projectUrl: str(item.report_verify_url),
         },
     };
+}
+
+const TEAM_SOURCES = ["Student Team", "Self-funded"];
+
+/**
+ * Who gave a Section 5 resource: the stored "Who contributed it?" answer when it still fits the
+ * sources, else derived from them (same rule as the report form's resourceContributedBy).
+ */
+export function resourceContributedBy(row: Loose): "team" | "outside" | "both" | "" {
+    const sources = (Array.isArray(row.sources) ? row.sources : [row.sources, row.source]).map(str).filter(Boolean);
+    const self = sources.some((s) => TEAM_SOURCES.includes(s));
+    const ext = sources.some((s) => !TEAM_SOURCES.includes(s));
+    const stored = str(row.contributed_by);
+    const fits = stored === "team" ? self && !ext : stored === "outside" ? !self : stored === "both" ? self : false;
+    if (fits) return stored as "team" | "outside" | "both";
+    return ext && self ? "both" : ext ? "outside" : self ? "team" : "";
+}
+
+/** The published SCI project whose report lists the resources (from the wall's SCI record). */
+export type TeamResourceProject = {
+    sci: ImpactWallRecord;
+    /** Report Section 5 entries (section6.resources). */
+    resources: unknown;
+    /** Team lead + members as the report names them. */
+    teamNames: string[];
+};
+
+/**
+ * The student team's own resources on a published report (Section 5 "Our student team" or the
+ * team's share of a joint entry), credited to the whole team as the report does. Outside-only
+ * entries are left out: those reach the contributor through their acknowledgement.
+ */
+export function teamResourceRecords(project: TeamResourceProject): ImpactWallRecord[] {
+    const rows = Array.isArray(project.resources) ? project.resources : [];
+    const out: ImpactWallRecord[] = [];
+    rows.forEach((raw, index) => {
+        const row = rec(raw);
+        if (!row) return;
+        const who = resourceContributedBy(row);
+        if (who !== "team" && who !== "both") return;
+        const type = str(row.type_other) || str(row.type);
+        const unit = str(row.unit_other) || str(row.unit);
+        const total = str(row.amount);
+        let amount = total;
+        let joint = false;
+        if (who === "both") {
+            const share = num(row.student_team_share);
+            const totalN = num(total);
+            if (share != null && share > 0 && (totalN == null || share <= totalN)) amount = String(share);
+            else joint = true;
+        }
+        if (!amount && !type) return;
+        const cash = isCashContribution(unit, type);
+        const amountN = num(amount);
+        const sci = project.sci;
+        const id = `${sci.id}:${index}`;
+        out.push({
+            key: `resources:team:${id}`,
+            kind: "resources",
+            id,
+            code: `${sci.code}-R${index + 1}`,
+            title: str(row.purpose) || (type ? `${type} for ${sci.title}` : `Resource for ${sci.title}`),
+            org: sci.org,
+            date: sci.date,
+            role: "Student team",
+            sdgs: sci.sdgs,
+            hours: null,
+            cii: null,
+            recognition: "Credited to the team",
+            rank: null,
+            nationalRank: null,
+            category: cash ? "Cash" : "In-kind",
+            resource: {
+                kind: cash ? "Cash" : "In-kind",
+                amount,
+                unit,
+                type,
+                valuePkr: cash && unit.toUpperCase() === "PKR" && amountN != null && amountN > 0 && !joint ? amountN : null,
+                project: sci.title,
+                purpose: str(row.purpose),
+                certificateCode: "",
+                certificateUrl: "",
+                by: "team",
+                creditedTo: project.teamNames,
+                joint,
+                linkedKey: sci.key,
+                projectUrl: "",
+            },
+        });
+    });
+    return out;
+}
+
+/** Team lead + members a report names (section1), lead first; "" names dropped. */
+export function reportTeamNames(section1: unknown): string[] {
+    const s1 = rec(section1);
+    const lead = rec(s1?.team_lead);
+    const members = str(s1?.participation_type) === "team" && Array.isArray(s1?.team_members) ? s1.team_members : [];
+    const names = [str(lead?.fullName) || str(lead?.name), ...members.map((m) => str(rec(m)?.fullName) || str(rec(m)?.name))];
+    return [...new Set(names.filter(Boolean))];
 }
 
 export function inImpactTab(r: ImpactWallRecord, tab: ImpactWallTab): boolean {
@@ -342,8 +457,8 @@ export function impactWallMetrics(list: ImpactWallRecord[], tab: ImpactWallTab):
     }
     if (tab === "resources") {
         return [
-            { label: "Verified contributions", value: String(res.length), note: "Distinct contribution records" },
-            { label: "Cash donated", value: formatPkr(cash), note: "Verified PKR gifts" },
+            { label: "Verified contributions", value: String(res.length), note: "Yours and your teams'" },
+            { label: "Cash contributed", value: formatPkr(cash), note: "Verified PKR" },
             { label: "In-kind value", value: formatPkr(inKindValue), note: "Known estimates only" },
             { label: "In-kind records", value: String(inKind.length), note: "Includes unvalued items" },
         ];
@@ -370,7 +485,7 @@ function csvCell(value: unknown): string {
 }
 
 export function impactWallCsv(list: ImpactWallRecord[]): string {
-    const header = ["Record ID", "Type", "Title", "Organisation", "Verified date", "Role", "SDGs", "Verified hours", "CII", "University rank", "Category", "Amount", "Unit", "Value (PKR)", "Linked project"];
+    const header = ["Record ID", "Type", "Title", "Organisation", "Verified date", "Role", "SDGs", "Verified hours", "CII", "University rank", "Category", "Amount", "Unit", "Value (PKR)", "Linked project", "Credited to"];
     const rows = list.map((r) => [
         r.code,
         IMPACT_KIND_SHORT[r.kind],
@@ -387,6 +502,7 @@ export function impactWallCsv(list: ImpactWallRecord[]): string {
         r.resource?.unit ?? "",
         r.resource?.valuePkr ?? "",
         r.resource?.project ?? "",
+        r.resource?.creditedTo.join("; ") ?? "",
     ]);
     return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
@@ -398,5 +514,9 @@ export function impactWallCsv(list: ImpactWallRecord[]): string {
 export function unseenImpactKeys(records: ImpactWallRecord[], seen: string[] | null): string[] {
     if (!seen) return [];
     const known = new Set(seen);
-    return records.filter((r) => !known.has(r.key)).map((r) => r.key);
+    // A team resource arrives with its project: it is new only when that project is (so resources of
+    // projects published before they were shown here are not announced as new).
+    const isKnown = (r: ImpactWallRecord) =>
+        known.has(r.key) || (r.resource?.by === "team" && r.resource.linkedKey != null && known.has(r.resource.linkedKey));
+    return records.filter((r) => !isKnown(r)).map((r) => r.key);
 }
