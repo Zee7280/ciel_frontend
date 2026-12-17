@@ -26,7 +26,8 @@ test("the report page renders the revision notice on every step, with the jump t
 
 test("the notice names the reviewer, shows their comments and only renders for a returned report", () => {
     const body = chrome.slice(chrome.indexOf("export function ReportRevisionNotice("));
-    assert.match(body, /if \(!isReportReturnedForRevision\(data\)\) return null;/);
+    // Returned for revision, or reopened by CIEL PK with "Make editable" (reportReviewHistory.test.mjs).
+    assert.match(body, /if \(!isReportSentBackToStudent\(data\)\) return null;/);
     assert.match(body, /sent this report back for changes/);
     assert.match(body, /reportRevisionNote\(data\)/);
     assert.match(body, /No written comments were attached/);

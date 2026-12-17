@@ -225,10 +225,14 @@ function CommunityServiceContent() {
         const readyProjects = viewProjects.filter((p) => !p.report_status);
         const reportAction = viewProjects.filter((p) => {
             const st = (p.report_status || "").toLowerCase();
-            return st === "rejected" || st.includes("revision");
+            return st === "rejected" || st.includes("revision") || p.report_reopened === true;
         }).length;
         const reportsInProgress = viewProjects.filter(
-            (p) => p.report_status && !["verified", "paid", "rejected"].includes(p.report_status) && !String(p.report_status).toLowerCase().includes("revision"),
+            (p) =>
+                p.report_status &&
+                p.report_reopened !== true &&
+                !["verified", "paid", "rejected"].includes(p.report_status) &&
+                !String(p.report_status).toLowerCase().includes("revision"),
         ).length;
         return [
             {
@@ -262,7 +266,7 @@ function CommunityServiceContent() {
                 key: "reportAction",
                 n: reportAction,
                 title: "Report action",
-                sub: reportAction ? "Faculty requested a report revision" : "No report revision waiting",
+                sub: reportAction ? "CIEL PK asked for changes to your report" : "No report revision waiting",
                 href: `${HUB}?view=workspace&filter=action`,
                 urgent: reportAction > 0,
                 tone: reportAction > 0 ? ("bad" as const) : ("default" as const),

@@ -14,6 +14,8 @@ export interface ActiveProject {
     progress: number;
     /** Present only when a report row exists; includes pending_payment, payment_under_review, draft, submitted, … */
     report_status?: string;
+    /** CIEL PK reopened the report with "Make editable" (a draft again, with changes to make). */
+    report_reopened?: boolean;
     /** Opportunity requirement per student (hours). */
     required_hours_per_student?: number;
     participation_type?: string;

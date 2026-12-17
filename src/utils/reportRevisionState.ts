@@ -1,3 +1,5 @@
+import { isReportReopenedByAdmin } from "./reportReviewHistory";
+
 /**
  * Shared report lifecycle helpers — keep in sync with `StudentReportsService` in ciel_backend:
  * reject → status `revision`, admin_status `partner_status` may be `rejected`.
@@ -33,6 +35,14 @@ export function isReportReturnedForRevision(report: ReportRevisionFields | null 
     if (isFacultyRevisionRequested(fac) || st === "revision") return true;
     if (fac === "rejected" || st === "rejected") return false;
     return adm === "rejected" || partner === "rejected";
+}
+
+/**
+ * The student has changes to make: sent back for revision, or reopened by CIEL PK with
+ * "Make editable" (a draft again, with the open send-back in `review_history`).
+ */
+export function isReportSentBackToStudent(report: (ReportRevisionFields & { review_history?: unknown }) | null | undefined): boolean {
+    return isReportReturnedForRevision(report) || isReportReopenedByAdmin(report);
 }
 
 /** Display label for admin/partner dossier badges. */

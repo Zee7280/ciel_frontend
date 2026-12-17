@@ -70,6 +70,8 @@ export interface ReportData {
     /** Admin/partner notes when the report was returned for revision. */
     admin_feedback?: string | null;
     feedback?: string | null;
+    /** Every CIEL PK send-back / reopen / approval with its full note, and every resubmit. */
+    review_history?: unknown;
     is_editable?: boolean;
     evidence_urls?: string[];
     private_candidate?: boolean | null;

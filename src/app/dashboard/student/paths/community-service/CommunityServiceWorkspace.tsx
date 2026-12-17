@@ -23,7 +23,8 @@ import {
     isReviewDraftStatus,
     normalizeReviewStatus,
 } from "@/utils/reviewQueue";
-import { isReportReturnedForRevision } from "@/utils/reportRevisionState";
+import { isReportReturnedForRevision, isReportSentBackToStudent } from "@/utils/reportRevisionState";
+import { isReportReopenedByAdmin, openSendBack, readReviewHistory } from "@/utils/reportReviewHistory";
 import { displayOrganizationName } from "@/utils/displayOrganizationName";
 import { mailtoHref, whatsappHrefFromE164, whatsappShareHref } from "@/utils/reminderLinks";
 import { CIEL_PK_ADMIN_WHATSAPP } from "@/components/opportunities/OpportunityWhatsAppLinks";
@@ -75,6 +76,7 @@ type ReportRow = {
     faculty_remarks?: string | null;
     admin_feedback?: string | null;
     feedback?: string | null;
+    review_history?: unknown;
     last_edited_by?: string | null;
     last_edited_at?: string | null;
     admin_status?: string;
@@ -235,7 +237,8 @@ function reportAwaitingFee(row: ReportRow): boolean {
 }
 
 function reportBucket(row: ReportRow): WsFilter {
-    if (isReportReturnedForRevision(row)) return "action";
+    // "Make editable" (reopened as a draft) is a send-back too: the student must act on it.
+    if (isReportSentBackToStudent(row)) return "action";
     if (isCommunityReportRejected(row)) return "archived";
     if (isCommunityReportOnLiveDeck(row)) return "completed";
     const fac = normalizeReviewStatus(row.faculty_status);
@@ -507,15 +510,17 @@ export default function CommunityServiceWorkspace({
                 continue;
             }
             if (bucket === "action") {
+                const open = openSendBack(readReviewHistory(report.review_history));
+                const reopened = !isReportReturnedForRevision(report) && isReportReopenedByAdmin(report);
                 const remarks =
-                    String(report.feedback || report.admin_feedback || report.faculty_remarks || "").trim();
+                    String(report.feedback || report.admin_feedback || report.faculty_remarks || open?.note || "").trim();
                 out.push({
                     id: `rep-${report.id}`,
                     filter: "action",
                     stageLabel: "Stage 2 — CIEL PK Report Decision",
                     title,
-                    meta: "CIEL PK asked for changes",
-                    journeyHead: "REVISION REQUIRED",
+                    meta: reopened ? "CIEL PK reopened the report for changes" : "CIEL PK asked for changes",
+                    journeyHead: open ? `REVISION ${open.round} REQUIRED` : "REVISION REQUIRED",
                     journeySub: "All members can read this shared report. Only the Team Lead can edit and resubmit.",
                     pills: [{ label: "Revision Required", kind: "rev" }],
                     note: {

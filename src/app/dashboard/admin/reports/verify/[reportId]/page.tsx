@@ -45,7 +45,7 @@ import ReportPrintView from '../../../../student/report/components/ReportPrintVi
 import { AttendanceLogsDossierTable } from "@/components/verify/AttendanceLogsDossierTable";
 import { buildSection1AttendanceParticipantNameMap } from "@/utils/attendanceLogDisplay";
 import { checkReportQuality, QualityAlert } from '@/utils/reportQuality';
-import { isReportReturnedForRevision, reportRevisionStatusLabel } from '@/utils/reportRevisionState';
+import { isReportReturnedForRevision, isReportSentBackToStudent, reportRevisionStatusLabel } from '@/utils/reportRevisionState';
 import { parseSection11AuditSummary, type ReportCIIauditMeta } from "@/lib/parseCIIauditSummary";
 import type { ReportData } from "../../../../student/report/context/ReportContext";
 import { calculateCII } from "../../../../student/report/utils/calculateCII";
@@ -90,6 +90,17 @@ import ReportEvidenceGallery, {
     type ReportEvidenceGalleryItem,
 } from "@/components/ciel/community-service/ReportEvidenceGallery";
 import { displayReportHours } from "@/app/dashboard/student/report/utils/engagementMetrics";
+import ReportReviewHistoryList from "@/components/ciel/ReportReviewHistoryList";
+import {
+    answeredSendBack,
+    formatReviewEventTime,
+    isReportReopenedByAdmin,
+    openSendBack,
+    readReviewHistory,
+} from "@/utils/reportReviewHistory";
+
+/** Same cap as the backend AdminReportVerifyDto (reason / feedback MaxLength). */
+const DECISION_NOTE_MAX = 2000;
 
 /** Super Admin review uses Impact Package. Flip to true to restore sections 1–9 + print dossier. */
 const SHOW_ADMIN_LEGACY_DOSSIER = false;
@@ -178,6 +189,8 @@ function buildQualityAlerts(reportData: unknown, section11Audit: ReportCIIauditM
 interface ReportDetail {
     id: string;
     project_id?: string;
+    /** Every CIEL PK send-back / reopen / approval with its full note, and every resubmit. */
+    review_history?: unknown;
     student: {
         id?: string;
         name: string;
@@ -1001,7 +1014,7 @@ function AdminReportDetailPage() {
         const st = String(r.status || '').trim().toLowerCase();
         if (isReportClosed(r)) return 'This report was closed. Reopen it and wait for the student to resubmit.';
         if (r.admin_status === 'approved') return 'Already approved.';
-        if (isReportReturnedForRevision(r) || st === 'rejected') {
+        if (isReportSentBackToStudent(r) || st === 'rejected') {
             return 'Sent back to the student. You can approve it after they resubmit.';
         }
         if (st === '' || st === 'draft' || st === 'continue') return 'The student has not submitted this report yet.';
@@ -2365,10 +2378,16 @@ function AdminReportDetailPage() {
                                         report.status === "verified" && "border-green-200 bg-green-50 text-green-700",
                                         report.status === "submitted" && "border-[#e8d5ad] bg-[#fff1d8] text-[#744c10]",
                                         report.status === "partner_verified" && "border-indigo-200 bg-indigo-50 text-indigo-700",
-                                        isReportReturnedForRevision(report) && "border-red-200 bg-red-50 text-red-700",
+                                        isReportSentBackToStudent(report) && "border-red-200 bg-red-50 text-red-700",
                                     )}
+                                    data-testid="admin-report-status-badge"
                                 >
-                                    {reportRevisionStatusLabel(report)}
+                                    {isReportReopenedByAdmin(report) && !isReportReturnedForRevision(report)
+                                        ? "Reopened for changes"
+                                        : reportRevisionStatusLabel(report)}
+                                    {openSendBack(readReviewHistory(report.review_history))
+                                        ? ` · Revision ${openSendBack(readReviewHistory(report.review_history))?.round}`
+                                        : ""}
                                 </span>
                                 <span className="rounded-lg border border-[#d9dfd4] bg-[#fffef9] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#61716c]">
                                     {reportPartnerGateDisabled(report) ? "NGO review" : "NGO decision"}{" "}
@@ -2438,18 +2457,24 @@ function AdminReportDetailPage() {
                         ) : null}
 
                         <div className="space-y-6">
+                            <AdminReviewHistoryPanel history={readReviewHistory(report.review_history)} />
                             <div>
                                 <label className={clsx(adminDossier.microLabel, "mb-3 block text-[#61716c]")}>
                                     Decision feedback / notes
                                 </label>
                                 <textarea spellCheck={true}
                                     value={feedback}
+                                    maxLength={DECISION_NOTE_MAX}
                                     onChange={(e) => setFeedback(e.target.value)}
+                                    data-testid="admin-decision-note"
                                     placeholder="Provide detailed feedback for the student..."
                                     className="min-h-[120px] w-full rounded-2xl border border-[#d9dfd4] bg-[#f6f7ee] p-5 text-sm font-medium text-[#143f3b] transition-all focus:border-[#286b60] focus:outline-none focus:ring-4 focus:ring-[#d9eece] sm:rounded-3xl sm:p-6"
                                 />
-                                <p className="mt-3 text-[10px] font-medium uppercase tracking-wide text-[#61716c]">
-                                    Required for rejection or edit return; shared with the student upon decision.
+                                <p className="mt-3 flex flex-wrap justify-between gap-2 text-[10px] font-medium uppercase tracking-wide text-[#61716c]">
+                                    <span>Required for rejection or edit return; shared with the student in full and kept in the review history.</span>
+                                    <span data-testid="admin-decision-note-count" className={feedback.length >= DECISION_NOTE_MAX ? "text-red-600" : undefined}>
+                                        {feedback.length}/{DECISION_NOTE_MAX}
+                                    </span>
                                 </p>
                             </div>
 
@@ -2457,12 +2482,16 @@ function AdminReportDetailPage() {
                                 <button
                                     type="button"
                                     onClick={() => handleVerify("reject", "editable")}
-                                    disabled={isVerifying || isReportReturnedForRevision(report)}
+                                    disabled={isVerifying || isReportSentBackToStudent(report)}
                                     className="inline-flex min-h-[2.75rem] w-full items-center justify-center gap-2 rounded-xl border border-[#e8d5ad] bg-[#fff1d8] px-5 py-2.5 text-sm font-semibold text-[#744c10] shadow-sm transition-colors hover:bg-[#fbe6bf] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 sm:w-auto"
                                     title="Return this report so the student can revise and resubmit it."
                                 >
                                     <PencilLine className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
-                                    {isReportReturnedForRevision(report) ? "Returned for revision" : "Make editable"}
+                                    {isReportReturnedForRevision(report)
+                                        ? "Returned for revision"
+                                        : isReportReopenedByAdmin(report)
+                                          ? "Reopened for editing"
+                                          : "Make editable"}
                                 </button>
                                 <button
                                     type="button"
@@ -2477,11 +2506,11 @@ function AdminReportDetailPage() {
                                 <button
                                     type="button"
                                     onClick={() => handleVerify("reject")}
-                                    disabled={isVerifying || isReportReturnedForRevision(report)}
+                                    disabled={isVerifying || isReportSentBackToStudent(report)}
                                     className="inline-flex min-h-[2.75rem] w-full items-center justify-center gap-2 rounded-xl border border-[#e3c3bd] bg-[#fffef9] px-5 py-2.5 text-sm font-semibold text-[#a64237] shadow-sm transition-colors hover:bg-[#f7ece5] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 sm:w-auto"
                                 >
                                     <XCircle className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
-                                    {isReportReturnedForRevision(report) ? "Revision requested" : "Reject"}
+                                    {isReportSentBackToStudent(report) ? "Revision requested" : "Reject"}
                                 </button>
                                 {isFinalised(report) && !isReportClosed(report) ? (
                                     <button
@@ -2634,5 +2663,53 @@ export default function AdminReportVerifyPage() {
         >
             <AdminReportDetailPage />
         </Suspense>
+    );
+}
+
+/**
+ * What the student was asked, in full, so a resubmitted report can be checked against it, and
+ * the whole review history with every note. Before this the decision box always opened empty
+ * and the earlier note was gone once the student resubmitted.
+ */
+function AdminReviewHistoryPanel({ history }: { history: ReturnType<typeof readReviewHistory> }) {
+    if (!history.length) return null;
+    const open = openSendBack(history);
+    const answered = open ? null : answeredSendBack(history);
+    return (
+        <div className="space-y-3" data-testid="admin-review-history">
+            {open ? (
+                <div className="rounded-2xl border border-red-200 bg-red-50 p-4" data-testid="admin-review-open">
+                    <p className="text-sm font-bold text-red-800">
+                        Revision {open.round}: waiting for the student to {open.kind === "unlocked" ? "submit" : "resubmit"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-red-700">
+                        {open.kind === "unlocked" ? "Reopened for editing" : "Sent back for changes"} · {formatReviewEventTime(open.at)}
+                        {open.by_name ? ` · by ${open.by_name}` : ""}
+                    </p>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-900">
+                        {open.note || "No written note was attached."}
+                    </p>
+                </div>
+            ) : null}
+            {answered ? (
+                <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4" data-testid="admin-review-answered">
+                    <p className="text-sm font-bold text-sky-900">
+                        Resubmitted after revision {answered.sendBack.round} · {formatReviewEventTime(answered.resubmit.at)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-sky-800">Check that these changes were made:</p>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-900">
+                        {answered.sendBack.note || "No written note was attached."}
+                    </p>
+                </div>
+            ) : null}
+            <details className="rounded-2xl border border-[#d9dfd4] bg-[#fffef9] p-4">
+                <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-[#61716c]">
+                    Review history ({history.length})
+                </summary>
+                <div className="mt-3">
+                    <ReportReviewHistoryList history={history} testId="admin-review-history-list" />
+                </div>
+            </details>
+        </div>
     );
 }

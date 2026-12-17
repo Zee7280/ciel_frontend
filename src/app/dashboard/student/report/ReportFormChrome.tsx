@@ -12,7 +12,9 @@ import { displayReportHours, effectiveHoursFromLog, isLogCountedBeforeFacultyRev
 import { distinctBeneficiaryTotal } from "./utils/activityReach";
 import StudentImpactPackageV9 from "./impact-package/v9/StudentImpactPackageV9";
 
-import { isReportReturnedForRevision } from "@/utils/reportRevisionState";
+import { isReportReturnedForRevision, isReportSentBackToStudent } from "@/utils/reportRevisionState";
+import { isReportReopenedByAdmin, openSendBack, readReviewHistory } from "@/utils/reportReviewHistory";
+import ReportReviewHistoryList from "@/components/ciel/ReportReviewHistoryList";
 import { hasPublicSharePermission, isPublicMediaVisibility, mediaVisibilityTitle } from "./utils/mediaVisibility";
 
 import { safeguardingBannerLine } from "./utils/riskSafeguarding";
@@ -896,19 +898,34 @@ export function ReportRevisionNotice({
     teamMemberOnly?: boolean;
     onGoFlash?: () => void;
 }) {
-    if (!isReportReturnedForRevision(data)) return null;
-    const reviewer = reportRevisionReviewer(data);
-    const note = reportRevisionNote(data);
+    // "Make editable" reopens the report as a draft: not the revision state, but the student
+    // still has changes to make and must see why.
+    if (!isReportSentBackToStudent(data)) return null;
+    const reopened = !isReportReturnedForRevision(data) && isReportReopenedByAdmin(data);
+    const history = readReviewHistory(data.review_history);
+    const open = openSendBack(history);
+    const reviewer = reopened ? "CIEL PK" : reportRevisionReviewer(data);
+    const note = reportRevisionNote(data) || String(open?.note || "").trim();
+    const button = reopened ? "Submit report" : "Resubmit report";
     const next = teamMemberOnly
         ? "Only the Team Lead can update the report and resubmit it."
         : onFlash
-          ? "Update the parts mentioned below, then press Resubmit report on this flash card."
-          : "Update the parts mentioned below, then open the flash card and press Resubmit report.";
+          ? `Update the parts mentioned below, then press ${button} on this flash card.`
+          : `Update the parts mentioned below, then open the flash card and press ${button}.`;
+    const earlier = open ? history.filter((e) => e !== open) : history;
     return (
         <div className="cer-life cer-life-rev" role="status" data-testid="report-revision-notice">
             <div className="cer-life-row">
                 <div>
-                    <p className="cer-life-k">✏️ {reviewer} sent this report back for changes</p>
+                    {open ? (
+                        <p className="cer-life-t" data-testid="report-revision-round">
+                            <b>Revision {open.round}</b>
+                            {open.round > 1 ? ` · this report has been sent back ${open.round} times` : ""}
+                        </p>
+                    ) : null}
+                    <p className="cer-life-k">
+                        ✏️ {reopened ? "CIEL PK reopened this report for changes" : `${reviewer} sent this report back for changes`}
+                    </p>
                     <p className="cer-life-t">Your earlier submission is no longer under review. {next}</p>
                     {note ? (
                         <div className="cer-life-note">
@@ -918,6 +935,16 @@ export function ReportRevisionNotice({
                     ) : (
                         <p className="cer-life-t">No written comments were attached. Check your notifications or email for the details.</p>
                     )}
+                    {earlier.length ? (
+                        <details className="cer-life-note" data-testid="report-revision-earlier">
+                            <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-[#b42318]">
+                                Earlier review history ({earlier.length})
+                            </summary>
+                            <div className="mt-3">
+                                <ReportReviewHistoryList history={earlier} testId="report-revision-earlier-list" />
+                            </div>
+                        </details>
+                    ) : null}
                 </div>
                 {!onFlash && !teamMemberOnly && onGoFlash ? (
                     <button type="button" className="cer-pay" onClick={onGoFlash}>
