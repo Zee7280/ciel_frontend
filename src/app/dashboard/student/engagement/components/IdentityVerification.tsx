@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { School, CheckCircle2, Loader2, Smartphone, MessageSquare, ChevronRight, AlertCircle } from "lucide-react";
 import { authenticatedFetch } from "@/utils/api";
+import { isSameEmail, ownEmailAsTeammateMessage } from "@/utils/teamRoles";
 import { BNU_DEGREE_PROGRAMS, canonicalUniversityAllowlist, isBnuUniversity, pakistaniUniversities, sanitizeReportAcademicDepartment } from "@/utils/universityData";
 import PhoneConnectivityRow from "@/components/ui/PhoneConnectivityRow";
 import { composeInternationalPhone, parsePhoneForDisplay, validateNationalPhone } from "@/utils/countryCallingCodes";
@@ -105,6 +106,7 @@ export default function IdentityVerification({
     reservedEmails = [],
     enforceUniqueOnProject = false,
     allowedUniversities,
+    ownEmail = "",
 }: {
     projectId: string;
     onSuccess: (p: Participant) => void;
@@ -123,6 +125,8 @@ export default function IdentityVerification({
     /** The opportunity's university scope (e.g. ["BNU"]). One entry → the picker is pre-filled and
      * locked to it; several → only those are offered; empty/undefined → the full Pakistan list. */
     allowedUniversities?: string[];
+    /** The signed-in student's own email: never usable on a teammate row (they are the team lead). */
+    ownEmail?: string;
 }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [activeTab, setActiveTab] = useState<'personal' | 'academic'>('personal');
@@ -202,12 +206,18 @@ export default function IdentityVerification({
         setPhoneNational(next.national);
     }, [initialData?.mobile]);
 
+    // A teammate row with the signed-in student's own email gets its own explanation.
+    const ownEmailOnTeammateRow = !isTeamLead && isSameEmail(formData.email, ownEmail);
     const emailTakenOnTeam =
-        !isTeamLead && isEmailAlreadyOnTeam(formData.email, reservedEmails, initialData?.email);
+        ownEmailOnTeammateRow ||
+        (!isTeamLead && isEmailAlreadyOnTeam(formData.email, reservedEmails, initialData?.email));
+    const emailTakenMessage = ownEmailOnTeammateRow
+        ? ownEmailAsTeammateMessage(formData.email)
+        : DUPLICATE_TEAM_EMAIL_MESSAGE;
 
     const sendOtp = async (type: 'email') => {
         if (emailTakenOnTeam) {
-            alert(DUPLICATE_TEAM_EMAIL_MESSAGE);
+            alert(emailTakenMessage);
             return;
         }
         setIsVerifyingOtp(prev => ({ ...prev, [type]: true }));
@@ -388,7 +398,7 @@ export default function IdentityVerification({
 
     const handleSubmit = async () => {
         if (emailTakenOnTeam) {
-            alert(DUPLICATE_TEAM_EMAIL_MESSAGE);
+            alert(emailTakenMessage);
             return;
         }
         if (!otpVerified.email && !initialData.verified) {
@@ -610,8 +620,8 @@ export default function IdentityVerification({
                             )}
 
                             {emailTakenOnTeam && (
-                                <p className="mt-1.5 text-[11px] font-semibold leading-snug text-red-600">
-                                    {DUPLICATE_TEAM_EMAIL_MESSAGE}
+                                <p className="mt-1.5 text-[11px] font-semibold leading-snug text-red-600" role="alert">
+                                    {emailTakenMessage}
                                 </p>
                             )}
 

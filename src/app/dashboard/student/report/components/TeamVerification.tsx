@@ -5,6 +5,8 @@ import { Users, UserPlus, CheckCircle2, Shield, Trash2, Info } from "lucide-reac
 import IdentityVerification, { Participant, participantSeatIsUnlinked } from "../../engagement/components/IdentityVerification";
 import clsx from "clsx";
 import { authenticatedFetch } from "@/utils/api";
+import TeamRoleSelect from "@/components/ciel/TeamRoleSelect";
+import { isSameEmail } from "@/utils/teamRoles";
 
 export default function TeamVerification({
     projectId,
@@ -16,6 +18,8 @@ export default function TeamVerification({
     primaryFacultyEmail = "",
     secondaryFacultyEmail = "",
     teamLeadEmail = "",
+    teamLeadName = "",
+    currentUserEmail = "",
     maxMembers,
     allowedUniversities,
 }: {
@@ -28,6 +32,10 @@ export default function TeamVerification({
     primaryFacultyEmail?: string;
     secondaryFacultyEmail?: string;
     teamLeadEmail?: string;
+    /** The group's one Team Lead, shown first and named on the role drop-down. */
+    teamLeadName?: string;
+    /** The signed-in student: their own email is never usable on a teammate row. */
+    currentUserEmail?: string;
     /** Max members besides the lead (opportunity seats − 1). Undefined = no cap known. */
     maxMembers?: number;
     /** Opportunity university scope — forwarded to each member's IdentityVerification. */
@@ -123,11 +131,16 @@ export default function TeamVerification({
     const expandedMember = expandedIndex != null ? members[expandedIndex] : null;
     const reservedEmails = [
         teamLeadEmail,
+        currentUserEmail,
         ...members
             .map((member, idx) => (idx === expandedIndex ? "" : String(member?.email || "")))
             .filter(Boolean),
     ];
     const panelMember = draftOpen ? {} : expandedMember;
+    // A new teammate, or someone else's row: the signed-in student's own email is refused there.
+    const ownEmailForPanel =
+        !draftOpen && isSameEmail(expandedMember?.email, currentUserEmail) ? "" : currentUserEmail;
+    const leadLabel = teamLeadName.trim() || teamLeadEmail.trim();
 
     return (
         <div className="space-y-2">
@@ -146,6 +159,21 @@ export default function TeamVerification({
             {/* Member chips */}
             {members.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
+                    {leadLabel ? (
+                        <span
+                            className="inline-flex items-center gap-2 rounded-full border border-[#0d2b33]/20 bg-[#eef6f8] py-1.5 pl-1.5 pr-3.5 text-sm font-semibold text-[var(--ink)]"
+                            title="Each group has one Team Lead. Everyone else is a Teammate."
+                            data-testid="team-lead-chip"
+                        >
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0d2b33] text-[11px] font-bold text-white">
+                                {leadLabel.charAt(0).toUpperCase()}
+                            </span>
+                            {leadLabel}
+                            <span className="shrink-0 rounded-full bg-[#0d2b33] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                                Team Lead
+                            </span>
+                        </span>
+                    ) : null}
                     {members.map((member, idx) => {
                         const mayRemove = canRemoveMember ? canRemoveMember(member, idx) : !lockAddMembers;
                         const isOpen = expandedIndex === idx;
@@ -163,7 +191,7 @@ export default function TeamVerification({
                                     title={
                                         unlinked
                                             ? `${displayName}: not linked to a CIEL account — they will not see this project. Remove and re-add with their registered email.`
-                                            : `${member.role || "Member"} · ${member.university || "Pending university"}${member.email ? ` · ${member.email}` : ""}`
+                                            : `Teammate · ${member.university || "Pending university"}${member.email ? ` · ${member.email}` : ""}`
                                     }
                                     className={clsx(
                                         "inline-flex items-center gap-2 rounded-full border bg-white py-1.5 pl-1.5 pr-3.5 text-sm font-semibold transition-colors",
@@ -274,6 +302,12 @@ export default function TeamVerification({
                             {draftOpen ? "Cancel" : "Close"}
                         </button>
                     </div>
+                    <TeamRoleSelect
+                        isLead={false}
+                        leadName={leadLabel}
+                        testId="report-team-role"
+                        className="max-w-sm"
+                    />
                     <IdentityVerification
                         key={draftOpen ? "draft" : `member-${expandedIndex}`}
                         projectId={projectId}
@@ -285,6 +319,7 @@ export default function TeamVerification({
                         secondaryFacultyEmail={secondaryFacultyEmail}
                         reservedEmails={reservedEmails}
                         enforceUniqueOnProject
+                        ownEmail={ownEmailForPanel}
                         showSemester
                         allowedUniversities={allowedUniversities}
                         onSuccess={(p) => (draftOpen ? handleDraftSuccess(p) : handleMemberSuccess(expandedIndex as number, p))}

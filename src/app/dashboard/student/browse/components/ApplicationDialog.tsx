@@ -10,6 +10,8 @@ import { Input } from "../../report/components/ui/input";
 import { Plus, Trash2, Loader2, Users, User } from "lucide-react";
 import { toast } from "sonner";
 import { authenticatedFetch } from "@/utils/api";
+import TeamRoleSelect from "@/components/ciel/TeamRoleSelect";
+import { isSameEmail, ownEmailAsTeammateMessage } from "@/utils/teamRoles";
 import { canonicalPakistaniUniversity, canonicalUniversityAllowlist, pakistaniUniversities } from "@/utils/universityData";
 import PhoneConnectivityRow from "@/components/ui/PhoneConnectivityRow";
 import PartnerOrganizationGuidance from "@/components/ui/PartnerOrganizationGuidance";
@@ -112,6 +114,15 @@ function isDuplicateTeamMemberEmail(email: string, members: TeamMember[], selfIn
     const next = emailKey(email);
     if (!next) return false;
     return members.some((member, idx) => idx !== selfIndex && emailKey(member.email) === next);
+}
+
+/** Why this row's email cannot be used, or null: the lead's own email gets its own explanation. */
+function teamEmailProblem(email: string, members: TeamMember[], selfIndex: number): string | null {
+    if (!isDuplicateTeamMemberEmail(email, members, selfIndex)) return null;
+    // The lead's own row is never the one at fault: the teammate row repeating it gets the message.
+    if (members[selfIndex]?.role === "Lead") return null;
+    const lead = members.find((m, idx) => idx !== selfIndex && m.role === "Lead");
+    return lead && isSameEmail(lead.email, email) ? ownEmailAsTeammateMessage(email) : DUPLICATE_TEAM_EMAIL_MESSAGE;
 }
 
 const DUPLICATE_TEAM_CNIC_MESSAGE = "This CNIC is already used by another member of this team.";
@@ -340,8 +351,9 @@ export default function ApplicationDialog({
             toast.error("Please enter an email address first.");
             return;
         }
-        if (isDuplicateTeamMemberEmail(member.email, teamMembers, index)) {
-            toast.error(DUPLICATE_TEAM_EMAIL_MESSAGE);
+        const emailProblem = teamEmailProblem(member.email, teamMembers, index);
+        if (emailProblem) {
+            toast.error(emailProblem);
             return;
         }
 
@@ -859,7 +871,7 @@ export default function ApplicationDialog({
                                                 {index + 1}
                                             </span>
                                             <h4 className="text-sm font-bold text-slate-500 uppercase tracking-wider">
-                                                {member.role === "Lead" ? "Team Lead (you)" : "Member Details"}
+                                                {member.role === "Lead" ? "Team Lead (you)" : "Teammate"}
                                             </h4>
                                             {member.role === "Lead" ? (
                                                 <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700">
@@ -867,6 +879,12 @@ export default function ApplicationDialog({
                                                 </span>
                                             ) : null}
                                         </div>
+                                        <TeamRoleSelect
+                                            isLead={member.role === "Lead"}
+                                            leadName={teamMembers.find((m) => m.role === "Lead")?.name || ""}
+                                            testId={`apply-team-role-${index}`}
+                                            className="mb-4 max-w-sm"
+                                        />
 
                                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-12 lg:gap-x-5 lg:gap-y-4 lg:items-start">
                                             <div className="space-y-1.5 md:col-span-1 lg:col-span-3">
@@ -967,8 +985,10 @@ export default function ApplicationDialog({
                                                     </Button>
                                                 </div>
                                                 <div className="min-h-[1.125rem] space-y-0.5">
-                                                    {isDuplicateTeamMemberEmail(member.email, teamMembers, index) && (
-                                                        <p className="text-[10px] text-red-600 font-medium">{DUPLICATE_TEAM_EMAIL_MESSAGE}</p>
+                                                    {teamEmailProblem(member.email, teamMembers, index) && (
+                                                        <p className="text-[10px] text-red-600 font-medium" role="alert">
+                                                            {teamEmailProblem(member.email, teamMembers, index)}
+                                                        </p>
                                                     )}
                                                     {member.verificationStatus === 'verified' && (
                                                         <p className="text-[10px] text-green-600 font-medium">Email verified successfully.</p>

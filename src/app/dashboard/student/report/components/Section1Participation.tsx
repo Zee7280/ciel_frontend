@@ -1516,6 +1516,15 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                         1.1
                                     </span>
                                     <h4 className="min-w-0 text-[14.5px] font-bold text-[#0d2b33]">Identity verification</h4>
+                                    {participation_type === 'team' || (Array.isArray(team_members) && team_members.length > 0) ? (
+                                        <span
+                                            className="rounded-full bg-[#0d2b33] px-2.5 py-1 text-[8px] font-extrabold tracking-wide text-white"
+                                            title="Each group has one Team Lead: the student who applied for or created this project. Everyone else is a Teammate."
+                                            data-testid="report-lead-role-badge"
+                                        >
+                                            TEAM LEAD (YOU)
+                                        </span>
+                                    ) : null}
                                     <span className="ml-auto rounded-full bg-[#fbf0d7] px-2.5 py-1 text-[8px] font-extrabold tracking-wide text-[#b45309]">
                                         MANDATORY
                                     </span>
@@ -1667,6 +1676,12 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                     "",
                                             )
                                         }
+                                        teamLeadName={String(
+                                            (team_lead as { name?: string; fullName?: string } | undefined)?.name ||
+                                                (team_lead as { fullName?: string } | undefined)?.fullName ||
+                                                "",
+                                        )}
+                                        currentUserEmail={currentUserEmail || ""}
                                         onUpdateMembers={async (newMembers) => {
                                             const newType = newMembers.length > 0 ? 'team' : 'individual';
                                             updateSection('section1', {
