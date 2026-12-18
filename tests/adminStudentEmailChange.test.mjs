@@ -36,6 +36,16 @@ test("Teams & enrollments → Update enrollment: email field on enrolled seats o
     assert.match(svc, /if \(dto\.email\?\.trim\(\)\) throw pendingEmailRefused\(\);/);
 });
 
+test("Update enrollment: an email another CIEL account already uses moves the seat to that account", () => {
+    const page = read("src/app/dashboard/admin/projects/page.tsx");
+    assert.match(page, /emailOutcome === "rebound"/);
+    assert.match(page, /This seat now belongs to the existing CIEL account \$\{nextEmail\}/);
+    const svc = readFileSync(path.join(root, "../ciel_backend/src/opportunities/opportunity-applications.service.ts"), "utf8");
+    assert.match(svc, /if \(owner && owner\.id !== participation\.studentId\) \{/);
+    assert.match(svc, /await this\.rebindSeatToExistingAccount\(/);
+    assert.match(svc, /emailChange = 'rebound';/);
+});
+
 test("backend: a student's email change moves project records in one transaction and ends old sessions", () => {
     const svc = readFileSync(path.join(root, "../ciel_backend/src/users/users.service.ts"), "utf8");
     assert.match(svc, /await cascadeStudentEmailChange\(/);

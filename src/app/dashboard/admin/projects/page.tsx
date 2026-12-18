@@ -1284,10 +1284,13 @@ export default function AdminProjectsPage() {
                 const patchWarnings = Array.isArray((data as { warnings?: unknown }).warnings)
                     ? ((data as { warnings: unknown[] }).warnings.filter((w) => typeof w === "string") as string[])
                     : [];
+                const emailOutcome = (data as { data?: { email_change?: unknown } }).data?.email_change;
                 toast.success(
-                    emailChanged && teamMemberEditor.linkedAccount
-                        ? `Member details updated. They now sign in with ${nextEmail} (same password).`
-                        : "Member details updated",
+                    emailOutcome === "rebound"
+                        ? `Member details updated. This seat now belongs to the existing CIEL account ${nextEmail} (that account signs in as before).`
+                        : emailOutcome === "account"
+                          ? `Member details updated. They now sign in with ${nextEmail} (same password).`
+                          : "Member details updated",
                 );
                 for (const w of patchWarnings) toast.warning(w, { duration: 10000 });
                 setTeamMemberEditor(null);
@@ -3694,8 +3697,8 @@ export default function AdminProjectsPage() {
                                             />
                                             <span className="mt-1 block text-[11px] text-slate-500" data-testid="team-member-edit-email-note">
                                                 {teamMemberEditor.linkedAccount
-                                                    ? "Changing this changes the student's CIEL login email on all their projects, teams and reports. Same password; their open sessions end."
-                                                    : "No CIEL account is linked to this seat yet: only this seat's email changes."}
+                                                    ? "Changing this changes the student's CIEL login email on all their projects, teams and reports (same password; their open sessions end). If another CIEL student account already uses the new email, this seat and this project's report move to that account instead and no account email changes."
+                                                    : "No CIEL account is linked to this seat yet: only this seat's email changes. If a CIEL student account uses the new email, the seat is linked to it."}
                                             </span>
                                         </label>
                                     ) : null}
