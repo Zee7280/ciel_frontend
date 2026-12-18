@@ -1220,10 +1220,20 @@ export default function AdminProjectsPage() {
             year_of_study: member.yearOfStudy.trim(),
             academic_integration_type: member.academicIntegrationType.trim(),
             sync_linked_user_profile: true,
+            email: member.email.trim(),
         };
         const headline =
             [member.name.trim() !== "—" ? member.name : "", member.email.trim()].filter(Boolean).join(" · ") || member.id;
-        setTeamMemberEditor({ teamId, memberId: member.id, headline, draft });
+        setTeamMemberEditor({
+            teamId,
+            memberId: member.id,
+            headline,
+            draft,
+            originalEmail: member.email.trim(),
+            // Pending application rows are named by email on the application itself.
+            emailEditable: isMergeableTeamMember(member),
+            linkedAccount: Boolean(member.studentUserId?.trim()),
+        });
     };
 
     const submitTeamMemberEdit = async () => {
@@ -1248,6 +1258,16 @@ export default function AdminProjectsPage() {
         ) {
             body.academic_integration_type = draft.academic_integration_type;
         }
+        const nextEmail = draft.email.trim().toLowerCase();
+        const emailChanged =
+            teamMemberEditor.emailEditable && nextEmail !== "" && nextEmail !== teamMemberEditor.originalEmail.toLowerCase();
+        if (emailChanged) {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+                toast.error("Enter a valid email address.");
+                return;
+            }
+            body.email = nextEmail;
+        }
 
         setMemberSaveLoading(true);
         try {
@@ -1264,7 +1284,11 @@ export default function AdminProjectsPage() {
                 const patchWarnings = Array.isArray((data as { warnings?: unknown }).warnings)
                     ? ((data as { warnings: unknown[] }).warnings.filter((w) => typeof w === "string") as string[])
                     : [];
-                toast.success("Member details updated");
+                toast.success(
+                    emailChanged && teamMemberEditor.linkedAccount
+                        ? `Member details updated. They now sign in with ${nextEmail} (same password).`
+                        : "Member details updated",
+                );
                 for (const w of patchWarnings) toast.warning(w, { duration: 10000 });
                 setTeamMemberEditor(null);
                 await loadTeamOverview(teamOverviewModal.opportunityId);
@@ -3654,6 +3678,27 @@ export default function AdminProjectsPage() {
                                             }
                                         />
                                     </label>
+                                    {teamMemberEditor.emailEditable ? (
+                                        <label className="block">
+                                            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Email</span>
+                                            <input
+                                                type="email"
+                                                data-testid="team-member-edit-email"
+                                                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/15"
+                                                value={teamMemberEditor.draft.email}
+                                                onChange={(e) =>
+                                                    setTeamMemberEditor((prev) =>
+                                                        prev ? { ...prev, draft: { ...prev.draft, email: e.target.value } } : null,
+                                                    )
+                                                }
+                                            />
+                                            <span className="mt-1 block text-[11px] text-slate-500" data-testid="team-member-edit-email-note">
+                                                {teamMemberEditor.linkedAccount
+                                                    ? "Changing this changes the student's CIEL login email on all their projects, teams and reports. Same password; their open sessions end."
+                                                    : "No CIEL account is linked to this seat yet: only this seat's email changes."}
+                                            </span>
+                                        </label>
+                                    ) : null}
                                     <label className="block">
                                         <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Mobile / phone</span>
                                         <input

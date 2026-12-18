@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, X } from "lucide-react";
+import { X } from "lucide-react";
 import { authenticatedFetch } from "@/utils/api";
 import { readStoredCurrentUser } from "@/utils/currentUser";
 import { fetchStudentOpportunityMine } from "@/utils/student-community-cache";
@@ -100,9 +100,47 @@ export default function OpportunityApprovedModal() {
 
     if (!opportunity) return null;
 
+    // "Team setup" card: congratulations, how the lead adds members in Section 1, then straight to the report.
+    const steps: { title: string; body: ReactNode }[] = [
+        {
+            title: "Open team setup.",
+            body: (
+                <>
+                    Once approved, select <b>Start Report</b> → <b>Add team member</b>.
+                </>
+            ),
+        },
+        {
+            title: "Enter personal information.",
+            body: (
+                <>
+                    Type your teammate&apos;s name and academic email, then select <b>Send OTP</b>.
+                </>
+            ),
+        },
+        {
+            title: "Verify the email.",
+            body: (
+                <>
+                    A six-digit code goes to your teammate&apos;s academic inbox. Enter it and select <b>Verify</b> to link the
+                    opportunity to their dashboard.
+                </>
+            ),
+        },
+        {
+            title: "Complete academic information.",
+            body: (
+                <>
+                    Enter their university, roll number, degree programme and semester. Select{" "}
+                    <b>Verify identity &amp; link record</b>. Repeat for each teammate.
+                </>
+            ),
+        },
+    ];
+
     return (
         <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-[#16313d]/40 px-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-[#102637]/40 px-3 py-4"
             onClick={(event) => {
                 if (event.target === event.currentTarget) close();
             }}
@@ -111,42 +149,59 @@ export default function OpportunityApprovedModal() {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="opportunity-approved-title"
-                className="relative w-full max-w-[640px] rounded-2xl bg-white px-6 pb-8 pt-6 text-center shadow-2xl sm:px-10"
+                data-testid="opportunity-approved-team-setup"
+                className="relative max-h-[92dvh] w-full max-w-[520px] overflow-y-auto rounded-[20px] bg-white text-[#082851] shadow-[0_20px_80px_rgba(8,40,81,0.21)]"
             >
-                <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold tracking-wide text-[#16313d]">CIELPK.COM</span>
-                    <button
-                        type="button"
-                        onClick={close}
-                        aria-label="Close"
-                        className="rounded-full p-1 text-[#4b5d67] hover:bg-[#f1f5f7]"
+                <article className="border-t-[5px] border-[#e66b16] p-5 sm:p-9">
+                    <header className="flex items-center justify-between gap-3">
+                        <span className="text-[13px] font-bold tracking-[0.1em]">CIEL PK · TEAM SETUP</span>
+                        <button
+                            type="button"
+                            onClick={close}
+                            aria-label="Close instructions"
+                            className="rounded-lg bg-[#f4f6f8] p-2.5 text-[#082851] hover:bg-[#e8edf2]"
+                        >
+                            <X className="h-5 w-5" />
+                        </button>
+                    </header>
+                    <h2
+                        id="opportunity-approved-title"
+                        className="mb-2 mt-4 text-[36px] font-normal leading-[1.12]"
+                        style={{ fontFamily: '"EB Garamond", Georgia, serif' }}
                     >
-                        <X className="h-6 w-6" />
-                    </button>
-                </div>
-                <div className="mx-auto mt-4 flex h-24 w-24 items-center justify-center rounded-full bg-[#e8f6ea]">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#3fb34f]">
-                        <Check className="h-8 w-8 text-white" strokeWidth={3} />
-                    </div>
-                </div>
-                <h2 id="opportunity-approved-title" className="mt-5 text-2xl font-extrabold text-[#0f1f3d] sm:text-3xl">
-                    Your Opportunity Is Approved! 🎉
-                </h2>
-                {opportunity.title ? (
-                    <p className="mt-2 text-sm font-semibold text-[#087c75]">{opportunity.title}</p>
-                ) : null}
-                <p className="mx-auto mt-4 max-w-[480px] text-base leading-relaxed text-[#16313d]">
-                    Click <strong>Start Report</strong> and add your team members in <strong>Section 1</strong>, if any. You can add or
-                    remove team members later.
-                </p>
-                <p className="mt-4 text-sm text-[#5d6f7a]">Good luck with your community impact journey!</p>
-                <button
-                    type="button"
-                    onClick={startReport}
-                    className="mx-auto mt-6 inline-flex items-center justify-center gap-2 rounded-lg bg-[#1a6fe0] px-10 py-3 text-base font-bold text-white hover:bg-[#155dc0]"
-                >
-                    Start Report <ArrowRight className="h-5 w-5" />
-                </button>
+                        Congratulations!
+                    </h2>
+                    {opportunity.title ? (
+                        <p className="mb-2 text-sm font-semibold text-[#925019]">{opportunity.title}</p>
+                    ) : null}
+                    <p className="mb-4 mt-2 text-base leading-relaxed">
+                        You&apos;ve created your opportunity. You&apos;re now the <strong>Team Leader</strong>, and only you can add
+                        members.
+                    </p>
+                    <aside className="border-l-[3px] border-[#e66b16] bg-[#fff4ea] px-4 py-3 text-base leading-relaxed">
+                        Ask teammates to wait for you to add them. Applying separately places them under a separate opportunity.
+                    </aside>
+                    <ol className="mt-4 list-decimal space-y-3 pl-6 text-base leading-relaxed marker:font-bold marker:text-[#925019]">
+                        {steps.map((step) => (
+                            <li key={step.title} className="pl-1">
+                                <strong>{step.title}</strong> {step.body}
+                            </li>
+                        ))}
+                    </ol>
+                    <footer className="mt-5 border-t border-[#dae1e8] pt-4">
+                        <p className="mb-4 text-base leading-relaxed">
+                            Each member logs their own hours. You submit one report for the whole team.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={startReport}
+                            data-testid="opportunity-approved-setup-team"
+                            className="w-full rounded-lg bg-[#082851] px-4 py-3 text-base font-semibold text-white hover:bg-[#0c3a73]"
+                        >
+                            Set Up My Team
+                        </button>
+                    </footer>
+                </article>
             </div>
         </div>
     );

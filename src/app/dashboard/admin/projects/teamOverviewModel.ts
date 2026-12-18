@@ -56,6 +56,8 @@ export type TeamMemberEditorDraft = {
     year_of_study: string;
     academic_integration_type: string;
     sync_linked_user_profile: boolean;
+    /** Enrolled seats only (see `emailEditable`); sent only when it differs from `originalEmail`. */
+    email: string;
 };
 
 export type TeamMemberEditorState = {
@@ -63,6 +65,12 @@ export type TeamMemberEditorState = {
     memberId: string;
     headline: string;
     draft: TeamMemberEditorDraft;
+    /** The seat's email when the editor opened. */
+    originalEmail: string;
+    /** Enrolled seat (not a pending application row): the email can be changed here. */
+    emailEditable: boolean;
+    /** The seat belongs to a CIEL account: a new email becomes that account's login email. */
+    linkedAccount: boolean;
 };
 
 export type ParticipationMode = "team" | "individual";

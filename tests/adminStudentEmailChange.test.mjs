@@ -23,6 +23,19 @@ test("an admin who changes their own email is sent to sign in again", () => {
     assert.match(page, /window\.location\.replace\("\/login"\);/);
 });
 
+test("Teams & enrollments → Update enrollment: email field on enrolled seats only, sent only when changed", () => {
+    const page = read("src/app/dashboard/admin/projects/page.tsx");
+    assert.match(page, /emailEditable: isMergeableTeamMember\(member\)/);
+    assert.match(page, /linkedAccount: Boolean\(member\.studentUserId\?\.trim\(\)\)/);
+    assert.match(page, /\{teamMemberEditor\.emailEditable \? \(/);
+    assert.match(page, /data-testid="team-member-edit-email"/);
+    assert.match(page, /nextEmail !== teamMemberEditor\.originalEmail\.toLowerCase\(\)/);
+    assert.match(page, /body\.email = nextEmail;/);
+    const svc = readFileSync(path.join(root, "../ciel_backend/src/opportunities/opportunity-applications.service.ts"), "utf8");
+    assert.match(svc, /await this\.usersService\.update\(participation\.studentId, \{\s*email: nextEmail,\s*\}\);/);
+    assert.match(svc, /if \(dto\.email\?\.trim\(\)\) throw pendingEmailRefused\(\);/);
+});
+
 test("backend: a student's email change moves project records in one transaction and ends old sessions", () => {
     const svc = readFileSync(path.join(root, "../ciel_backend/src/users/users.service.ts"), "utf8");
     assert.match(svc, /await cascadeStudentEmailChange\(/);
