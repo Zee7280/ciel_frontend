@@ -4,10 +4,9 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../report/components/ui/dialog";
 import { Button } from "../../report/components/ui/button";
-import { RadioGroup, RadioGroupItem } from "../../report/components/ui/radio-group";
 import { Label } from "../../report/components/ui/label";
 import { Input } from "../../report/components/ui/input";
-import { Plus, Trash2, Loader2, Users, User } from "lucide-react";
+import { Plus, Trash2, Loader2, Users, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { authenticatedFetch } from "@/utils/api";
 import TeamRoleSelect from "@/components/ciel/TeamRoleSelect";
@@ -30,6 +29,7 @@ import {
     isAlreadyAppliedApplyErrorMessage,
 } from "@/utils/applyOpportunityUx";
 import { fetchParticipationGuide, type ParticipationGuide } from "@/utils/participationGuide";
+import { fetchListingTeams, requestToJoinTeam, type ListingTeams } from "@/utils/listingTeams";
 
 export type ApplySuccessMeta = {
     applicationId?: string;
@@ -180,15 +180,63 @@ export default function ApplicationDialog({
     const [applicantPhoneCountryKey, setApplicantPhoneCountryKey] = useState(DEFAULT_PHONE_COUNTRY_KEY);
     const [applicantPhoneNational, setApplicantPhoneNational] = useState("");
     const [participationGuide, setParticipationGuide] = useState<ParticipationGuide | null>(null);
+    /** Teams already on this listing (drop-down) and the "ask the lead to add me" state per team. */
+    const [listingTeams, setListingTeams] = useState<ListingTeams | null>(null);
+    const [selectedTeamKey, setSelectedTeamKey] = useState("");
+    const [joinRequests, setJoinRequests] = useState<Record<string, "sending" | "sent">>({});
 
     // Reset state when dialog opens/closes
     useEffect(() => {
+        // A late answer for a listing that is no longer open must not land in this dialog.
+        let current = true;
         if (open && opportunityId) {
-            void fetchParticipationGuide(opportunityId).then(setParticipationGuide);
+            void fetchParticipationGuide(opportunityId).then((guide) => {
+                if (current) setParticipationGuide(guide);
+            });
+            void fetchListingTeams(opportunityId).then((teams) => {
+                if (current) setListingTeams(teams);
+            });
         } else if (!open) {
             setParticipationGuide(null);
+            setListingTeams(null);
         }
+        setSelectedTeamKey("");
+        setJoinRequests({});
+        return () => {
+            current = false;
+        };
     }, [open, opportunityId]);
+
+    // "Apply as a team" is turned off when this student may not lead a team here; never leave it
+    // ticked (and so stuck) if it was ticked before the guide arrived.
+    useEffect(() => {
+        if (participationGuide && !participationGuide.can_apply_as_team_lead) {
+            setParticipationType("individual");
+        }
+    }, [participationGuide]);
+
+    const selectedTeam = listingTeams?.teams.find((t) => t.team_key === selectedTeamKey) ?? null;
+    const askToJoin = async () => {
+        if (!opportunityId || !selectedTeam || joinRequests[selectedTeam.team_key]) return;
+        const key = selectedTeam.team_key;
+        setJoinRequests((prev) => ({ ...prev, [key]: "sending" }));
+        const result = await requestToJoinTeam(opportunityId, key);
+        if (result.ok) {
+            setJoinRequests((prev) => ({ ...prev, [key]: "sent" }));
+            toast.success(
+                result.alreadySent
+                    ? `You already asked ${result.leadName} today. They will add you in Section 1 of their report.`
+                    : `Request sent to ${result.leadName}. They will add you in Section 1 of their report.`,
+            );
+        } else {
+            setJoinRequests((prev) => {
+                const next = { ...prev };
+                delete next[key];
+                return next;
+            });
+            toast.error(result.message);
+        }
+    };
 
     useEffect(() => {
         if (open) {
@@ -677,27 +725,106 @@ export default function ApplicationDialog({
                         </div>
                     ) : null}
                     <PartnerOrganizationGuidance context="enroll" />
-                    <div className="space-y-3">
+                    {listingTeams && listingTeams.teams.length > 0 ? (
+                        <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5" data-testid="apply-existing-teams">
+                            <div className="flex items-center gap-2">
+                                <UserPlus className="h-5 w-5 text-emerald-700" />
+                                <Label htmlFor="apply-existing-team-select" className="text-base font-bold text-slate-800">
+                                    Teams already on this opportunity
+                                </Label>
+                            </div>
+                            <p className="text-sm text-slate-600">
+                                Is your group already here? Pick it and ask the lead to add you. You do not need to apply.
+                            </p>
+                            <select
+                                id="apply-existing-team-select"
+                                data-testid="apply-existing-team-select"
+                                value={selectedTeamKey}
+                                onChange={(e) => setSelectedTeamKey(e.target.value)}
+                                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
+                            >
+                                <option value="">Choose a team to join…</option>
+                                {listingTeams.teams.map((team) => (
+                                    <option key={team.team_key} value={team.team_key}>
+                                        {`${team.team_display_name} · Lead: ${team.lead_name} · ${team.member_count} ${team.member_count === 1 ? "member" : "members"}${team.is_full ? " (full)" : ""}`}
+                                    </option>
+                                ))}
+                            </select>
+                            {selectedTeam ? (
+                                <div className="space-y-3 rounded-xl border border-emerald-100 bg-white p-4" data-testid="apply-existing-team-detail">
+                                    <p className="text-sm text-slate-700">
+                                        <span className="font-semibold">{selectedTeam.team_display_name}</span> is led by{" "}
+                                        <span className="font-semibold">{selectedTeam.lead_name}</span> and has {selectedTeam.member_count}{" "}
+                                        {selectedTeam.member_count === 1 ? "member" : "members"}.
+                                    </p>
+                                    {!listingTeams.can_request ? (
+                                        <p className="text-sm font-medium text-amber-700" data-testid="apply-existing-team-blocked">
+                                            {listingTeams.reason || "You cannot ask to join a team on this opportunity."}
+                                        </p>
+                                    ) : selectedTeam.is_full ? (
+                                        <p className="text-sm font-medium text-amber-700" data-testid="apply-existing-team-full">
+                                            This team is full, so the lead cannot add anyone else. Pick another team or apply below.
+                                        </p>
+                                    ) : noSeatsLeft ? (
+                                        <p className="text-sm font-medium text-amber-700">
+                                            All seats on this opportunity are taken, so the lead cannot add anyone right now.
+                                        </p>
+                                    ) : joinRequests[selectedTeam.team_key] === "sent" ? (
+                                        <p className="text-sm font-medium text-emerald-700" data-testid="apply-existing-team-sent">
+                                            Request sent. {selectedTeam.lead_name} will add you in Section 1 of their report, and you confirm with the code we email you. You can close this form.
+                                        </p>
+                                    ) : (
+                                        <>
+                                            <Button
+                                                type="button"
+                                                onClick={() => void askToJoin()}
+                                                disabled={joinRequests[selectedTeam.team_key] === "sending"}
+                                                data-testid="apply-existing-team-ask"
+                                                className="bg-emerald-700 text-white hover:bg-emerald-800"
+                                            >
+                                                {joinRequests[selectedTeam.team_key] === "sending" ? (
+                                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                ) : null}
+                                                Ask {selectedTeam.lead_name} to add me
+                                            </Button>
+                                            <p className="text-xs text-slate-500">
+                                                Your name, email and university go to the team lead. They add you in Section 1 of their report and you confirm with an email code.
+                                            </p>
+                                        </>
+                                    )}
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : null}
+                    <div className="space-y-3" data-testid="apply-participation-type">
                         <Label className="text-base font-semibold">Participation Type</Label>
-                        <RadioGroup
-                            value={participationType}
-                            onValueChange={(val) => setParticipationType(val as "individual" | "team")}
-                            className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+                        <label
+                            htmlFor="apply-as-team"
+                            className={`flex items-start gap-3 rounded-xl border-2 p-4 transition-all ${participationType === "team" ? "border-primary bg-blue-50/50" : "border-slate-200"} ${participationGuide !== null && !participationGuide.can_apply_as_team_lead ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-slate-50"}`}
                         >
-                            <label className={`flex flex-col items-center justify-between rounded-xl border-2 p-6 hover:bg-slate-50 cursor-pointer transition-all ${participationType === 'individual' ? 'border-primary bg-blue-50/50' : 'border-slate-200'}`}>
-                                <RadioGroupItem value="individual" id="individual" className="sr-only" />
-                                <User className={`w-10 h-10 mb-4 ${participationType === 'individual' ? 'text-primary' : 'text-slate-400'}`} />
-                                <span className="font-bold text-lg">Individual</span>
-                                <span className="text-sm text-slate-500 text-center mt-1">Starting my own work on this project (add teammates later in Section 1)</span>
-                            </label>
-
-                            <label className={`flex flex-col items-center justify-between rounded-xl border-2 p-6 hover:bg-slate-50 cursor-pointer transition-all ${participationType === 'team' ? 'border-primary bg-blue-50/50' : 'border-slate-200'} ${participationGuide && !participationGuide.can_apply_as_team_lead ? 'opacity-50 pointer-events-none' : ''}`}>
-                                <RadioGroupItem value="team" id="team" className="sr-only" />
-                                <Users className={`w-10 h-10 mb-4 ${participationType === 'team' ? 'text-primary' : 'text-slate-400'}`} />
-                                <span className="font-bold text-lg">Team</span>
-                                <span className="text-sm text-slate-500 text-center mt-1">I am leading a new group (not joining someone who already started)</span>
-                            </label>
-                        </RadioGroup>
+                            <input
+                                id="apply-as-team"
+                                type="checkbox"
+                                data-testid="apply-as-team-checkbox"
+                                className="mt-1 h-5 w-5 accent-[var(--primary,#2563eb)]"
+                                checked={participationType === "team"}
+                                disabled={participationGuide !== null && !participationGuide.can_apply_as_team_lead}
+                                onChange={(e) => setParticipationType(e.target.checked ? "team" : "individual")}
+                            />
+                            <span className="space-y-1">
+                                <span className="flex items-center gap-2 font-bold text-slate-900">
+                                    <Users className="h-5 w-5" /> Apply as a team
+                                </span>
+                                <span className="block text-sm text-slate-500">
+                                    I am leading a new group (not joining a team that already started).
+                                </span>
+                            </span>
+                        </label>
+                        <p className="text-sm text-slate-500" data-testid="apply-type-hint">
+                            {participationType === "team"
+                                ? "Add your teammates below. Each one confirms with an email code."
+                                : "Leave it unticked to apply as Individual: your own work on this project (you can add teammates later in Section 1)."}
+                        </p>
                     </div>
 
                     {/* ───────────────────────────────────────────────
