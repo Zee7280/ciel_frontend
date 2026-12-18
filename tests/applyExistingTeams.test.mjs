@@ -32,7 +32,12 @@ test("participation type is an 'Apply as a team' checkbox; unticked sends indivi
     const dlg = read(DLG);
     assert.match(dlg, /data-testid="apply-as-team-checkbox"/);
     assert.match(dlg, /setParticipationType\(e\.target\.checked \? "team" : "individual"\)/);
-    assert.match(dlg, /disabled=\{participationGuide !== null && !participationGuide\.can_apply_as_team_lead\}/);
+    assert.match(dlg, /const teamLeadBlocked = participationGuide !== null && !participationGuide\.can_apply_as_team_lead;/);
+    assert.match(dlg, /disabled=\{teamLeadBlocked\}/);
+    // Individual has its own checkbox; exactly one of the two is ticked.
+    assert.match(dlg, /data-testid="apply-as-individual-checkbox"/);
+    assert.match(dlg, /checked=\{participationType === "individual"\}/);
+    assert.match(dlg, /setParticipationType\(e\.target\.checked \|\| teamLeadBlocked \? "individual" : "team"\)/);
     assert.match(dlg, /participation_type: participationType === "team" \? "team" : "individual"/);
     assert.doesNotMatch(dlg, /RadioGroup/);
 });

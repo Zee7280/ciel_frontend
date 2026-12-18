@@ -466,7 +466,21 @@ export default function AdminUsersPage() {
                 body: JSON.stringify(payload),
             });
             if (res && res.ok) {
-                toast.success("User updated");
+                const emailChanged =
+                    payload.email.toLowerCase() !== String(selectedUser.email || "").trim().toLowerCase();
+                const signInEmail = payload.email.toLowerCase();
+                if (emailChanged && isSelf(selectedUser)) {
+                    // An email change ends this session too: sign in again with the new email.
+                    toast.success(`Your email is now ${signInEmail}. Please sign in again with it.`);
+                    localStorage.removeItem("ciel_token");
+                    window.location.replace("/login");
+                    return;
+                }
+                toast.success(
+                    emailChanged
+                        ? `User updated. They now sign in with ${signInEmail}${payload.password ? " and the new password" : " (same password)"}.`
+                        : "User updated",
+                );
                 setIsEditModalOpen(false);
                 setStatusConfirm(null);
                 void fetchUsers();
@@ -1141,6 +1155,12 @@ export default function AdminUsersPage() {
                                     value={formData.email}
                                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                 />
+                                {isEditModalOpen && selectedUser?.role === "student" ? (
+                                    <p className="mt-1 text-xs text-slate-500" data-testid="admin-student-email-note">
+                                        Changing a student&apos;s email also updates it on all their projects, teams and reports. They then sign in
+                                        with the new email and the same password; any open session ends.
+                                    </p>
+                                ) : null}
                             </div>
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>

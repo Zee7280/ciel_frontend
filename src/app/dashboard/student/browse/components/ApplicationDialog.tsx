@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "../../report/components/ui/button";
 import { Label } from "../../report/components/ui/label";
 import { Input } from "../../report/components/ui/input";
-import { Plus, Trash2, Loader2, Users, UserPlus } from "lucide-react";
+import { Plus, Trash2, Loader2, Users, User, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { authenticatedFetch } from "@/utils/api";
 import TeamRoleSelect from "@/components/ciel/TeamRoleSelect";
@@ -216,6 +216,8 @@ export default function ApplicationDialog({
     }, [participationGuide]);
 
     const selectedTeam = listingTeams?.teams.find((t) => t.team_key === selectedTeamKey) ?? null;
+    /** The guide says this student may not lead a team here (same rule as the old Team card). */
+    const teamLeadBlocked = participationGuide !== null && !participationGuide.can_apply_as_team_lead;
     const askToJoin = async () => {
         if (!opportunityId || !selectedTeam || joinRequests[selectedTeam.team_key]) return;
         const key = selectedTeam.team_key;
@@ -798,32 +800,59 @@ export default function ApplicationDialog({
                     ) : null}
                     <div className="space-y-3" data-testid="apply-participation-type">
                         <Label className="text-base font-semibold">Participation Type</Label>
-                        <label
-                            htmlFor="apply-as-team"
-                            className={`flex items-start gap-3 rounded-xl border-2 p-4 transition-all ${participationType === "team" ? "border-primary bg-blue-50/50" : "border-slate-200"} ${participationGuide !== null && !participationGuide.can_apply_as_team_lead ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-slate-50"}`}
-                        >
-                            <input
-                                id="apply-as-team"
-                                type="checkbox"
-                                data-testid="apply-as-team-checkbox"
-                                className="mt-1 h-5 w-5 accent-[var(--primary,#2563eb)]"
-                                checked={participationType === "team"}
-                                disabled={participationGuide !== null && !participationGuide.can_apply_as_team_lead}
-                                onChange={(e) => setParticipationType(e.target.checked ? "team" : "individual")}
-                            />
-                            <span className="space-y-1">
-                                <span className="flex items-center gap-2 font-bold text-slate-900">
-                                    <Users className="h-5 w-5" /> Apply as a team
+                        <p className="text-sm text-slate-500">Tick one: Individual or Team.</p>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <label
+                                htmlFor="apply-as-individual"
+                                className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-4 transition-all hover:bg-slate-50 ${participationType === "individual" ? "border-primary bg-blue-50/50" : "border-slate-200"}`}
+                            >
+                                <input
+                                    id="apply-as-individual"
+                                    type="checkbox"
+                                    data-testid="apply-as-individual-checkbox"
+                                    className="mt-1 h-5 w-5 accent-[var(--primary,#2563eb)]"
+                                    checked={participationType === "individual"}
+                                    // Exactly one is always ticked: unticking Individual switches to Team when allowed.
+                                    onChange={(e) =>
+                                        setParticipationType(e.target.checked || teamLeadBlocked ? "individual" : "team")
+                                    }
+                                />
+                                <span className="space-y-1">
+                                    <span className="flex items-center gap-2 font-bold text-slate-900">
+                                        <User className="h-5 w-5" /> Apply as Individual
+                                    </span>
+                                    <span className="block text-sm text-slate-500">
+                                        My own work on this project (I can add teammates later in Section 1).
+                                    </span>
                                 </span>
-                                <span className="block text-sm text-slate-500">
-                                    I am leading a new group (not joining a team that already started).
+                            </label>
+                            <label
+                                htmlFor="apply-as-team"
+                                className={`flex items-start gap-3 rounded-xl border-2 p-4 transition-all ${participationType === "team" ? "border-primary bg-blue-50/50" : "border-slate-200"} ${teamLeadBlocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-slate-50"}`}
+                            >
+                                <input
+                                    id="apply-as-team"
+                                    type="checkbox"
+                                    data-testid="apply-as-team-checkbox"
+                                    className="mt-1 h-5 w-5 accent-[var(--primary,#2563eb)]"
+                                    checked={participationType === "team"}
+                                    disabled={teamLeadBlocked}
+                                    onChange={(e) => setParticipationType(e.target.checked ? "team" : "individual")}
+                                />
+                                <span className="space-y-1">
+                                    <span className="flex items-center gap-2 font-bold text-slate-900">
+                                        <Users className="h-5 w-5" /> Apply as a team
+                                    </span>
+                                    <span className="block text-sm text-slate-500">
+                                        I am leading a new group (not joining a team that already started).
+                                    </span>
                                 </span>
-                            </span>
-                        </label>
+                            </label>
+                        </div>
                         <p className="text-sm text-slate-500" data-testid="apply-type-hint">
                             {participationType === "team"
-                                ? "Add your teammates below. Each one confirms with an email code."
-                                : "Leave it unticked to apply as Individual: your own work on this project (you can add teammates later in Section 1)."}
+                                ? "Team: add your teammates below. Each one confirms with an email code."
+                                : "Individual: fill in the details below. You can add teammates later in Section 1."}
                         </p>
                     </div>
 
