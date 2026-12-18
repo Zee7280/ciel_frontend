@@ -389,7 +389,8 @@ export default function ApplicationDialog({
                         ...updated[index],
                         verificationStatus: 'otp_sent',
                         showOtpInput: true,
-                        noAccount: sent.has_account === false,
+                        // Only for the email the code went to (it may have been edited meanwhile).
+                        noAccount: sent.has_account === false && isSameEmail(updated[index]?.email, member.email),
                     };
                     return updated;
                 });

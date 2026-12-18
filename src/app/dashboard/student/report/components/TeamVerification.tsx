@@ -64,8 +64,12 @@ export default function TeamVerification({
 
     const handleMemberSuccess = (index: number, participant: Participant) => {
         const newMembers = [...members];
+        // Re-verifying a teammate who is "Not on team" retries joining them to the team (Section 1
+        // sends them to team formation again), so the old reason goes; a new failure puts it back.
+        const { team_join_error: _oldJoinError, ...previous } = newMembers[index] ?? {};
+        void _oldJoinError;
         newMembers[index] = {
-            ...newMembers[index],
+            ...previous,
             ...participant,
             // Roster rows use the report's field names alongside the Participant shape.
             name: participant.fullName || newMembers[index]?.name,
@@ -283,7 +287,7 @@ export default function TeamVerification({
                             .filter((m) => typeof m?.team_join_error === "string" && m.team_join_error)
                             .map((m) => `${m.fullName || m.name || m.email}: ${m.team_join_error}`)
                             .join(" ")}{" "}
-                        They are not on your team yet. Remove them and add them again, or contact CIEL PK.
+                        They are not on your team yet. Once the reason is sorted, open their name and verify them again to retry, or remove them, or contact CIEL PK.
                     </span>
                 </div>
             ) : members.some((m) => m?.verified && participantSeatIsUnlinked(m)) ? (

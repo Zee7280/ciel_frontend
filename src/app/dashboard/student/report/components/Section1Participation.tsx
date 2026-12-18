@@ -404,6 +404,12 @@ function apiMessageText(message: unknown, fallback: string): string {
     return parts.length ? parts.join(" ") : fallback;
 }
 
+/** Free seats left on a builder listing (`remaining_seats` from the project API), or null. */
+function readListingFreeSeats(project: unknown): number | null {
+    const v = project && typeof project === "object" ? (project as { remaining_seats?: unknown }).remaining_seats : undefined;
+    return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : null;
+}
+
 export default function Section1Participation({ projectData, onWillAdvanceSection }: { projectData?: any; onWillAdvanceSection?: () => void } = {}) {
     const {
         data,
@@ -436,12 +442,37 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
     const teamSizeCap = projectData?.team_mode ? (seatCap ? Math.min(seatCap, 20) : 20) : seatCap;
     const perTeamMax = teamSizeCap > 0 ? Math.max(0, teamSizeCap - 1) : undefined;
     // Builder listings also cap the listing's TOTAL seats (the server refuses a new seat when other
-    // teams took the rest): teammates already seated + the free places left.
-    const freeListingSeats =
-        typeof projectData?.remaining_seats === "number" && Number.isFinite(projectData.remaining_seats)
-            ? Math.max(0, Math.floor(projectData.remaining_seats))
-            : null;
-    const listingMax = freeListingSeats === null ? undefined : team_members.length + freeListingSeats;
+    // teams took the rest): teammates seated + the free places left. The free count and the roster
+    // size are kept as one snapshot, re-read whenever the roster size changes, so removing a
+    // teammate does not shrink the cap (and adding one does not loosen it) before the server answers.
+    const [seatSnapshot, setSeatSnapshot] = React.useState<{ free: number; members: number } | null>(null);
+    const rosterSize = team_members.length;
+    const seatProjectId = String(projectIdFromUrl || "");
+    const initialFreeSeats = readListingFreeSeats(projectData);
+    const watchListingSeats = Boolean(projectData?.team_mode) && initialFreeSeats !== null;
+    React.useEffect(() => {
+        if (!watchListingSeats || !seatProjectId) return;
+        let cancelled = false;
+        void (async () => {
+            try {
+                const res = await authenticatedFetch(`/api/v1/student/projects/${seatProjectId}`);
+                if (!res || !res.ok) return;
+                const json = await res.json();
+                const free = readListingFreeSeats(json?.data ?? json);
+                if (!cancelled && free !== null) setSeatSnapshot({ free, members: rosterSize });
+            } catch {
+                /* keep the last known count; the server still refuses a seat it does not have */
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [watchListingSeats, seatProjectId, rosterSize]);
+    const listingMax = seatSnapshot
+        ? seatSnapshot.members + seatSnapshot.free
+        : initialFreeSeats === null
+          ? undefined
+          : rosterSize + initialFreeSeats;
     const maxTeammates =
         perTeamMax === undefined ? listingMax : listingMax === undefined ? perTeamMax : Math.min(perTeamMax, listingMax);
     const listingIsTheLimit = listingMax !== undefined && (perTeamMax === undefined || listingMax < perTeamMax);
@@ -1709,13 +1740,16 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                 participation_type: newType
                                             });
 
+                                            // A teammate marked "Not on team" is not on the team yet: once
+                                            // re-verified (which clears the mark) the join is tried again.
+                                            const hasJoinError = (m: any) => typeof m?.team_join_error === "string" && !!m.team_join_error;
                                             const previouslyVerified = new Set(
                                                 (Array.isArray(team_members) ? team_members : [])
-                                                    .filter((m: any) => m.verified && (m.id || m.participantId))
+                                                    .filter((m: any) => m.verified && (m.id || m.participantId) && !hasJoinError(m))
                                                     .map((m: any) => String(m.id || m.participantId)),
                                             );
                                             const newlyVerifiedIds = newMembers
-                                                .filter((m: any) => m.verified && (m.id || m.participantId))
+                                                .filter((m: any) => m.verified && (m.id || m.participantId) && !hasJoinError(m))
                                                 .map((m: any) => String(m.id || m.participantId))
                                                 .filter((id: string) => !previouslyVerified.has(id));
                                             if (newlyVerifiedIds.length) {
@@ -1762,12 +1796,10 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                             void _drop;
                                                             return rest;
                                                         });
-                                                        if (teamJoinError) {
-                                                            updateSection('section1', {
-                                                                team_members: finalMembers,
-                                                                participation_type: newType,
-                                                            });
-                                                        }
+                                                        updateSection('section1', {
+                                                            team_members: finalMembers,
+                                                            participation_type: newType,
+                                                        });
                                                         const payload = await prepareReportEvidenceForSave(
                                                             {
                                                                 ...data,
