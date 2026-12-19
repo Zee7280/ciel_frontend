@@ -23,6 +23,7 @@ import { Loader2, MapPin, Calendar, ArrowLeft, Printer, CheckCircle2, AlertCircl
 import { toast } from "sonner";
 import Link from "next/link";
 import ApplicationDialog from "../components/ApplicationDialog";
+import ListingTeamsJoin from "@/components/ciel/ListingTeamsJoin";
 import {
     readStudentInstitutionFromBrowserStorage,
     resolveStudentUniversityApplyEligibility,
@@ -401,6 +402,19 @@ export default function OpportunityDetailsPage() {
                                 "This listing is not accepting new student applications. Existing reports and attendance continue."}
                         </p>
                     </div>
+                </div>
+            ) : null}
+            {/* A private team takes no applications: its members ask the lead to add them instead. */}
+            {applyCatalogClosed &&
+            String(oppRecord.apply_blocked_reason || "") === "private_team" &&
+            !hideStudentApplyActions &&
+            !opportunity.isStudentOwner ? (
+                <div className="print:hidden" data-testid="private-team-ask-lead">
+                    <ListingTeamsJoin
+                        opportunityId={id}
+                        intro="This team is private, so nobody applies. If you are one of its members, pick it and ask the lead to add you."
+                        fullHint="Contact the team lead directly."
+                    />
                 </div>
             ) : null}
             {/* Header — back + actions on one row; helper never squeezes under Print */}

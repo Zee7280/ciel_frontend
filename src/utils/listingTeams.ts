@@ -7,6 +7,8 @@ export type ListingTeam = {
     lead_name: string;
     member_count: number;
     is_full: boolean;
+    /** The student already asked this team's lead today. */
+    requested?: boolean;
 };
 
 export type ListingTeams = {

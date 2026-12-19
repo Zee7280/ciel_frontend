@@ -39,7 +39,8 @@ test("the section guide opens by itself the first time a section is reached, and
     assert.match(guide, /ciel_report_guide_seen:\$\{autoOpenKey\}/);
     assert.match(guide, /if \(!readAutoPref\(\) \|\| readSeen\(storageKey\)\.includes\(sectionStep\)\) return;/);
     assert.match(guide, /Show this guide automatically when I reach a new section/);
-    assert.match(read("src/app/dashboard/student/report/page.tsx"), /autoOpenKey=\{projectId \|\| null\}/);
+    // Team setup / join request links open Section 1 without the automatic guide on top.
+    assert.match(read("src/app/dashboard/student/report/page.tsx"), /autoOpenKey=\{startTeamSetup \? null : projectId \|\| null\}/);
 });
 
 test("Section 5 resources: contributor and evidence trail on every entry (no duplicate PKR value field), mirrored in validation and the detailed report", () => {

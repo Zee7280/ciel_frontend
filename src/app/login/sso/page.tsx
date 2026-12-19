@@ -20,6 +20,8 @@ const ERROR_TEXT: Record<string, string> = {
     not_affiliated: "Your CIEL account is not linked to this university.",
     identity_conflict: "This university account is already linked to another CIEL account.",
     signup_closed: "New sign-ups are closed at the moment.",
+    email_moved:
+        "This university email was moved off a CIEL account. Sign in with your password using your current CIEL email, or contact CIEL PK support.",
     server_error: "Something went wrong on our side. Try again later.",
 };
 

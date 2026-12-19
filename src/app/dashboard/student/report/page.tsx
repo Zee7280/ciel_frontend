@@ -193,6 +193,10 @@ function ReportFormContent() {
     const fromSurface = (searchParams.get('from') || '').trim().toLowerCase();
     const memberAttendanceMode = searchParams.get('mode') === 'member-attendance';
     const packageView = searchParams.get('view');
+    // "Set Up My Team" (approved popup) and a join request from a student both open Section 1
+    // straight away: no "Start my report" guide, no automatic Section 1 guide on top of it.
+    const startTeamSetup =
+        searchParams.get('start') === 'team' || Boolean((searchParams.get('joinEmail') || '').trim());
     const wantsPackageView = isStudentImpactPackageView(packageView);
     const {
         activeStep,
@@ -226,7 +230,7 @@ function ReportFormContent() {
     const [aiStatus, setAiStatus] = React.useState<string | null>(null);
     const [projectDetails, setProjectDetails] = React.useState<ProjectDetails | null>(null);
     const [isLoading, setIsLoading] = React.useState(true);
-    const [showGuide, setShowGuide] = React.useState(true);
+    const [showGuide, setShowGuide] = React.useState(!startTeamSetup);
     const [helpSignal, setHelpSignal] = React.useState(0);
     const [opportunityFlashOpen, setOpportunityFlashOpen] = React.useState(false);
 
@@ -1477,7 +1481,7 @@ function ReportFormContent() {
                 sectionStep={activeStep}
                 enabled={!(summaryOnlyWorkspace && onFlash) && !ciiVerifiedSummaryLock}
                 openSignal={helpSignal}
-                autoOpenKey={projectId || null}
+                autoOpenKey={startTeamSetup ? null : projectId || null}
             />
         </div>
     );

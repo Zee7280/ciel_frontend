@@ -40,7 +40,7 @@ function markSeen(userId: string, opportunityId: string) {
 export default function OpportunityApprovedModal() {
     const router = useRouter();
     const [userId, setUserId] = useState("");
-    const [opportunity, setOpportunity] = useState<{ id: string; title: string } | null>(null);
+    const [opportunity, setOpportunity] = useState<{ id: string; title: string; soloSeat: boolean } | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -67,7 +67,9 @@ export default function OpportunityApprovedModal() {
                 const next = candidates.find((row) => pickReportStatusFromCheckRow(reports.get(String(row.id))) === "none");
                 if (!next) return;
                 setUserId(id);
-                setOpportunity({ id: String(next.id), title: String(next.title || "") });
+                // A listing with a single seat is just the student: no teammates to set up.
+                const seats = Number((next as { volunteers_required?: unknown }).volunteers_required);
+                setOpportunity({ id: String(next.id), title: String(next.title || ""), soloSeat: seats === 1 });
             } catch {
                 // Never block the dashboard on this popup.
             }
@@ -85,7 +87,10 @@ export default function OpportunityApprovedModal() {
     const startReport = useCallback(() => {
         if (!opportunity) return;
         markSeen(userId, opportunity.id);
-        router.push(`/dashboard/student/report?projectId=${encodeURIComponent(opportunity.id)}`);
+        // Team setup lands straight on Section 1 (no "Start my report" guide in between).
+        router.push(
+            `/dashboard/student/report?projectId=${encodeURIComponent(opportunity.id)}${opportunity.soloSeat ? "" : "&start=team"}`,
+        );
         setOpportunity(null);
     }, [opportunity, router, userId]);
 
@@ -174,31 +179,42 @@ export default function OpportunityApprovedModal() {
                     {opportunity.title ? (
                         <p className="mb-2 text-sm font-semibold text-[#925019]">{opportunity.title}</p>
                     ) : null}
-                    <p className="mb-4 mt-2 text-base leading-relaxed">
-                        You&apos;ve created your opportunity. You&apos;re now the <strong>Team Leader</strong>, and only you can add
-                        members.
-                    </p>
-                    <aside className="border-l-[3px] border-[#e66b16] bg-[#fff4ea] px-4 py-3 text-base leading-relaxed">
-                        Ask teammates to wait for you to add them. Applying separately places them under a separate opportunity.
-                    </aside>
-                    <ol className="mt-4 list-decimal space-y-3 pl-6 text-base leading-relaxed marker:font-bold marker:text-[#925019]">
-                        {steps.map((step) => (
-                            <li key={step.title} className="pl-1">
-                                <strong>{step.title}</strong> {step.body}
-                            </li>
-                        ))}
-                    </ol>
-                    <footer className="mt-5 border-t border-[#dae1e8] pt-4">
-                        <p className="mb-4 text-base leading-relaxed">
-                            Each member logs their own hours. You submit one report for the whole team.
+                    {opportunity.soloSeat ? (
+                        <p className="mb-4 mt-2 text-base leading-relaxed" data-testid="opportunity-approved-solo">
+                            Your opportunity is approved. It has one seat, so it is just you: log your hours and submit your
+                            report when you are done.
                         </p>
+                    ) : (
+                        <>
+                            <p className="mb-4 mt-2 text-base leading-relaxed">
+                                You&apos;ve created your opportunity. You&apos;re now the <strong>Team Leader</strong>, and only you can add
+                                members.
+                            </p>
+                            <aside className="border-l-[3px] border-[#e66b16] bg-[#fff4ea] px-4 py-3 text-base leading-relaxed">
+                                Ask teammates to wait for you to add them. Applying separately places them under a separate opportunity.
+                            </aside>
+                            <ol className="mt-4 list-decimal space-y-3 pl-6 text-base leading-relaxed marker:font-bold marker:text-[#925019]">
+                                {steps.map((step) => (
+                                    <li key={step.title} className="pl-1">
+                                        <strong>{step.title}</strong> {step.body}
+                                    </li>
+                                ))}
+                            </ol>
+                        </>
+                    )}
+                    <footer className="mt-5 border-t border-[#dae1e8] pt-4">
+                        {opportunity.soloSeat ? null : (
+                            <p className="mb-4 text-base leading-relaxed">
+                                Each member logs their own hours. You submit one report for the whole team.
+                            </p>
+                        )}
                         <button
                             type="button"
                             onClick={startReport}
                             data-testid="opportunity-approved-setup-team"
                             className="w-full rounded-lg bg-[#082851] px-4 py-3 text-base font-semibold text-white hover:bg-[#0c3a73]"
                         >
-                            Set Up My Team
+                            {opportunity.soloSeat ? "Start My Report" : "Set Up My Team"}
                         </button>
                     </footer>
                 </article>

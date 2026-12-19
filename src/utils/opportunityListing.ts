@@ -177,14 +177,22 @@ export function buildSdgFilterLabel(raw: Record<string, unknown>): string {
  * Remaining seats when the API provides enough data; otherwise null (unknown).
  */
 export function computeSeatsRemaining(raw: Record<string, unknown>): number | null {
-    const rs = raw.remaining_seats;
-    if (typeof rs === "number" && Number.isFinite(rs)) return rs;
-
     const timeline =
         raw.timeline && typeof raw.timeline === "object" ? (raw.timeline as Record<string, unknown>) : null;
     const needed = Number(
-        raw.volunteers_needed ?? raw.volunteersNeeded ?? timeline?.volunteers_required ?? raw.volunteers_count,
+        raw.volunteers_needed ??
+            raw.volunteersNeeded ??
+            timeline?.volunteers_required ??
+            raw.volunteers_required ??
+            raw.volunteers_count,
     );
+    const rs = raw.remaining_seats;
+    if (typeof rs === "number" && Number.isFinite(rs)) {
+        // An older listing with no seat count comes back as "0 remaining": that means no cap, not full.
+        if (rs <= 0 && raw.is_full !== true && !(Number.isFinite(needed) && needed > 0)) return null;
+        return rs;
+    }
+
     const participants = Number(raw.participant_count ?? raw.participants ?? 0);
     if (Number.isFinite(needed) && needed > 0) {
         return Math.max(0, needed - (Number.isFinite(participants) ? participants : 0));

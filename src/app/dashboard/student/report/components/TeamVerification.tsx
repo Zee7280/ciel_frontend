@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Users, UserPlus, CheckCircle2, Shield, Trash2, Info } from "lucide-react";
 import IdentityVerification, { Participant, participantSeatIsUnlinked } from "../../engagement/components/IdentityVerification";
 import clsx from "clsx";
@@ -23,6 +23,7 @@ export default function TeamVerification({
     maxMembers,
     fullListingMessage = "",
     allowedUniversities,
+    prefillEmail = "",
 }: {
     projectId: string;
     members: any[];
@@ -43,6 +44,8 @@ export default function TeamVerification({
     fullListingMessage?: string;
     /** Opportunity university scope — forwarded to each member's IdentityVerification. */
     allowedUniversities?: string[];
+    /** Open "Add team member" once with this email filled in (a student asked to join). */
+    prefillEmail?: string;
 }) {
     const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
     // A teammate being added lives here until their OTP is confirmed. Only then do they join
@@ -147,7 +150,43 @@ export default function TeamVerification({
             return;
         }
         setExpandedIndex(null);
+        setDraftEmail("");
         setDraftOpen(true);
+    };
+
+    // A join request opened this page: start the new-teammate form with the requester's email, once,
+    // when the team can still take them and they are not on it already.
+    const [draftEmail, setDraftEmail] = useState("");
+    const prefillDoneRef = useRef(false);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const prefill = prefillEmail.trim().toLowerCase();
+    const prefillOnceKey = `ciel_join_prefill:${projectId}:${prefill}`;
+    const prefillAlreadyOnTeam =
+        Boolean(prefill) &&
+        (isSameEmail(prefill, teamLeadEmail) ||
+            isSameEmail(prefill, currentUserEmail) ||
+            members.some((member) => isSameEmail(String(member?.email || ""), prefill)));
+    useEffect(() => {
+        if (prefillDoneRef.current || !prefill || lockAddMembers || atCapacity || prefillAlreadyOnTeam) return;
+        // Once the lead added or cancelled this teammate, coming back to Section 1 does not reopen it.
+        try {
+            if (sessionStorage.getItem(prefillOnceKey)) return;
+        } catch {
+            // Storage unavailable: prefill anyway.
+        }
+        prefillDoneRef.current = true;
+        setExpandedIndex(null);
+        setDraftEmail(prefill);
+        setDraftOpen(true);
+        window.setTimeout(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+    }, [prefill, lockAddMembers, atCapacity, prefillAlreadyOnTeam, prefillOnceKey]);
+    const finishPrefill = () => {
+        if (!draftEmail) return;
+        try {
+            sessionStorage.setItem(prefillOnceKey, "1");
+        } catch {
+            // ignore
+        }
     };
 
     const expandedMember = expandedIndex != null ? members[expandedIndex] : null;
@@ -158,7 +197,7 @@ export default function TeamVerification({
             .map((member, idx) => (idx === expandedIndex ? "" : String(member?.email || "")))
             .filter(Boolean),
     ];
-    const panelMember = draftOpen ? {} : expandedMember;
+    const panelMember = draftOpen ? (draftEmail ? { email: draftEmail } : {}) : expandedMember;
     // A new teammate, or someone else's row: the signed-in student's own email is refused there.
     const ownEmailForPanel =
         !draftOpen && isSameEmail(expandedMember?.email, currentUserEmail) ? "" : currentUserEmail;
@@ -326,8 +365,14 @@ export default function TeamVerification({
             ) : null}
 
             {/* Expanded configure panel (existing member) or the new-teammate draft */}
+            {prefill && prefillAlreadyOnTeam ? (
+                <div className="cer-hint !mb-0 mt-3 flex items-center gap-1.5" data-testid="join-request-already-on-team">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
+                    {prefill} is already on your team.
+                </div>
+            ) : null}
             {panelMember ? (
-                <div className="space-y-3 rounded-[13px] border-[1.5px] border-dashed border-[#cbe7e3] bg-[#fbfefd] p-3.5 sm:p-4">
+                <div ref={panelRef} className="space-y-3 rounded-[13px] border-[1.5px] border-dashed border-[#cbe7e3] bg-[#fbfefd] p-3.5 sm:p-4">
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
                             <Shield className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
@@ -338,6 +383,7 @@ export default function TeamVerification({
                         <button
                             type="button"
                             onClick={() => {
+                                if (draftOpen) finishPrefill();
                                 setExpandedIndex(null);
                                 setDraftOpen(false);
                             }}
@@ -369,7 +415,14 @@ export default function TeamVerification({
                         prefillFromProfile={false}
                         showSemester
                         allowedUniversities={allowedUniversities}
-                        onSuccess={(p) => (draftOpen ? handleDraftSuccess(p) : handleMemberSuccess(expandedIndex as number, p))}
+                        onSuccess={(p) => {
+                            if (draftOpen) {
+                                finishPrefill();
+                                handleDraftSuccess(p);
+                            } else {
+                                handleMemberSuccess(expandedIndex as number, p);
+                            }
+                        }}
                     />
                 </div>
             ) : null}

@@ -429,6 +429,8 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
     // Use search params primarily for initialization to prevent context-update loops
     const queryProjectId = searchParams.get('project') || searchParams.get('projectId');
     const projectIdFromUrl = queryProjectId || data.project_id;
+    /** A student asked this lead to add them (notification / email link): prefill "Add team member". */
+    const joinRequestEmail = (searchParams.get('joinEmail') || '').trim().toLowerCase();
 
     const { participation_type, team_lead: rawTeamLead, team_members: rawTeamMembers } = data.section1 || {};
     const team_lead = (rawTeamLead && typeof rawTeamLead === "object" ? rawTeamLead : {}) as typeof data.section1.team_lead;
@@ -1733,6 +1735,7 @@ export default function Section1Participation({ projectData, onWillAdvanceSectio
                                                 "",
                                         )}
                                         currentUserEmail={currentUserEmail || ""}
+                                        prefillEmail={currentUserIsTeamLead ? joinRequestEmail : ""}
                                         onUpdateMembers={async (newMembers) => {
                                             const newType = newMembers.length > 0 ? 'team' : 'individual';
                                             updateSection('section1', {

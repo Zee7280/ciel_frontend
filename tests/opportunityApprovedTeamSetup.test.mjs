@@ -31,9 +31,35 @@ test("Set Up My Team opens the report; when it shows (once, live, no report yet)
     const src = read(MODAL);
     assert.match(src, /data-testid="opportunity-approved-setup-team"[\s\S]{0,300}Set Up My Team/);
     assert.match(src, /onClick=\{startReport\}/);
-    assert.match(src, /router\.push\(`\/dashboard\/student\/report\?projectId=\$\{encodeURIComponent\(opportunity\.id\)\}`\)/);
+    assert.match(src, /`\/dashboard\/student\/report\?projectId=\$\{encodeURIComponent\(opportunity\.id\)\}\$\{opportunity\.soloSeat \? "" : "&start=team"\}`/);
     assert.match(src, /isStudentOpportunityLiveForReporting\(row\)/);
     assert.match(src, /pickReportStatusFromCheckRow\(reports\.get\(String\(row\.id\)\)\) === "none"/);
     assert.match(src, /const SEEN_KEY_PREFIX = "ciel:opportunity-approved-popup:";/);
     assert.match(read("src/app/dashboard/student/page.tsx"), /<OpportunityApprovedModal \/>/);
+});
+
+test("Set Up My Team lands straight on Section 1 (no Start-my-report guide, no automatic Section 1 guide)", () => {
+    const page = read("src/app/dashboard/student/report/page.tsx");
+    assert.match(page, /searchParams\.get\('start'\) === 'team' \|\| Boolean\(\(searchParams\.get\('joinEmail'\) \|\| ''\)\.trim\(\)\)/);
+    assert.match(page, /const \[showGuide, setShowGuide\] = React\.useState\(!startTeamSetup\);/);
+    assert.match(page, /autoOpenKey=\{startTeamSetup \? null : projectId \|\| null\}/);
+});
+
+test("a one-seat listing gets 'Start My Report' instead of team setup", () => {
+    const src = read(MODAL);
+    assert.match(src, /soloSeat: seats === 1/);
+    assert.match(src, /data-testid="opportunity-approved-solo"/);
+    assert.match(src, /\{opportunity\.soloSeat \? "Start My Report" : "Set Up My Team"\}/);
+});
+
+test("a join request link opens Add team member with the requester's email (lead only, once)", () => {
+    const s1 = read("src/app/dashboard/student/report/components/Section1Participation.tsx");
+    assert.match(s1, /const joinRequestEmail = \(searchParams\.get\('joinEmail'\) \|\| ''\)\.trim\(\)\.toLowerCase\(\);/);
+    assert.match(s1, /prefillEmail=\{currentUserIsTeamLead \? joinRequestEmail : ""\}/);
+    const tv = read("src/app/dashboard/student/report/components/TeamVerification.tsx");
+    assert.match(tv, /if \(prefillDoneRef\.current \|\| !prefill \|\| lockAddMembers \|\| atCapacity \|\| prefillAlreadyOnTeam\) return;/);
+    assert.match(tv, /const panelMember = draftOpen \? \(draftEmail \? \{ email: draftEmail \} : \{\}\) : expandedMember;/);
+    assert.match(tv, /data-testid="join-request-already-on-team"/);
+    assert.match(tv, /const prefillOnceKey = `ciel_join_prefill:\$\{projectId\}:\$\{prefill\}`;/);
+    assert.match(tv, /if \(draftOpen\) finishPrefill\(\);/);
 });
