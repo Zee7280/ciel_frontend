@@ -150,12 +150,19 @@ test("admin, partner, NGO and university walls use the filtered wall with their 
         ["src/app/dashboard/admin/community-service/page.tsx", "admin"],
         ["src/app/dashboard/partner/community-service/PartnerCommunityServiceHub.tsx", "partner"],
         ["src/app/dashboard/partner/community-service/NgoCommunityServiceHub.tsx", "partner"],
-        ["src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx", "university"],
     ]) {
         const src = read(page);
         assert.match(src, /import FilteredImpactWall from "@\/components\/ciel\/community-service\/FilteredImpactWall";/, page);
         assert.match(src, new RegExp(`<FilteredImpactWall\\s+cards=\\{deckCards\\}\\s+audience="${audience}"`), page);
         assert.match(src, /renderCard=\{\(c\) => \(\s+<CommunityFlashCard/, page);
+    }
+    // University: its own My Impact Wall (SCI packages, QCI activities and resources deployed).
+    const uni = read("src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx");
+    assert.match(uni, /import UniversityImpactWall from "@\/components\/ciel\/community-service\/UniversityImpactWall";/);
+    assert.match(uni, /<UniversityImpactWall orgName=\{orgName\} cards=\{deckCards\} cardsLoading=\{loading\} \/>/);
+    const uniWall = read("src/components/ciel/community-service/UniversityImpactWall.tsx");
+    for (const needle of ["UNI_QCI_ENDPOINT", "MY_CONTRIBUTIONS_API", "/api/v1/partner/reports/", "uniResourceRecords(s, d.resources", "<UniPrintLayer", "?package=1"]) {
+        assert.ok(uniWall.includes(needle), needle);
     }
     const wall = read("src/components/ciel/community-service/FilteredImpactWall.tsx");
     assert.match(wall, /onPdf=\{pdf\.print\}/);
