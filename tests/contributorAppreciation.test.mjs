@@ -34,7 +34,6 @@ test("the account card calls /contributions/me, hides itself when empty, and is 
         "src/app/dashboard/faculty/impact/page.tsx",
         "src/app/dashboard/partner/community-service/PartnerCommunityServiceHub.tsx",
         "src/app/dashboard/partner/community-service/NgoCommunityServiceHub.tsx",
-        "src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx",
     ]) {
         const src = read(page);
         assert.match(src, /import MyResourceContributions from "@\/components\/ciel\/MyResourceContributions";/, page);

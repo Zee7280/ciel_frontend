@@ -1,6 +1,5 @@
 "use client";
 
-import MyResourceContributions from "@/components/ciel/MyResourceContributions";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,9 +9,7 @@ import { useFacultyHubView } from "@/components/ciel/coursework/CourseworkHubChr
 import { COMMAND_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
 import NationalRankingStudio from "@/components/ciel/community-service/national-ranking/NationalRankingStudio";
 import CommunityAwardAnalytics from "@/components/ciel/community-service/CommunityAwardAnalytics";
-import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
-import FilteredImpactWall from "@/components/ciel/community-service/FilteredImpactWall";
-import QuickImpactPartnerWall from "@/components/ciel/community-service/quick-work/QuickImpactPartnerWall";
+import UniversityImpactWall from "@/components/ciel/community-service/UniversityImpactWall";
 import UniversityQuickImpact from "@/components/ciel/community-service/quick-work/UniversityQuickImpact";
 import CommunityQueueCard from "@/components/ciel/community-service/CommunityQueueCard";
 import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
@@ -125,11 +122,11 @@ const GUIDES: Record<string, { desc: string; items?: [string, string][]; rule?: 
         rule: "Only verified impact belongs here.",
     },
     wall: {
-        desc: "Showcase permitted verified Community Service work from the University.",
+        desc: "Every verified record of your students: published SCI packages, approved QCI activities and the resources each project deployed.",
         items: [
-            ["Public Records", "Approved records whose visibility permits public display."],
-            ["Institutional Records", "Records visible inside authorised University/CIEL views."],
-            ["Filters", "Explore by department, SDG, semester, partner or impact level."],
+            ["Packages", "CIEL PK-published SCI packages with CII, report and evidence (read-only)."],
+            ["Quick activities", "Approved QCI records, shared as counts only."],
+            ["Resources", "Section 5 of each published report: institution, student and outside contributions."],
         ],
         rule: "Rejected and confidential records are never shown publicly.",
     },
@@ -637,7 +634,7 @@ export default function UniversityCommunityServiceHub() {
                         <MockupActionCard href={`${CS_BASE}?view=projects`} emoji="📈" ghost="📈" title="Community Service Projects" subtitle="Monitor every University Community Service project, progress, faculty, partners and student participation." badge="TRACK" background={MOCKUP_GRADIENTS.blue} />
                         <MockupActionCard href={`${CS_BASE}?view=reports`} emoji="📝" ghost="📝" title="Reports for Review" subtitle="Read-only review of submitted report packages from your institution: score, flashcard, detailed report and evidence (unlocked after super-admin approval)." badge="READ ONLY" background={MOCKUP_GRADIENTS.red} hot={waiting.length > 0} />
                         <MockupActionCard href={`${CS_BASE}?view=approved`} emoji="✅" ghost="✅" title="Approved Project Record" subtitle="CIEL PK-published reports with CII, badges and QR verification." badge="VERIFIED" background={MOCKUP_GRADIENTS.green} />
-                        <MockupActionCard href={`${CS_BASE}?view=wall`} emoji="🏆" ghost="🏆" title="My Impact Wall" subtitle="Published flash cards linked to the approved impact package." badge="SHOWCASE" background={MOCKUP_GRADIENTS.orange} />
+                        <MockupActionCard href={`${CS_BASE}?view=wall`} emoji="🏆" ghost="🏆" title="My Impact Wall" subtitle="Verified projects, quick activities and resources deployed across your university." badge="SHOWCASE" background={MOCKUP_GRADIENTS.orange} />
                         <MockupActionCard href={`${CS_BASE}?view=run`} emoji="🧠" ghost="🧠" title="AI Ranking Analyzer" subtitle="Run University Ruberix Ranking on your institution’s eligible accepted projects only. Preview first; Publish Ranking creates the official run." badge="ANALYZE" background={MOCKUP_GRADIENTS.purple} />
                         <MockupActionCard href={`${CS_BASE}?view=analytics`} emoji="📊" ghost="📊" title="Analytics" subtitle="Institution-wide hours, dividend, reach, SDGs, departments, partners and CII distribution." badge="INSIGHTS" background={MOCKUP_GRADIENTS.gold} />
                         <MockupActionCard href={`${CS_BASE}?view=qci`} emoji="⚡" ghost="⚡" title="Quick Community Impact" subtitle="Your students’ approved QCI team logs and open events: verified participants, person-hours, SDGs and the institutional package." badge="QCI" background="linear-gradient(135deg,#28307a,#4b5bd6)" />
@@ -1180,37 +1177,7 @@ export default function UniversityCommunityServiceHub() {
                 </div>
             )}
 
-            {effectiveView === "wall" && <MyResourceContributions className="mb-5" />}
-            {effectiveView === "wall" && (
-                <div className="mt-4">
-                    <MockupSectionHead title={`${orgName} · My Impact Wall`} subtitle="After CIEL PK Admin publishes: flashcard, CII, detailed report and combined package. QR is on the Impact Package. No certificate download." action={<Link href={ANALYTICS} className="text-xs font-black text-[#087c75] hover:underline">Open analytics →</Link>} />
-                    {loading ? (
-                        <p className="text-sm text-slate-500">Loading…</p>
-                    ) : deckCards.length === 0 ? (
-                        <EmptyPanel title="No verified records yet" text="Rejected work never appears as verified impact." />
-                    ) : (
-                        <FilteredImpactWall
-                            cards={deckCards}
-                            audience="university"
-                            who={{ name: orgName, institution: "" }}
-                            renderCard={(c) => (
-                                <CommunityFlashCard
-                                    key={c.id}
-                                    card={c}
-                                    href={`/dashboard/partner/verify/${encodeURIComponent(c.id)}?package=1`}
-                                    viewer="university"
-                                    packageHrefs={{
-                                        detailedPdf: `/dashboard/partner/verify/${encodeURIComponent(c.id)}?package=1&doc=report`,
-                                        combinedPdf: `/dashboard/partner/verify/${encodeURIComponent(c.id)}?package=1`,
-                                        verify: c.impact_verify_url || undefined,
-                                    }}
-                                />
-                            )}
-                        />
-                    )}
-                    <QuickImpactPartnerWall />
-                </div>
-            )}
+            {effectiveView === "wall" && <UniversityImpactWall orgName={orgName} cards={deckCards} cardsLoading={loading} />}
 
             {effectiveView === "run" && (
                 <div className="mt-4">
