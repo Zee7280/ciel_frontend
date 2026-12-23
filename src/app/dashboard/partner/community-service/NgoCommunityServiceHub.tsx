@@ -1,6 +1,5 @@
 "use client";
 
-import MyResourceContributions from "@/components/ciel/MyResourceContributions";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -18,9 +17,7 @@ import { FacultyPendingReviewButtons, usePartnerOpportunityReview } from "@/comp
 import { useFacultyHubView } from "@/components/ciel/coursework/CourseworkHubChrome";
 import { COMMAND_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
 import CommunityAwardAnalytics from "@/components/ciel/community-service/CommunityAwardAnalytics";
-import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
-import FilteredImpactWall from "@/components/ciel/community-service/FilteredImpactWall";
-import QuickImpactPartnerWall from "@/components/ciel/community-service/quick-work/QuickImpactPartnerWall";
+import NgoImpactWall from "@/components/ciel/community-service/NgoImpactWall";
 import LinkedProjectsView, { linkedProjectsTab } from "@/components/ciel/community-service/LinkedProjectsView";
 import { useLinkedProjects } from "@/hooks/useLinkedProjects";
 import { projectReportHref } from "@/components/ciel/community-service/ProjectMonitorCard";
@@ -102,10 +99,12 @@ const GUIDES: Record<string, { title: string; desc: string; items?: [string, str
     },
     impact: {
         title: "My Impact",
-        desc: "Verified Community Service impact linked to your organization.",
+        desc: "Verified Community Service impact linked to your organization: projects, quick activities and resources deployed.",
         items: [
-            ["Impact Wall", "Verified visible records under the permitted visibility setting."],
-            ["Flashcard & Credentials", "Open the verified project summary, CII, badge, certificate and QR."],
+            ["Organization overview", "Every verified record linked to your organization, with analytics that follow the filters."],
+            ["Structured Community Impact", "CIEL PK-published reports on your projects: impact package, flashcard, CII and QR."],
+            ["Quick Community Impact", "Approved quick activities that name your organization as host or partner (counts only)."],
+            ["Resources deployed", "Section 5 of those reports: your organization's, the student teams' and outside contributors' resources, plus your own acknowledged contributions."],
         ],
         rule: "Rejected work never appears as verified impact.",
     },
@@ -122,10 +121,6 @@ const GUIDES: Record<string, { title: string; desc: string; items?: [string, str
         rule: "Analytics respect record visibility and authorization.",
     },
 };
-
-function reportHref(id: string) {
-    return `/dashboard/partner/verify/${encodeURIComponent(id)}?package=1`;
-}
 
 function HubTabs({
     tabs,
@@ -360,7 +355,7 @@ export default function NgoCommunityServiceHub() {
                             emoji="🏅"
                             ghost="🏅"
                             title="My Impact"
-                            subtitle="Verified Community Service impact linked to your organization."
+                            subtitle="Verified projects, quick activities and resources deployed with your organization."
                             badge="VERIFIED"
                             background={MOCKUP_GRADIENTS.green}
                         />
@@ -617,48 +612,7 @@ export default function NgoCommunityServiceHub() {
                 </div>
             )}
 
-            {(view === "impact" || view === "approved") && <MyResourceContributions className="mb-5" />}
-            {(view === "impact" || view === "approved") && (
-                <div className="mt-4">
-                    <MockupSectionHead
-                        title={`My Impact Wall · ${orgName}`}
-                        subtitle="Verified community service linked to your organization. Open a card for the full impact package."
-                        action={
-                            <Link href={ANALYTICS} className="text-xs font-black text-[#087c75] hover:underline">
-                                Open analytics →
-                            </Link>
-                        }
-                    />
-                    {loading ? (
-                        <p className="text-sm text-slate-500">Loading…</p>
-                    ) : deckCards.length === 0 ? (
-                        <EmptyPanel
-                            title="No verified impact yet"
-                            text="Once a student's report on one of your projects is verified, it appears here."
-                        />
-                    ) : (
-                        <FilteredImpactWall
-                            cards={deckCards}
-                            audience="partner"
-                            who={{ name: orgName, institution: "" }}
-                            renderCard={(c) => (
-                                <CommunityFlashCard
-                                    key={c.id}
-                                    card={c}
-                                    href={reportHref(c.id)}
-                                    viewer="ngo"
-                                    packageHrefs={{
-                                        detailedPdf: `${reportHref(c.id)}&doc=report`,
-                                        combinedPdf: reportHref(c.id),
-                                        verify: c.impact_verify_url || undefined,
-                                    }}
-                                />
-                            )}
-                        />
-                    )}
-                    <QuickImpactPartnerWall />
-                </div>
-            )}
+            {(view === "impact" || view === "approved") && <NgoImpactWall orgName={orgName} cards={deckCards} cardsLoading={loading} />}
 
             {view === "analytics" && (
                 <div className="mt-4 space-y-3">

@@ -265,7 +265,7 @@ test("wall page wiring: four tabs, filters dialog, notifications, pending contri
     assert.match(wall, /<PendingContributionsModal pending=\{pending\}/);
     assert.match(wall, /<QuickImpactViewer log=\{qciOpen\.log\} initialView=\{qciOpen\.view\}/);
     assert.match(wall, /authenticatedFetch\(MY_CONTRIBUTIONS_API/);
-    assert.match(wall, /teamResourceRecords\(\{ sci: project, resources: p\.resources, teamNames: p\.teamNames \}\)/);
-    assert.match(wall, /<TeamResourceModal/);
+    assert.match(wall, /teamResourceRecords\(\{ sci: project, resources: p\.resources, teamNames: p\.teamNames, university: rowById\.get\(id\)\?\.university, community: p\.community \}\)/);
+    assert.match(wall, /<ResourceCardModal/);
     assert.doesNotMatch(wall, /QuickImpactWallSection/, "QCI now lives in its own tab");
 });

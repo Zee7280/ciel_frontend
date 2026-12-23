@@ -16,14 +16,13 @@ import {
     UniPrintLayer,
     UniQciModal,
     UniRecordCard,
-    UniResourceModal,
     UniSciModal,
     UniTabs,
     type UniPackageLinks,
 } from "@/components/ciel/community-service/UniversityImpactWallParts";
+import { ResourceCardModal } from "@/components/ciel/community-service/ResourceImpactCard";
 import {
     EMPTY_UNI_FILTERS,
-    UNI_IMPACT_TABS,
     filterUniRecords,
     sortUniRecords,
     uniActiveAdvanced,
@@ -34,31 +33,39 @@ import {
     uniImpactMetrics,
     uniQciRecord,
     uniReportDetail,
+    uniResourceCardData,
     uniResourceRecords,
     uniSciRecord,
     uniTabCounts,
     uniYears,
     unseenUniKeys,
+    uniWallCopy,
     type UniImpactFilters,
     type UniImpactRecord,
     type UniImpactSort,
     type UniImpactTab,
     type UniReportDetail,
+    type UniWallViewer,
 } from "@/utils/universityImpactWall";
 
 const CS_BASE = "/dashboard/partner/community-service";
-const SEEN_PREFIX = "ciel.universityImpactWall.seen.";
+/** NGO / partner side: the approved QCI activities that name the organisation as host or partner. */
+export const NGO_QCI_ENDPOINT = "/api/v1/partner/quick-impact";
+const SEEN_PREFIX: Record<UniWallViewer, string> = {
+    university: "ciel.universityImpactWall.seen.",
+    ngo: "ciel.ngoImpactWall.seen.",
+};
 /** Report details read for Section 5 resources: newest projects first, a few at a time. */
 const DETAIL_CAP = 120;
 const DETAIL_CONCURRENCY = 6;
 
 type LoadState = "loading" | "ok" | "failed";
 type Loose = Record<string, unknown>;
-type OpenRecord = { key: string; mode?: "details" | "evidence" };
+type OpenRecord = { key: string };
 
-function readSeen(viewer: string): string[] | null {
+function readSeen(storageKey: string): string[] | null {
     try {
-        const raw = window.localStorage.getItem(SEEN_PREFIX + viewer);
+        const raw = window.localStorage.getItem(storageKey);
         if (raw == null) return null;
         const parsed: unknown = JSON.parse(raw);
         return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === "string") : null;
@@ -67,9 +74,9 @@ function readSeen(viewer: string): string[] | null {
     }
 }
 
-function writeSeen(viewer: string, keys: string[]) {
+function writeSeen(storageKey: string, keys: string[]) {
     try {
-        window.localStorage.setItem(SEEN_PREFIX + viewer, JSON.stringify(keys));
+        window.localStorage.setItem(storageKey, JSON.stringify(keys));
     } catch {
         /* private mode: markers simply reset */
     }
@@ -90,11 +97,30 @@ export function universityPackageLinks(reportId: string, verify?: string | null)
     return { package: base, report: `${base}&doc=report`, evidence: `${base}&doc=evidence`, verify: verify || "" };
 }
 
-const EMPTY_TEXT: Record<UniImpactTab, string> = {
-    overview: "Only verified records appear here. When CIEL PK publishes a report or approves a Quick Community Impact activity of your students, it lands here.",
-    sci: "When CIEL PK publishes a Community Service report of your students, its impact package appears here.",
-    qci: "Quick Community Impact activities of your students appear here after CIEL PK approval.",
-    resources: "Resources listed in Section 5 of your students' published reports (institution, student team and outside contributors) appear here.",
+const EMPTY_TEXT: Record<UniWallViewer, Record<UniImpactTab, string>> = {
+    university: {
+        overview: "Only verified records appear here. When CIEL PK publishes a report or approves a Quick Community Impact activity of your students, it lands here.",
+        sci: "When CIEL PK publishes a Community Service report of your students, its impact package appears here.",
+        qci: "Quick Community Impact activities of your students appear here after CIEL PK approval.",
+        resources: "Resources listed in Section 5 of your students' published reports (institution, student team and outside contributors) appear here.",
+    },
+    ngo: {
+        overview: "Only verified records appear here. When CIEL PK publishes a report on one of your projects or approves a Quick Community Impact activity that names your organization, it lands here.",
+        sci: "When CIEL PK publishes a student's Community Service report on one of your projects, its impact package appears here.",
+        qci: "Quick Community Impact activities that name your organization as host or partner appear here after CIEL PK approval.",
+        resources: "Resources listed in Section 5 of the published reports on your projects (your organization's, the student teams' and outside contributors') and your own acknowledged contributions appear here.",
+    },
+};
+
+const HERO: Record<UniWallViewer, { kicker: string; text: string }> = {
+    university: { kicker: "Institutional impact", text: "Verified projects, quick activities and resources deployed across your university." },
+    ngo: { kicker: "Partner impact", text: "Verified projects, quick activities and resources deployed with your organization." },
+};
+
+type WallProps = {
+    orgName: string;
+    cards: CommunityAwardCard[];
+    cardsLoading: boolean;
 };
 
 /**
@@ -102,15 +128,17 @@ const EMPTY_TEXT: Record<UniImpactTab, string> = {
  * — published SCI packages (award cards), approved QCI activities (counts only) and the resources each
  * published report deployed (its Section 5) — with tab analytics, filters, CSV, print and NEW markers.
  */
-export default function UniversityImpactWall({
-    orgName,
-    cards,
-    cardsLoading,
-}: {
-    orgName: string;
-    cards: CommunityAwardCard[];
-    cardsLoading: boolean;
-}) {
+export default function UniversityImpactWall(props: WallProps) {
+    return <OrgImpactWall viewer="university" {...props} />;
+}
+
+/**
+ * The My Impact Wall of a university or an NGO / partner. The NGO's records are the reports and QCI
+ * activities linked to it (students of any university, grouped by university), and its "own" resources
+ * are the Section 5 lines that name it or its account email.
+ */
+export function OrgImpactWall({ viewer: wallViewer, orgName, cards, cardsLoading }: WallProps & { viewer: UniWallViewer }) {
+    const copy = useMemo(() => uniWallCopy(wallViewer), [wallViewer]);
     const [qciRows, setQciRows] = useState<Loose[]>([]);
     const [qciDistinct, setQciDistinct] = useState<number | null>(null);
     const [qciState, setQciState] = useState<LoadState>("loading");
@@ -137,20 +165,27 @@ export default function UniversityImpactWall({
         const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
         const wall = new URLSearchParams(window.location.search).get("wall");
         void Promise.resolve().then(() => {
-            setViewer({ key: id || email || "university", email });
+            setViewer({ key: SEEN_PREFIX[wallViewer] + (id || email || wallViewer), email });
             if (wall === "sci" || wall === "qci" || wall === "resources") setTab(wall);
         });
-    }, []);
+    }, [wallViewer]);
 
     useEffect(() => {
         let cancelled = false;
-        authenticatedFetch(UNI_QCI_ENDPOINT, {}, { redirectToLogin: false })
+        authenticatedFetch(wallViewer === "ngo" ? NGO_QCI_ENDPOINT : UNI_QCI_ENDPOINT, {}, { redirectToLogin: false })
             .then(async (res) => {
                 if (!res || !res.ok) throw new Error("qci unavailable");
-                const body = (await res.json()) as { data?: { records?: Loose[]; totals?: { students?: number } } };
+                const body = (await res.json()) as { data?: Loose[] | { records?: Loose[]; totals?: { students?: number } } };
                 if (cancelled) return;
-                setQciRows(Array.isArray(body.data?.records) ? body.data.records : []);
-                setQciDistinct(typeof body.data?.totals?.students === "number" ? body.data.totals.students : null);
+                const data = body.data;
+                // The partner feed is a plain list with no distinct student count.
+                if (Array.isArray(data)) {
+                    setQciRows(data);
+                    setQciDistinct(null);
+                } else {
+                    setQciRows(Array.isArray(data?.records) ? data.records : []);
+                    setQciDistinct(typeof data?.totals?.students === "number" ? data.totals.students : null);
+                }
                 setQciState("ok");
             })
             .catch(() => !cancelled && setQciState("failed"));
@@ -166,7 +201,7 @@ export default function UniversityImpactWall({
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [wallViewer]);
 
     // Award cards carry no Section 5: each published report's detail (the package page's own call)
     // supplies its resources, team and approval date. Newest first, a few at a time; a failure is
@@ -209,19 +244,27 @@ export default function UniversityImpactWall({
     const cardById = useMemo(() => new Map(cards.map((c) => [String(c.id), c])), [cards]);
 
     const records = useMemo<UniImpactRecord[]>(() => {
-        const sci = cards.map((c) => uniSciRecord(c as unknown as Loose, details.get(String(c.id))));
+        const sci = cards.map((c) => uniSciRecord(c as unknown as Loose, details.get(String(c.id)), wallViewer));
         const onWall = new Set(sci.map((r) => r.reportId));
         const resources = sci.flatMap((s) => {
             const d = details.get(s.reportId);
-            return d ? uniResourceRecords(s, d.resources, { university: orgName, accountEmail: viewer?.email, teamNames: d.teamNames }) : [];
+            return d
+                ? uniResourceRecords(s, d.resources, {
+                      university: orgName,
+                      accountEmail: viewer?.email,
+                      teamNames: d.teamNames,
+                      viewer: wallViewer,
+                      community: d.community,
+                  })
+                : [];
         });
-        // The institution's own acknowledged contributions on projects outside this wall (on its
-        // projects the report's Section 5 already lists them).
+        // The viewer's own acknowledged contributions on projects outside this wall (on its projects
+        // the report's Section 5 already lists them).
         const acks = contributions
             .filter((c) => !(c.card?.id && onWall.has(String(c.card.id))))
-            .map((c) => uniContributionRecord(c as unknown as Loose, orgName));
-        return [...sci, ...qciRows.map(uniQciRecord), ...resources, ...acks];
-    }, [cards, details, contributions, qciRows, orgName, viewer]);
+            .map((c) => uniContributionRecord(c as unknown as Loose, orgName, wallViewer));
+        return [...sci, ...qciRows.map((q) => uniQciRecord(q, wallViewer)), ...resources, ...acks];
+    }, [cards, details, contributions, qciRows, orgName, viewer, wallViewer]);
     const recordByKey = useMemo(() => new Map(records.map((r) => [r.key, r])), [records]);
 
     const loading = cardsLoading || qciState === "loading" || ackState === "loading" || detailState === "loading";
@@ -291,13 +334,16 @@ export default function UniversityImpactWall({
     const base = useMemo(() => filterUniRecords(records, tab, filters), [records, tab, filters]);
     const visible = useMemo(() => sortUniRecords(base, sort), [base, sort]);
     const qciTotal = useMemo(() => records.filter((r) => r.kind === "qci").length, [records]);
-    const metrics = useMemo(() => uniImpactMetrics(base, tab, { records: qciTotal, distinctStudents: qciDistinct }), [base, tab, qciTotal, qciDistinct]);
+    const metrics = useMemo(
+        () => uniImpactMetrics(base, tab, { records: qciTotal, distinctStudents: qciDistinct }, wallViewer),
+        [base, tab, qciTotal, qciDistinct, wallViewer],
+    );
     const counts = useMemo(() => uniTabCounts(records), [records]);
     const newCounts = useMemo(() => uniTabCounts(records.filter((r) => unseen.has(r.key))), [records, unseen]);
     const departments = useMemo(() => uniDepartments(records, tab), [records, tab]);
     const years = useMemo(() => uniYears(records, tab), [records, tab]);
-    const options = useMemo(() => uniFilterOptions(records, tab), [records, tab]);
-    const chips = uniActiveAdvanced(filters, tab);
+    const options = useMemo(() => uniFilterOptions(records, tab, wallViewer), [records, tab, wallViewer]);
+    const chips = uniActiveAdvanced(filters, tab, wallViewer);
     const anyFilter = Object.values(filters).some(Boolean);
     const unseenRecords = useMemo(() => sortUniRecords(records.filter((r) => unseen.has(r.key)), "recent"), [records, unseen]);
     const tabCount = counts[tab];
@@ -310,19 +356,19 @@ export default function UniversityImpactWall({
 
     const setFilter = (key: keyof UniImpactFilters) => (e: { target: { value: string } }) => setFilters((f) => ({ ...f, [key]: e.target.value }));
 
-    const openRecord = (r: UniImpactRecord, mode?: "details" | "evidence") => {
+    const openRecord = (r: UniImpactRecord) => {
         markRead([r.key]);
-        setOpen({ key: r.key, mode });
+        setOpen({ key: r.key });
     };
 
     const linkedTarget = (r: UniImpactRecord) => (r.resource?.linkedKey ? recordByKey.get(r.resource.linkedKey) : undefined);
 
     const exportCsv = () => {
-        const blob = new Blob([uniImpactCsv(visible)], { type: "text/csv;charset=utf-8" });
+        const blob = new Blob([uniImpactCsv(visible, wallViewer)], { type: "text/csv;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `${(orgName || "university").replace(/\s+/g, "_")}-impact-${tab}.csv`;
+        a.download = `${(orgName || wallViewer).replace(/\s+/g, "_")}-impact-${tab}.csv`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
@@ -350,31 +396,30 @@ export default function UniversityImpactWall({
                         View activity →
                     </button>
                 ),
-                secondary: (
-                    <Link href={`${CS_BASE}?view=qci`} className={ghostBtn}>
-                        QCI dashboard
-                    </Link>
-                ),
+                // Only the university has a QCI dashboard.
+                secondary:
+                    wallViewer === "university" ? (
+                        <Link href={`${CS_BASE}?view=qci`} className={ghostBtn}>
+                            QCI dashboard
+                        </Link>
+                    ) : null,
             };
         }
         return {
             primary: (
-                <button type="button" className={primaryCls} onClick={() => openRecord(r, "details")}>
+                <button type="button" className={primaryCls} onClick={() => openRecord(r)}>
                     View contribution →
                 </button>
             ),
-            secondary: (
-                <button type="button" className={ghostBtn} onClick={() => openRecord(r, "evidence")}>
-                    Evidence
-                </button>
-            ),
+            secondary: null,
         };
     };
 
     const openRec = open ? recordByKey.get(open.key) : undefined;
+    const openResourceCard = openRec?.kind === "resources" ? uniResourceCardData(openRec, wallViewer) : null;
     const heading = tab === "resources" ? "Verified resource records" : "Published impact packages";
     const filtersLine = [
-        UNI_IMPACT_TABS.find((t) => t.id === tab)?.label,
+        copy.tabs.find((t) => t.id === tab)?.label,
         filters.department,
         filters.year,
         filters.q ? `“${filters.q}”` : "",
@@ -385,7 +430,7 @@ export default function UniversityImpactWall({
     const donePrinting = useCallback(() => setPrinting(false), []);
 
     return (
-        <div className="mt-4 text-[#16383e]" data-ciel-university-impact-wall>
+        <div className="mt-4 text-[#16383e]" data-ciel-impact-wall={wallViewer}>
             <div className="flex flex-wrap items-center justify-end gap-2">
                 <button type="button" className={ghostBtn} onClick={() => setModal("notifications")} aria-label={`Notifications, ${unseen.size} new`}>
                     Notifications <span className="ml-1 rounded-full bg-[#e7efef] px-2 py-0.5 text-[11px] text-[#28504e]">{unseen.size}</span>
@@ -393,11 +438,11 @@ export default function UniversityImpactWall({
             </div>
 
             <section className="my-5 rounded-[18px] bg-[linear-gradient(110deg,#104d4e,#168d79)] p-[18px] text-white sm:p-[25px]">
-                <small className="text-[12px] uppercase tracking-wide text-[#bce8dd]">{orgName || "University"} · Institutional impact</small>
+                <small className="text-[12px] uppercase tracking-wide text-[#bce8dd]">
+                    {orgName || (wallViewer === "ngo" ? "Your organization" : "University")} · {HERO[wallViewer].kicker}
+                </small>
                 <h2 className="mt-1 text-[30px] font-semibold leading-tight sm:text-[34px]">My Impact Wall</h2>
-                <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-[#d0eee7]">
-                    Verified projects, quick activities and resources deployed across your university.
-                </p>
+                <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-[#d0eee7]">{HERO[wallViewer].text}</p>
                 <div className="mt-3 flex flex-wrap gap-2.5">
                     <button
                         type="button"
@@ -417,7 +462,7 @@ export default function UniversityImpactWall({
                 </div>
             </section>
 
-            <UniTabs tab={tab} counts={counts} newCounts={newCounts} onChange={changeTab} />
+            <UniTabs tab={tab} counts={counts} newCounts={newCounts} onChange={changeTab} copy={copy} />
 
             <div ref={metricsRef} className="mb-3 flex scroll-mt-24 flex-wrap items-end justify-between gap-2">
                 <h2 className="text-[24px] font-semibold leading-tight sm:text-[27px]">Quick analytics</h2>
@@ -450,7 +495,7 @@ export default function UniversityImpactWall({
                     </div>
                     <div>
                         <label className={labelClass} htmlFor="uni-impact-dept">
-                            Department
+                            {copy.group}
                         </label>
                         <select id="uni-impact-dept" className={fieldClass} value={filters.department} onChange={setFilter("department")}>
                             <option value="">All</option>
@@ -518,8 +563,8 @@ export default function UniversityImpactWall({
 
             {tab === "resources" ? (
                 <div className="my-3 rounded-[10px] border border-[#f1dbb4] bg-[#fff7e8] p-3 text-[13px] leading-relaxed text-[#78531d]">
-                    Resources come from Section 5 of each CIEL PK-published report: the institution&apos;s own, the student teams&apos; and outside
-                    contributors&apos;. They do not add hours or CII. In-kind values are the contributors&apos; own estimates; unvalued items are
+                    Resources come from Section 5 of each CIEL PK-published report: {wallViewer === "ngo" ? "your organization" : "the institution"}&apos;s
+                    own, the student teams&apos; and outside contributors&apos;. They do not add hours or CII. In-kind values are the contributors&apos; own estimates; unvalued items are
                     counted separately.{capped ? ` Shown for the ${DETAIL_CAP} most recent projects.` : ""}
                 </div>
             ) : null}
@@ -529,7 +574,7 @@ export default function UniversityImpactWall({
                 <p className="py-10 text-center text-[13px] text-[#657b81]">Loading verified records…</p>
             ) : !tabCount ? (
                 <div className="mt-4 rounded-2xl border border-dashed border-[#cbe7e3] bg-[#fbfefd] px-5 py-10 text-center text-[13px] text-[#657b81]">
-                    {loading ? "Loading verified records…" : EMPTY_TEXT[tab]}
+                    {loading ? "Loading verified records…" : EMPTY_TEXT[wallViewer][tab]}
                 </div>
             ) : !visible.length ? (
                 <div className="mt-4 px-5 py-9 text-center text-[13px] text-[#657b81]">No matching verified records. Clear filters to see more.</div>
@@ -547,6 +592,7 @@ export default function UniversityImpactWall({
                                 primary={primary}
                                 secondary={secondary}
                                 onOpenLinked={target ? () => goToRecord(target) : undefined}
+                                copy={copy}
                             />
                         );
                     })}
@@ -558,6 +604,7 @@ export default function UniversityImpactWall({
                     tab={tab}
                     value={filters}
                     options={options}
+                    copy={copy}
                     onClose={() => setModal(null)}
                     onApply={(next) => {
                         setFilters((f) => ({ ...f, ...next }));
@@ -579,26 +626,42 @@ export default function UniversityImpactWall({
                     card={cardById.get(openRec.reportId)}
                     links={universityPackageLinks(openRec.reportId, cardById.get(openRec.reportId)?.impact_verify_url)}
                     resources={records.filter((x) => x.kind === "resources" && x.resource?.linkedKey === openRec.key)}
-                    onOpenResource={(x) => setOpen({ key: x.key, mode: "details" })}
+                    onOpenResource={(x) => setOpen({ key: x.key })}
                     onClose={() => setOpen(null)}
+                    copy={copy}
                 />
             ) : null}
-            {openRec?.kind === "qci" ? <UniQciModal record={openRec} dashboardHref={`${CS_BASE}?view=qci`} onClose={() => setOpen(null)} /> : null}
-            {openRec?.kind === "resources" ? (
-                <UniResourceModal
+            {openRec?.kind === "qci" ? (
+                <UniQciModal
                     record={openRec}
-                    mode={open?.mode ?? "details"}
-                    links={openRec.reportId && cardById.has(openRec.reportId) ? universityPackageLinks(openRec.reportId) : null}
-                    onMode={(mode) => setOpen({ key: openRec.key, mode })}
+                    dashboardHref={wallViewer === "university" ? `${CS_BASE}?view=qci` : undefined}
+                    onClose={() => setOpen(null)}
+                    copy={copy}
+                />
+            ) : null}
+            {openRec?.resource && openResourceCard ? (
+                <ResourceCardModal
+                    title={openRec.title}
+                    data={openResourceCard}
+                    note="From Section 5 of the CIEL PK-published report. Resources do not add attendance hours or CII; in-kind values are the contributor's own estimates."
                     onOpenLinked={(() => {
                         const target = linkedTarget(openRec);
                         return target ? () => goToRecord(target) : undefined;
                     })()}
+                    projectUrl={openRec.resource.projectUrl}
                     onClose={() => setOpen(null)}
                 />
             ) : null}
             {printing ? (
-                <UniPrintLayer orgName={orgName || "University"} heading={heading} filtersLine={filtersLine} metrics={metrics} records={visible} onDone={donePrinting} />
+                <UniPrintLayer
+                    orgName={orgName || (wallViewer === "ngo" ? "Organization" : "University")}
+                    heading={heading}
+                    filtersLine={filtersLine}
+                    metrics={metrics}
+                    records={visible}
+                    onDone={donePrinting}
+                    copy={copy}
+                />
             ) : null}
         </div>
     );

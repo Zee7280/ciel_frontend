@@ -8,33 +8,38 @@ import CommunityFlashCard from "@/components/ciel/community-service/CommunityFla
 import { ImpactModal, ImpactTag, KIND_THEME, fieldClass, fmtDay, ghostBtn, labelClass, primaryActionClass, sdgText } from "@/components/ciel/community-service/StudentImpactWallParts";
 import type { CommunityAwardCard } from "@/utils/communityAwardModel";
 import {
-    UNI_IMPACT_TABS,
     UNI_KIND_SHORT,
-    UNI_SOURCE_LABEL,
     uniAdvancedFiltersFor,
     uniFormatPkr,
     uniResourceAmountText,
+    uniWallCopy,
     type UniAdvancedKey,
     type UniImpactFilters,
     type UniImpactRecord,
     type UniImpactTab,
     type UniMetric,
+    type UniWallCopy,
 } from "@/utils/universityImpactWall";
+
+/** University wording unless the wall says otherwise (the NGO wall passes its own). */
+const UNI_COPY = uniWallCopy("university");
 
 export function UniTabs({
     tab,
     counts,
     newCounts,
     onChange,
+    copy = UNI_COPY,
 }: {
     tab: UniImpactTab;
     counts: Record<UniImpactTab, number>;
     newCounts: Record<UniImpactTab, number>;
     onChange: (tab: UniImpactTab) => void;
+    copy?: UniWallCopy;
 }) {
     return (
         <div className="my-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4" role="tablist" aria-label="Impact record types">
-            {UNI_IMPACT_TABS.map((t) => {
+            {copy.tabs.map((t) => {
                 const selected = t.id === tab;
                 return (
                     <button
@@ -95,6 +100,7 @@ export function UniRecordCard({
     primary,
     secondary,
     onOpenLinked,
+    copy = UNI_COPY,
 }: {
     record: UniImpactRecord;
     isNew: boolean;
@@ -103,6 +109,7 @@ export function UniRecordCard({
     secondary: ReactNode;
     /** Jump to the SCI package a resource went to (when it is on this wall). */
     onOpenLinked?: () => void;
+    copy?: UniWallCopy;
 }) {
     const theme = KIND_THEME[r.kind];
     const res = r.resource;
@@ -110,7 +117,7 @@ export function UniRecordCard({
         ? [
               ["Contributor", res.contributor],
               ["SDGs", r.sdgs.join(", ")],
-              ["Funding source", UNI_SOURCE_LABEL[res.source]],
+              ["Funding source", copy.sourceLabel[res.source]],
               ["Programme", r.programme],
           ]
         : [
@@ -150,7 +157,7 @@ export function UniRecordCard({
                     <div>
                         <div className="rounded-md border-l-4 border-[#ad843d] bg-[#fbf6ed] p-2.5">
                             <small className="line-clamp-1 text-[12px] text-[#657b81]" title={res.sourceType}>
-                                {UNI_SOURCE_LABEL[res.source]} · {res.kind}
+                                {copy.sourceLabel[res.source]} · {res.kind}
                                 {res.kind === "In-kind" && res.type ? ` · ${res.type}` : ""}
                             </small>
                             <h4 className="break-words text-[22px] font-semibold leading-tight text-[#16383e]">{uniResourceAmountText(res)}</h4>
@@ -257,6 +264,7 @@ export function UniSciModal({
     resources,
     onOpenResource,
     onClose,
+    copy = UNI_COPY,
 }: {
     record: UniImpactRecord;
     card: CommunityAwardCard | undefined;
@@ -264,6 +272,7 @@ export function UniSciModal({
     resources: UniImpactRecord[];
     onOpenResource: (r: UniImpactRecord) => void;
     onClose: () => void;
+    copy?: UniWallCopy;
 }) {
     const cash = resources.reduce((s, x) => s + (x.resource?.cashPkr ?? 0), 0);
     const inKind = resources.reduce((s, x) => s + (x.resource?.valuePkr ?? 0), 0);
@@ -274,7 +283,7 @@ export function UniSciModal({
             </p>
             <Facts
                 rows={[
-                    ["Department", r.department],
+                    [copy.group, r.department],
                     ["Programme", r.programme],
                     ["Faculty / supervisor", r.faculty],
                     ["Partner", r.partner],
@@ -295,7 +304,7 @@ export function UniSciModal({
                         {resources.map((x) => (
                             <li key={x.key} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
                                 <span className="min-w-0 truncate">
-                                    {x.resource ? `${UNI_SOURCE_LABEL[x.resource.source]} · ${uniResourceAmountText(x.resource)} · ${x.resource.contributor}` : x.title}
+                                    {x.resource ? `${copy.sourceLabel[x.resource.source]} · ${uniResourceAmountText(x.resource)} · ${x.resource.contributor}` : x.title}
                                 </span>
                                 <button type="button" className="text-[12px] font-semibold text-[#105c55] hover:underline" onClick={() => onOpenResource(x)}>
                                     Details
@@ -310,7 +319,7 @@ export function UniSciModal({
                     <CommunityFlashCard
                         card={card}
                         href={links.package}
-                        viewer="university"
+                        viewer={copy.viewer}
                         packageHrefs={{ detailedPdf: links.report, combinedPdf: links.package, verify: links.verify || undefined }}
                     />
                 </div>
@@ -336,7 +345,18 @@ export function UniSciModal({
 }
 
 /** An approved Quick Community Impact record: counts only, no student names. */
-export function UniQciModal({ record: r, dashboardHref, onClose }: { record: UniImpactRecord; dashboardHref: string; onClose: () => void }) {
+export function UniQciModal({
+    record: r,
+    dashboardHref,
+    onClose,
+    copy = UNI_COPY,
+}: {
+    record: UniImpactRecord;
+    /** The viewer's QCI dashboard (the university has one; an NGO does not). */
+    dashboardHref?: string;
+    onClose: () => void;
+    copy?: UniWallCopy;
+}) {
     const q = r.qci;
     return (
         <ImpactModal title={r.title} onClose={onClose}>
@@ -347,8 +367,9 @@ export function UniQciModal({ record: r, dashboardHref, onClose }: { record: Uni
             <Facts
                 rows={[
                     ["Activity type", r.category],
-                    ["Record", q?.openEvent ? "QCI open event" : "Team log"],
-                    ["Department", r.department],
+                    // The partner feed does not say whether a record is an open event.
+                    ...(copy.viewer === "university" ? ([["Record", q?.openEvent ? "QCI open event" : "Team log"]] as [string, string][]) : []),
+                    [copy.group, r.department],
                     ["Venue", q?.venue ?? ""],
                     ["Host", q?.host ?? ""],
                     ["Partners", (q?.partners ?? []).join(", ")],
@@ -361,99 +382,16 @@ export function UniQciModal({ record: r, dashboardHref, onClose }: { record: Uni
                 ]}
             />
             <p className="mt-3 text-[12px] text-[#657b81]">
-                Quick Community Impact is shared with the university as counts only: student names and contacts stay private. QCI is not
+                Quick Community Impact is shared with {copy.audience} as counts only: student names and contacts stay private. QCI is not
                 ranked and has no CII.
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-                <Link href={dashboardHref} className={primaryActionClass("qci")}>
-                    Open QCI dashboard →
-                </Link>
-            </div>
-        </ImpactModal>
-    );
-}
-
-/** A deployed resource: what, how much, from whom, the package it went to and the proof the report records. */
-export function UniResourceModal({
-    record: r,
-    mode,
-    links,
-    onMode,
-    onOpenLinked,
-    onClose,
-}: {
-    record: UniImpactRecord;
-    mode: "details" | "evidence";
-    links: UniPackageLinks | null;
-    onMode: (mode: "details" | "evidence") => void;
-    onOpenLinked?: () => void;
-    onClose: () => void;
-}) {
-    const res = r.resource;
-    if (!res) return null;
-    return (
-        <ImpactModal title={r.title} onClose={onClose}>
-            <p className="-mt-1 mb-3 text-[13px] text-[#657b81]">
-                {r.code} · {mode === "evidence" ? "Evidence" : "Resource deployed"} · Verified {fmtDay(r.date)}
-            </p>
-            {mode === "details" ? (
-                <Facts
-                    rows={[
-                        ["What", res.type || "Resource"],
-                        ["How much", uniResourceAmountText(res)],
-                        ["Resource type", res.kind],
-                        ["Funding source", `${UNI_SOURCE_LABEL[res.source]}${res.sourceType ? ` · ${res.sourceType}` : ""}`],
-                        ["Contributor", res.contributor],
-                        ["Estimated value", res.kind === "In-kind" ? (res.valuePkr != null ? uniFormatPkr(res.valuePkr) : "Not valued") : "—"],
-                        ["What it made possible", res.purpose],
-                        ["Linked package", [res.linkedCode, res.linkedTitle].filter(Boolean).join(" · ")],
-                        ["Department", r.department],
-                        ["Faculty / supervisor", r.faculty],
-                    ]}
-                />
-            ) : (
-                <>
-                    <Facts
-                        rows={[
-                            ["Proof recorded", res.verification.length ? res.verification.join(", ") : "Not stated"],
-                            ["Evidence trail", res.evidenceTrail || "Not stated"],
-                        ]}
-                    />
-                    <p className="mt-3 text-[12px] text-[#657b81]">
-                        Receipts and photos open with the published package (university view is read-only).
-                    </p>
-                </>
-            )}
-            <p className="mt-3 text-[12px] text-[#657b81]">
-                From Section 5 of the CIEL PK-published report. Resources do not add attendance hours or CII; in-kind values are the
-                contributor&apos;s own estimates.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-                {mode === "details" ? (
-                    <button type="button" className={primaryActionClass("resources")} onClick={() => onMode("evidence")}>
-                        Evidence
-                    </button>
-                ) : links ? (
-                    <Link href={links.evidence} className={primaryActionClass("resources")}>
-                        Open package evidence →
+            {dashboardHref ? (
+                <div className="mt-4 flex flex-wrap gap-2">
+                    <Link href={dashboardHref} className={primaryActionClass("qci")}>
+                        Open QCI dashboard →
                     </Link>
-                ) : null}
-                {mode === "evidence" ? (
-                    <button type="button" className={ghostBtn} onClick={() => onMode("details")}>
-                        Details
-                    </button>
-                ) : null}
-                {onOpenLinked ? (
-                    <button type="button" className={ghostBtn} onClick={onOpenLinked}>
-                        Show linked package
-                    </button>
-                ) : null}
-                {res.certificateUrl ? (
-                    <a href={res.certificateUrl} target="_blank" rel="noopener noreferrer" className={ghostBtn}>
-                        Acknowledgement ↗
-                    </a>
-                ) : null}
-            </div>
+                </div>
+            ) : null}
         </ImpactModal>
     );
 }
@@ -465,19 +403,21 @@ export function UniFiltersModal({
     options,
     onApply,
     onClose,
+    copy = UNI_COPY,
 }: {
     tab: UniImpactTab;
     value: UniImpactFilters;
     options: Record<UniAdvancedKey, { value: string; label: string }[]>;
     onApply: (next: Partial<UniImpactFilters>) => void;
     onClose: () => void;
+    copy?: UniWallCopy;
 }) {
     const fields = uniAdvancedFiltersFor(tab);
     const [draft, setDraft] = useState<Partial<UniImpactFilters>>(() => Object.fromEntries(fields.map(({ key }) => [key, value[key]])));
     const [error, setError] = useState("");
     return (
         <ImpactModal title="Advanced filters" onClose={onClose}>
-            <p className="text-[13px] leading-relaxed text-[#657b81]">Filter across departments and verified records.</p>
+            <p className="text-[13px] leading-relaxed text-[#657b81]">Filter across {copy.groupPlural} and verified records.</p>
             <div className="my-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {fields.map(({ key, label }) => {
                     const id = `uni-adv-${key}`;
@@ -596,6 +536,7 @@ export function UniPrintLayer({
     metrics,
     records,
     onDone,
+    copy = UNI_COPY,
 }: {
     orgName: string;
     heading: string;
@@ -603,6 +544,7 @@ export function UniPrintLayer({
     metrics: UniMetric[];
     records: UniImpactRecord[];
     onDone: () => void;
+    copy?: UniWallCopy;
 }) {
     useEffect(() => {
         const previous = document.title;
@@ -648,7 +590,7 @@ export function UniPrintLayer({
                         <th>ID</th>
                         <th>Type</th>
                         <th>Title</th>
-                        <th>Department</th>
+                        <th>{copy.group}</th>
                         <th>Partner</th>
                         <th>Verified</th>
                         <th>Hours</th>
@@ -668,7 +610,7 @@ export function UniPrintLayer({
                             <td>{fmtDay(r.date)}</td>
                             <td>{r.hours ?? "—"}</td>
                             <td>{r.cii ?? "—"}</td>
-                            <td>{r.resource ? `${UNI_SOURCE_LABEL[r.resource.source]} · ${uniResourceAmountText(r.resource)}` : "—"}</td>
+                            <td>{r.resource ? `${copy.sourceLabel[r.resource.source]} · ${uniResourceAmountText(r.resource)}` : "—"}</td>
                             <td>{r.sdgs.join(", ") || "—"}</td>
                         </tr>
                     ))}

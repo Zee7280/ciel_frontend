@@ -8,6 +8,8 @@
  * it in, so this file runs under `node --test` too.
  */
 
+import type { ResourceImpactCardData } from "@/utils/resourceImpactCard";
+
 export type ImpactKind = "sci" | "qci" | "resources";
 export type ImpactWallTab = "overview" | ImpactKind;
 export type ImpactWallSort = "recent" | "old" | "title" | "rank";
@@ -44,6 +46,13 @@ export type ImpactResourceDetail = {
     linkedKey: string | null;
     /** Public verified-report page for a project that is not on this wall. */
     projectUrl: string;
+    /** Who gave it, as the Resource Impact Card names them. */
+    contributor: string;
+    /** The contributor type(s) the report names ("Student Team", "Corporate / CSR"). */
+    sourceType: string;
+    university: string;
+    /** Who the project served (report Section 2), when known. */
+    community: string;
 };
 
 export type ImpactWallRecord = {
@@ -241,6 +250,10 @@ export function resourceImpactRecord(item: Loose, sciKeyByOpportunity?: Map<stri
             joint: false,
             linkedKey: sciKeyByOpportunity?.get(str(item.opportunity_id)) ?? null,
             projectUrl: str(item.report_verify_url),
+            contributor: str(item.contributor_name),
+            sourceType: (Array.isArray(item.sources) ? item.sources : []).map(str).filter(Boolean).join(", "),
+            university: str(rec(item.card)?.university),
+            community: "",
         },
     };
 }
@@ -268,6 +281,9 @@ export type TeamResourceProject = {
     resources: unknown;
     /** Team lead + members as the report names them. */
     teamNames: string[];
+    university?: string;
+    /** Who the project served (report Section 2). */
+    community?: string;
 };
 
 /**
@@ -330,6 +346,10 @@ export function teamResourceRecords(project: TeamResourceProject): ImpactWallRec
                 joint,
                 linkedKey: sci.key,
                 projectUrl: "",
+                contributor: project.teamNames.join(", ") || "Student team",
+                sourceType: "Student Team",
+                university: project.university ?? "",
+                community: project.community ?? "",
             },
         });
     });
@@ -475,6 +495,32 @@ export function impactWallMetrics(list: ImpactWallRecord[], tab: ImpactWallTab):
 export function resourceAmountText(r: ImpactResourceDetail): string {
     if (r.kind === "Cash" && r.unit.toUpperCase() === "PKR" && r.valuePkr != null) return formatPkr(r.valuePkr);
     return [r.amount, r.unit].filter(Boolean).join(" ") || r.type || "Contribution";
+}
+
+/** The Resource Impact Card for a resource record (null for SCI / QCI). */
+export function studentResourceCardData(r: ImpactWallRecord): ResourceImpactCardData | null {
+    const res = r.resource;
+    if (!res) return null;
+    const description = res.purpose || res.type || "Resource";
+    const typeLine = [
+        res.type && res.type !== description ? res.type : res.kind,
+        res.sourceType,
+        res.joint ? "with an outside contributor" : "",
+        res.kind === "In-kind" && res.valuePkr != null ? `est. ${formatPkr(res.valuePkr)}` : "",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    return {
+        contributor: res.contributor || "Resource contributor",
+        amount: resourceAmountText(res),
+        description,
+        typeLine,
+        project: res.project,
+        university: res.university,
+        community: res.community,
+        date: r.date,
+        reference: r.code,
+    };
 }
 
 function csvCell(value: unknown): string {
