@@ -8,6 +8,8 @@
  * Pure (no runtime imports) so node:test can load it directly.
  */
 
+import type { ResourceImpactCardData } from "@/utils/resourceImpactCard";
+
 export type UniImpactKind = "sci" | "qci" | "resources";
 export type UniImpactTab = "overview" | UniImpactKind;
 export type UniImpactSort = "recent" | "old" | "cii" | "hours" | "value";
@@ -29,6 +31,59 @@ export const UNI_SOURCE_LABEL: Record<UniResourceSource, string> = {
 };
 
 export const NO_DEPARTMENT = "Department not recorded";
+export const NO_UNIVERSITY = "University not recorded";
+
+/**
+ * Whose wall it is: a university (its own students' records) or an NGO / partner organisation (the
+ * records linked to it, from students of any university). The records and tabs are the same; the
+ * grouping, the "own" resource source and the wording follow the viewer.
+ */
+export type UniWallViewer = "university" | "ngo";
+
+export type UniWallCopy = {
+    viewer: UniWallViewer;
+    tabs: { id: UniImpactTab; label: string }[];
+    sourceLabel: Record<UniResourceSource, string>;
+    /** What `department` holds: the student's department (university) or the student's university (NGO). */
+    group: string;
+    groupPlural: string;
+    noGroup: string;
+    /** Who the notes speak about: "the university" / "your organization". */
+    audience: string;
+    /** The viewer's own resource source, in tile labels: "Institution" / "Organization". */
+    ownLabel: string;
+};
+
+export const NGO_SOURCE_LABEL: Record<UniResourceSource, string> = {
+    institution: "Your organization",
+    student: "Student team",
+    external: "External contributor",
+};
+
+export function uniWallCopy(viewer: UniWallViewer = "university"): UniWallCopy {
+    if (viewer === "ngo") {
+        return {
+            viewer,
+            tabs: UNI_IMPACT_TABS.map((t) => (t.id === "overview" ? { ...t, label: "Organization overview" } : t)),
+            sourceLabel: NGO_SOURCE_LABEL,
+            group: "University",
+            groupPlural: "universities",
+            noGroup: NO_UNIVERSITY,
+            audience: "your organization",
+            ownLabel: "Organization",
+        };
+    }
+    return {
+        viewer,
+        tabs: UNI_IMPACT_TABS,
+        sourceLabel: UNI_SOURCE_LABEL,
+        group: "Department",
+        groupPlural: "departments",
+        noGroup: NO_DEPARTMENT,
+        audience: "the university",
+        ownLabel: "Institution",
+    };
+}
 
 export type UniResourceDetail = {
     source: UniResourceSource;
@@ -55,6 +110,8 @@ export type UniResourceDetail = {
     /** Public verified-report page (contributions acknowledged to this account). */
     projectUrl: string;
     certificateUrl: string;
+    /** Who the project served (the report's affected group), for the Resource Impact Card. */
+    community: string;
 };
 
 export type UniQciDetail = {
@@ -75,6 +132,8 @@ export type UniImpactRecord = {
     code: string;
     title: string;
     department: string;
+    /** The students' university, when the source names it. */
+    university?: string;
     programme: string;
     faculty: string;
     /** Named students (SCI team, a student-team resource); QCI names are never shared. */
@@ -219,6 +278,8 @@ export type UniReportDetail = {
     teamNames: string[];
     programme: string;
     yearOfStudy: string;
+    /** Who the project served: Section 2's affected group, else its primary beneficiary (and city). */
+    community: string;
     /** Section 5 entries (section6.resources). */
     resources: unknown;
 };
@@ -241,17 +302,21 @@ export function uniReportDetail(body: unknown): UniReportDetail | null {
     const s1 = rec(data.section1);
     const lead = rec(s1?.team_lead);
     const section6 = rec(data.section6);
+    const s2 = rec(data.section2);
+    const city = str(rec(data.opportunity)?.city);
+    const beneficiary = str(s2?.primary_beneficiary);
     return {
         approvedAt: uniIsoDay(data.admin_approved_at),
         teamNames: uniReportTeamNames(s1),
         programme: str(lead?.academicProgram) || str(lead?.degree),
         yearOfStudy: str(lead?.yearOfStudy) || str(lead?.year),
+        community: str(s2?.affected_group) || [beneficiary, city].filter(Boolean).join(", "),
         resources: section6?.resources ?? [],
     };
 }
 
 /** A CIEL PK-published report (award card), with its detail once loaded. */
-export function uniSciRecord(card: Loose, detail?: UniReportDetail | null): UniImpactRecord {
+export function uniSciRecord(card: Loose, detail?: UniReportDetail | null, viewer: UniWallViewer = "university"): UniImpactRecord {
     const id = str(card.id);
     const month = str(card.month);
     const date = detail?.approvedAt || uniIsoDay(card.submitted_at) || (/^\d{4}-\d{2}$/.test(month) ? `${month}-01` : "");
@@ -267,7 +332,11 @@ export function uniSciRecord(card: Loose, detail?: UniReportDetail | null): UniI
         reportId: id,
         code: str(card.public_id) || str(card.publicId) || id.slice(0, 8).toUpperCase(),
         title: str(card.project_title) || "Community Service project",
-        department: clean(card.student_programme) || clean(card.department) || NO_DEPARTMENT,
+        department:
+            viewer === "ngo"
+                ? clean(card.university) || NO_UNIVERSITY
+                : clean(card.student_programme) || clean(card.department) || NO_DEPARTMENT,
+        university: clean(card.university),
         programme: detail?.programme || clean(card.department),
         faculty: clean(card.faculty_name),
         students: names,
@@ -286,8 +355,11 @@ export function uniSciRecord(card: Loose, detail?: UniReportDetail | null): UniI
 
 /* ─────────────────────────────── Quick Community Impact ─────────────────────────────── */
 
-/** An approved QCI record (GET /partner/quick-impact/university): counts only. */
-export function uniQciRecord(r: Loose): UniImpactRecord {
+/**
+ * An approved QCI record, counts only: GET /partner/quick-impact/university (university) or
+ * GET /partner/quick-impact (an NGO named as host or partner; it carries no department or university).
+ */
+export function uniQciRecord(r: Loose, viewer: UniWallViewer = "university"): UniImpactRecord {
     const id = str(r.id);
     const partners = Array.isArray(r.partners) ? r.partners.map(str).filter(Boolean) : [];
     const host = str(r.host);
@@ -301,7 +373,8 @@ export function uniQciRecord(r: Loose): UniImpactRecord {
         reportId: "",
         code: str(r.publicId) || id.slice(0, 8).toUpperCase(),
         title: str(r.title) || "Quick Community Impact",
-        department: str(r.department) || NO_DEPARTMENT,
+        department: viewer === "ngo" ? str(r.university) || NO_UNIVERSITY : str(r.department) || NO_DEPARTMENT,
+        university: str(r.university),
         programme: "",
         faculty: "",
         students: [],
@@ -357,24 +430,48 @@ export function sameInstitution(a: string, b: string): boolean {
     return !!x && !!y && (x.includes(y) || y.includes(x));
 }
 
+/**
+ * An NGO's own name on a line: the same organisation once letters and digits are compared, or one name
+ * inside the other when the shorter is most of the longer ("Green Pakistan Foundation (GPF)"). A short
+ * word such as "Foundation" never matches.
+ */
+export function sameOrganization(a: string, b: string): boolean {
+    const x = squash(a);
+    const y = squash(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+    return long.includes(short) && short.length >= 0.6 * long.length;
+}
+
 export type UniResourceContext = {
-    /** The signed-in university's name. */
+    /** The signed-in organisation's name (the university, or the NGO / partner). */
     university: string;
-    /** The account's email: a line naming it is the institution's own contribution. */
+    /** The account's email: a line naming it is the viewer's own contribution. */
     accountEmail?: string;
     teamNames: string[];
+    viewer?: UniWallViewer;
+    /** Who the project served (UniReportDetail.community). */
+    community?: string;
 };
 
-/** The outside side of a line: this institution (its type and name, or the account's email) or someone else. */
+/**
+ * The outside side of a line: the viewer itself or someone else. A university is its own source when the
+ * line is of an institution type in its name (or unnamed); an NGO when the line names it, whatever the type.
+ * The account's email on the line counts for both.
+ */
 function outsideParty(row: Loose, ctx: UniResourceContext): { source: UniResourceSource; sourceType: string; contributor: string } {
     const sources = (Array.isArray(row.sources) ? row.sources : [row.sources, row.source]).map(str).filter(Boolean);
     const sourceType = sources.find((s) => !TEAM_SOURCES.includes(s)) || "";
     const org = str(row.contributor_org);
     const person = str(row.contributor_name);
     const email = str(row.contributor_email).toLowerCase();
+    const ngo = ctx.viewer === "ngo";
     const ownEmail = !!ctx.accountEmail && !!email && email === ctx.accountEmail.trim().toLowerCase();
-    const ownType = INSTITUTION_SOURCES.includes(sourceType) && (!org || !ctx.university || sameInstitution(org, ctx.university));
-    if (ownEmail || ownType) return { source: "institution", sourceType, contributor: org || ctx.university || "University" };
+    const ownType = ngo
+        ? !!org && !!ctx.university && sameOrganization(org, ctx.university)
+        : INSTITUTION_SOURCES.includes(sourceType) && (!org || !ctx.university || sameInstitution(org, ctx.university));
+    if (ownEmail || ownType) return { source: "institution", sourceType, contributor: org || ctx.university || (ngo ? "Your organization" : "University") };
     return { source: "external", sourceType, contributor: org || person || sourceType || "Outside contributor" };
 }
 
@@ -424,6 +521,7 @@ export function uniResourceRecords(sci: UniImpactRecord, resources: unknown, ctx
                 code: `${sci.code}-R${index + 1}${split ? (student ? "S" : "C") : ""}`,
                 title: str(row.purpose) || (type ? `${type} for ${sci.title}` : `Resource for ${sci.title}`),
                 department: sci.department,
+                university: sci.university,
                 programme: sci.programme,
                 faculty: sci.faculty,
                 students: student ? ctx.teamNames : [],
@@ -456,6 +554,7 @@ export function uniResourceRecords(sci: UniImpactRecord, resources: unknown, ctx
                     linkedTitle: sci.title,
                     projectUrl: "",
                     certificateUrl: "",
+                    community: ctx.community ?? "",
                 },
             });
         }
@@ -464,11 +563,11 @@ export function uniResourceRecords(sci: UniImpactRecord, resources: unknown, ctx
 }
 
 /**
- * A contribution acknowledged to this university's own account (GET /contributions/me) on a project
- * outside its award-cards (another institution's students). Projects on this wall already carry the
- * line through their Section 5, so the page leaves those out.
+ * A contribution acknowledged to the viewer's own account (GET /contributions/me) on a project outside
+ * its award-cards (another institution's students, a project the NGO is not partner on). Projects on this
+ * wall already carry the line through their Section 5, so the page leaves those out.
  */
-export function uniContributionRecord(item: Loose, university: string): UniImpactRecord {
+export function uniContributionRecord(item: Loose, university: string, viewer: UniWallViewer = "university"): UniImpactRecord {
     const id = str(item.id);
     const card = rec(item.card);
     const unit = str(item.unit);
@@ -487,7 +586,11 @@ export function uniContributionRecord(item: Loose, university: string): UniImpac
         reportId: str(card?.id),
         code: str(item.certificate_code) || id.slice(0, 8).toUpperCase(),
         title: str(item.purpose) || (type ? `${type} for ${project}` : `Contribution to ${project}`),
-        department: clean(card?.student_programme) || clean(card?.department) || NO_DEPARTMENT,
+        department:
+            viewer === "ngo"
+                ? clean(card?.university) || NO_UNIVERSITY
+                : clean(card?.student_programme) || clean(card?.department) || NO_DEPARTMENT,
+        university: clean(card?.university),
         programme: clean(card?.department),
         faculty: clean(card?.faculty_name),
         students: [],
@@ -503,14 +606,14 @@ export function uniContributionRecord(item: Loose, university: string): UniImpac
         summary: str(item.purpose),
         resource: {
             source: "institution",
-            sourceType: sources.find((s) => !TEAM_SOURCES.includes(s)) || "University / Institution",
+            sourceType: sources.find((s) => !TEAM_SOURCES.includes(s)) || (viewer === "ngo" ? "" : "University / Institution"),
             kind: cash ? "Cash" : "In-kind",
             type,
             amount,
             unit,
             cashPkr: cash && unit.toUpperCase() === "PKR" && amountN != null && amountN > 0 ? amountN : null,
             valuePkr: !cash && value != null && value > 0 ? value : null,
-            contributor: str(item.contributor_name) || university || "University",
+            contributor: str(item.contributor_name) || university || (viewer === "ngo" ? "Your organization" : "University"),
             joint: false,
             purpose: str(item.purpose),
             verification: Array.isArray(item.verification) ? item.verification.map(str).filter(Boolean) : [],
@@ -520,6 +623,7 @@ export function uniContributionRecord(item: Loose, university: string): UniImpac
             linkedTitle: project,
             projectUrl: str(item.report_verify_url),
             certificateUrl: str(item.certificate_url),
+            community: "",
         },
     };
 }
@@ -550,7 +654,12 @@ export function uniYears(records: UniImpactRecord[], tab: UniImpactTab): string[
 }
 
 /** Choices for each select of the Advanced filters dialog, from the open tab's records. */
-export function uniFilterOptions(records: UniImpactRecord[], tab: UniImpactTab): Record<UniAdvancedKey, { value: string; label: string }[]> {
+export function uniFilterOptions(
+    records: UniImpactRecord[],
+    tab: UniImpactTab,
+    viewer: UniWallViewer = "university",
+): Record<UniAdvancedKey, { value: string; label: string }[]> {
+    const sourceLabel = uniWallCopy(viewer).sourceLabel;
     const list = records.filter((r) => inUniTab(r, tab));
     const plain = (values: Iterable<string>) => sorted(values).map((v) => ({ value: v, label: v }));
     const semesters = [...new Set(list.map((r) => r.semester).filter(Boolean))].sort((a, b) => {
@@ -568,7 +677,7 @@ export function uniFilterOptions(records: UniImpactRecord[], tab: UniImpactTab):
         yearOfStudy: plain(list.map((r) => r.yearOfStudy)),
         partner: plain(list.flatMap((r) => [r.partner, ...(r.qci?.partners ?? [])])),
         sdg: Array.from({ length: 17 }, (_, i) => ({ value: String(i + 1), label: `SDG ${i + 1}` })),
-        source: sources.map((s) => ({ value: s, label: UNI_SOURCE_LABEL[s] })),
+        source: sources.map((s) => ({ value: s, label: sourceLabel[s] })),
         resourceKind: (["Cash", "In-kind"] as const).filter((k) => list.some((r) => r.resource?.kind === k)).map((k) => ({ value: k, label: k })),
         from: [],
         to: [],
@@ -577,13 +686,18 @@ export function uniFilterOptions(records: UniImpactRecord[], tab: UniImpactTab):
 }
 
 /** Active advanced filters, for the chips under the search bar (only those the open tab offers). */
-export function uniActiveAdvanced(f: UniImpactFilters, tab: UniImpactTab): { key: UniAdvancedKey; label: string; value: string }[] {
+export function uniActiveAdvanced(
+    f: UniImpactFilters,
+    tab: UniImpactTab,
+    viewer: UniWallViewer = "university",
+): { key: UniAdvancedKey; label: string; value: string }[] {
+    const sourceLabel = uniWallCopy(viewer).sourceLabel;
     return uniAdvancedFiltersFor(tab)
         .filter(({ key }) => f[key])
         .map(({ key, label }) => ({
             key,
             label,
-            value: key === "source" ? UNI_SOURCE_LABEL[f.source as UniResourceSource] || f.source : key === "sdg" ? `SDG ${f.sdg}` : f[key],
+            value: key === "source" ? sourceLabel[f.source as UniResourceSource] || f.source : key === "sdg" ? `SDG ${f.sdg}` : f[key],
         }));
 }
 
@@ -666,7 +780,13 @@ function qciStudents(qci: UniImpactRecord[], totals: UniQciStudentTotals): { val
 }
 
 /** The tiles for a tab, from the records the filters left (Resources and Overview show eight). */
-export function uniImpactMetrics(list: UniImpactRecord[], tab: UniImpactTab, totals: UniQciStudentTotals): UniMetric[] {
+export function uniImpactMetrics(
+    list: UniImpactRecord[],
+    tab: UniImpactTab,
+    totals: UniQciStudentTotals,
+    viewer: UniWallViewer = "university",
+): UniMetric[] {
+    const own = uniWallCopy(viewer).ownLabel;
     const sci = list.filter((r) => r.kind === "sci");
     const qci = list.filter((r) => r.kind === "qci");
     const res = list.filter((r) => r.kind === "resources");
@@ -700,11 +820,11 @@ export function uniImpactMetrics(list: UniImpactRecord[], tab: UniImpactTab, tot
     if (tab === "resources") {
         const valued = res.filter((r) => r.resource?.kind === "In-kind");
         return [
-            { label: "Institution cash", value: uniFormatPkr(cash(by("institution"))), note: "Verified PKR" },
+            { label: `${own} cash`, value: uniFormatPkr(cash(by("institution"))), note: "Verified PKR" },
             { label: "Student cash", value: uniFormatPkr(cash(by("student"))), note: "Student teams' own funds" },
             { label: "External cash", value: uniFormatPkr(cash(by("external"))), note: "Partners, donors and sponsors" },
             { label: "Verified contributions", value: String(res.length), note: "Published Section 5 lines" },
-            { label: "Institution in-kind (est.)", value: uniFormatPkr(inKind(by("institution"))), note: "Valued items only" },
+            { label: `${own} in-kind (est.)`, value: uniFormatPkr(inKind(by("institution"))), note: "Valued items only" },
             { label: "Student in-kind (est.)", value: uniFormatPkr(inKind(by("student"))), note: "Valued items only" },
             { label: "External in-kind (est.)", value: uniFormatPkr(inKind(by("external"))), note: "Valued items only" },
             { label: "Unvalued in-kind records", value: String(valued.filter((r) => r.resource?.valuePkr == null).length), note: "No PKR estimate given" },
@@ -712,12 +832,16 @@ export function uniImpactMetrics(list: UniImpactRecord[], tab: UniImpactTab, tot
     }
     const st = qciStudents(qci, totals);
     const partners = new Set(list.filter((r) => r.kind !== "resources").flatMap((r) => [r.partner, ...(r.qci?.partners ?? [])]).filter(Boolean));
+    // An NGO is the partner on its own records: count the students' universities instead.
+    const universities = new Set(list.filter((r) => r.kind !== "resources" && r.department !== NO_UNIVERSITY).map((r) => r.department));
     return [
         { label: "SCI projects", value: String(sci.length), note: "Published structured packages" },
         { label: "QCI activities", value: String(qci.length), note: "Verified quick activities" },
         { label: "Verified hours", value: hoursText(hours(list)), note: "SCI + QCI participation" },
         { label: "Student participants", value: String(sciStudents + st.value), note: "SCI named + QCI credited (may overlap)" },
-        { label: "Partner organisations", value: String(partners.size), note: "Hosts and partners" },
+        viewer === "ngo"
+            ? { label: "Universities", value: String(universities.size), note: "Students' institutions (SCI)" }
+            : { label: "Partner organisations", value: String(partners.size), note: "Hosts and partners" },
         { label: "SDGs addressed", value: String(sdgs(list)), note: "Distinct goals" },
         { label: "Cash deployed", value: uniFormatPkr(cash(res)), note: "Verified PKR, every source" },
         { label: "In-kind value (est.)", value: uniFormatPkr(inKind(res)), note: "Valued items only" },
@@ -728,6 +852,32 @@ export function uniImpactMetrics(list: UniImpactRecord[], tab: UniImpactTab, tot
 export function uniResourceAmountText(r: UniResourceDetail): string {
     if (r.cashPkr != null) return uniFormatPkr(r.cashPkr);
     return [r.amount, r.unit].filter(Boolean).join(" ") || r.type || "Contribution";
+}
+
+/** The Resource Impact Card for a resource record (null for SCI / QCI). */
+export function uniResourceCardData(r: UniImpactRecord, viewer: UniWallViewer = "university"): ResourceImpactCardData | null {
+    const res = r.resource;
+    if (!res) return null;
+    const description = res.purpose || res.type || "Resource";
+    const typeLine = [
+        res.type && res.type !== description ? res.type : res.kind,
+        res.sourceType || uniWallCopy(viewer).sourceLabel[res.source],
+        res.joint ? "with the student team" : "",
+        res.kind === "In-kind" && res.valuePkr != null ? `est. ${uniFormatPkr(res.valuePkr)}` : "",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    return {
+        contributor: res.contributor,
+        amount: uniResourceAmountText(res),
+        description,
+        typeLine,
+        project: res.linkedTitle,
+        university: r.university || "",
+        community: res.community,
+        date: r.date,
+        reference: r.code,
+    };
 }
 
 /* ─────────────────────────────── Export, NEW markers ─────────────────────────────── */
@@ -764,7 +914,9 @@ export const UNI_CSV_HEADER = [
     "Linked package",
 ];
 
-export function uniImpactCsv(list: UniImpactRecord[]): string {
+export function uniImpactCsv(list: UniImpactRecord[], viewer: UniWallViewer = "university"): string {
+    const copy = uniWallCopy(viewer);
+    const header = UNI_CSV_HEADER.map((h) => (h === "Department" ? copy.group : h));
     const rows = list.map((r) => [
         r.code,
         UNI_KIND_SHORT[r.kind],
@@ -780,7 +932,7 @@ export function uniImpactCsv(list: UniImpactRecord[]): string {
         r.semester,
         r.hours ?? "",
         r.cii ?? "",
-        r.resource ? UNI_SOURCE_LABEL[r.resource.source] : "",
+        r.resource ? copy.sourceLabel[r.resource.source] : "",
         r.resource?.contributor ?? "",
         r.resource ? [r.resource.kind, r.resource.type].filter(Boolean).join(" · ") : "",
         r.resource?.amount ?? "",
@@ -789,7 +941,7 @@ export function uniImpactCsv(list: UniImpactRecord[]): string {
         r.resource?.valuePkr ?? "",
         r.resource ? r.resource.linkedCode || r.resource.linkedTitle : "",
     ]);
-    return [UNI_CSV_HEADER, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
+    return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 /**

@@ -16,9 +16,9 @@ import { CII_L6_PENDING_LABEL, isCiiL6Pending, pickCiiV45DisplayBadgeName, pickC
 import { displayOrganizationName } from "@/utils/displayOrganizationName";
 import { QuickImpactViewer } from "@/components/ciel/community-service/quick-work/QuickImpactFlashcard";
 import { MY_CONTRIBUTIONS_API, type MyContributionItem } from "@/components/ciel/MyResourceContributions";
+import { ResourceCardModal } from "@/components/ciel/community-service/ResourceImpactCard";
+import { reportCommunitySupported } from "@/utils/resourceImpactCard";
 import {
-    ContributionDetailModal,
-    TeamResourceModal,
     ImpactFiltersModal,
     ImpactMetrics,
     ImpactNotificationsModal,
@@ -49,6 +49,7 @@ import {
     qciImpactRecord,
     reportTeamNames,
     resourceImpactRecord,
+    studentResourceCardData,
     teamResourceRecords,
     sciImpactRecord,
     sortImpactRecords,
@@ -752,10 +753,9 @@ export default function CommunityImpactWall(_props: {
     const [sort, setSort] = useState<ImpactWallSort>("recent");
     const [modal, setModal] = useState<null | "filters" | "notifications" | "pending">(null);
     const [qciOpen, setQciOpen] = useState<{ log: QuickWorkLog; view: "flash" | "certificate" } | null>(null);
-    const [contributionOpen, setContributionOpen] = useState<MyContributionItem | null>(null);
-    const [teamResourceOpen, setTeamResourceOpen] = useState<ImpactWallRecord | null>(null);
+    const [resourceOpen, setResourceOpen] = useState<ImpactWallRecord | null>(null);
     /** Section 5 resources + team names of each published report, by report id (from the report detail). */
-    const [teamProjects, setTeamProjects] = useState<Map<string, { resources: unknown; teamNames: string[] }>>(() => new Map());
+    const [teamProjects, setTeamProjects] = useState<Map<string, { resources: unknown; teamNames: string[]; community: string }>>(() => new Map());
     const [teamState, setTeamState] = useState<LoadState>("loading");
     const teamFetched = useRef(new Set<string>());
     /** Record keys already seen; undefined until read, null when there is no list yet (nothing is NEW). */
@@ -834,7 +834,13 @@ export default function CommunityImpactWall(_props: {
                     const body = (await res.json()) as Record<string, unknown> | null;
                     const data = (body && typeof body.data === "object" && body.data ? body.data : body) as Record<string, unknown> | null;
                     const section6 = data?.section6 as { resources?: unknown } | null | undefined;
-                    return { id: r.id, ok: true as const, resources: section6?.resources ?? [], teamNames: reportTeamNames(data?.section1) };
+                    return {
+                        id: r.id,
+                        ok: true as const,
+                        resources: section6?.resources ?? [],
+                        teamNames: reportTeamNames(data?.section1),
+                        community: reportCommunitySupported(data),
+                    };
                 } catch {
                     teamFetched.current.delete(r.id);
                     return { id: r.id, ok: false as const };
@@ -844,7 +850,7 @@ export default function CommunityImpactWall(_props: {
             if (results.length) {
                 setTeamProjects((prev) => {
                     const next = new Map(prev);
-                    for (const x of results) if (x.ok) next.set(x.id, { resources: x.resources, teamNames: x.teamNames });
+                    for (const x of results) if (x.ok) next.set(x.id, { resources: x.resources, teamNames: x.teamNames, community: x.community });
                     return next;
                 });
             }
@@ -859,7 +865,6 @@ export default function CommunityImpactWall(_props: {
         return map;
     }, [rows]);
     const qciByKey = useMemo(() => new Map(qciLogs.map((l) => [`qci:${l.id}`, l])), [qciLogs]);
-    const contributionByKey = useMemo(() => new Map(contributions.map((c) => [`resources:${c.id}`, c])), [contributions]);
 
     const records = useMemo<ImpactWallRecord[]>(() => {
         const viewerId = viewer?.id ?? null;
@@ -868,10 +873,13 @@ export default function CommunityImpactWall(_props: {
             return sciImpactRecord(r as unknown as Record<string, unknown>, { viewerId, cii, recognition: wallBadgeName(r, cii) });
         });
         const sciByReport = new Map(sci.map((r) => [r.id, r]));
+        const rowById = new Map(rows.map((r) => [r.id, r]));
         const sciKeyByOpportunity = new Map(rows.filter((r) => r.opportunity_id).map((r) => [String(r.opportunity_id), `sci:${r.id}`]));
         const team = [...teamProjects].flatMap(([id, p]) => {
             const project = sciByReport.get(id);
-            return project ? teamResourceRecords({ sci: project, resources: p.resources, teamNames: p.teamNames }) : [];
+            return project
+                ? teamResourceRecords({ sci: project, resources: p.resources, teamNames: p.teamNames, university: rowById.get(id)?.university, community: p.community })
+                : [];
         });
         return [
             ...sci,
@@ -955,6 +963,8 @@ export default function CommunityImpactWall(_props: {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
+    const resourceOpenCard = resourceOpen ? studentResourceCardData(resourceOpen) : null;
+
     const openLinked = (r: ImpactWallRecord) => {
         const target = r.resource?.linkedKey ? recordByKey.get(r.resource.linkedKey) : undefined;
         if (target) goToRecord(target);
@@ -1031,51 +1041,21 @@ export default function CommunityImpactWall(_props: {
                 ),
             };
         }
-        if (r.resource?.by === "team") {
-            return {
-                primary: (
-                    <button
-                        type="button"
-                        className={primaryCls}
-                        onClick={() => {
-                            markRead([r.key]);
-                            setTeamResourceOpen(r);
-                        }}
-                    >
-                        View contribution →
-                    </button>
-                ),
-                secondary: (
-                    <button type="button" className={ghostBtn} onClick={() => openLinked(r)}>
-                        Show project
-                    </button>
-                ),
-            };
-        }
-        const item = contributionByKey.get(r.key);
+        // Resources: the card's own "View contribution" only (the modal links the project and acknowledgement).
         return {
             primary: (
                 <button
                     type="button"
                     className={primaryCls}
                     onClick={() => {
-                        if (!item) return;
                         markRead([r.key]);
-                        setContributionOpen(item);
+                        setResourceOpen(r);
                     }}
                 >
                     View contribution →
                 </button>
             ),
-            secondary: r.resource?.certificateUrl ? (
-                <a href={r.resource.certificateUrl} target="_blank" rel="noopener noreferrer" className={ghostBtn} onClick={() => markRead([r.key])}>
-                    Acknowledgement
-                </a>
-            ) : (
-                <button type="button" className={ghostBtn} onClick={() => toast.message("Acknowledgement is not available yet")}>
-                    Acknowledgement
-                </button>
-            ),
+            secondary: null,
         };
     };
 
@@ -1330,20 +1310,26 @@ export default function CommunityImpactWall(_props: {
                 />
             ) : null}
             {modal === "pending" ? <PendingContributionsModal pending={pending} onClose={() => setModal(null)} /> : null}
-            {contributionOpen ? <ContributionDetailModal item={contributionOpen} onClose={() => setContributionOpen(null)} /> : null}
-            {teamResourceOpen ? (
-                <TeamResourceModal
-                    record={teamResourceOpen}
-                    packageHref={(() => {
-                        const row = teamResourceOpen.resource?.linkedKey ? sciRows.get(teamResourceOpen.resource.linkedKey) : undefined;
-                        return studentImpactPackageHref(row?.project_id || row?.opportunity_id, "package", { from: "wall" });
-                    })()}
-                    onOpenLinked={() => {
-                        const r = teamResourceOpen;
-                        setTeamResourceOpen(null);
-                        openLinked(r);
-                    }}
-                    onClose={() => setTeamResourceOpen(null)}
+            {resourceOpen && resourceOpenCard ? (
+                <ResourceCardModal
+                    title={resourceOpen.title}
+                    data={resourceOpenCard}
+                    note={
+                        resourceOpen.resource?.by === "team"
+                            ? "From Section 5 of the published report. Team resources are credited to the whole team, as the report shows; they do not add attendance hours, CII scores or rankings."
+                            : "Verified donations are recognised on their own: they do not earn attendance hours, CII scores or SCI/QCI rankings."
+                    }
+                    onOpenLinked={
+                        resourceOpen.resource?.linkedKey && recordByKey.has(resourceOpen.resource.linkedKey)
+                            ? () => {
+                                  const r = resourceOpen;
+                                  setResourceOpen(null);
+                                  openLinked(r);
+                              }
+                            : undefined
+                    }
+                    projectUrl={resourceOpen.resource?.projectUrl}
+                    onClose={() => setResourceOpen(null)}
                 />
             ) : null}
             {qciOpen ? <QuickImpactViewer log={qciOpen.log} initialView={qciOpen.view} onClose={() => setQciOpen(null)} /> : null}

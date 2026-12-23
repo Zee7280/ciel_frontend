@@ -149,7 +149,6 @@ test("admin, partner, NGO and university walls use the filtered wall with their 
     for (const [page, audience] of [
         ["src/app/dashboard/admin/community-service/page.tsx", "admin"],
         ["src/app/dashboard/partner/community-service/PartnerCommunityServiceHub.tsx", "partner"],
-        ["src/app/dashboard/partner/community-service/NgoCommunityServiceHub.tsx", "partner"],
     ]) {
         const src = read(page);
         assert.match(src, /import FilteredImpactWall from "@\/components\/ciel\/community-service\/FilteredImpactWall";/, page);
@@ -160,8 +159,14 @@ test("admin, partner, NGO and university walls use the filtered wall with their 
     const uni = read("src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx");
     assert.match(uni, /import UniversityImpactWall from "@\/components\/ciel\/community-service\/UniversityImpactWall";/);
     assert.match(uni, /<UniversityImpactWall orgName=\{orgName\} cards=\{deckCards\} cardsLoading=\{loading\} \/>/);
+    // NGO: the same wall over the records linked to the organization.
+    const ngo = read("src/app/dashboard/partner/community-service/NgoCommunityServiceHub.tsx");
+    assert.match(ngo, /import NgoImpactWall from "@\/components\/ciel\/community-service\/NgoImpactWall";/);
+    assert.match(ngo, /<NgoImpactWall orgName=\{orgName\} cards=\{deckCards\} cardsLoading=\{loading\} \/>/);
+    assert.doesNotMatch(ngo, /FilteredImpactWall|QuickImpactPartnerWall/);
+    assert.match(read("src/components/ciel/community-service/NgoImpactWall.tsx"), /<OrgImpactWall viewer="ngo" \{\.\.\.props\} \/>/);
     const uniWall = read("src/components/ciel/community-service/UniversityImpactWall.tsx");
-    for (const needle of ["UNI_QCI_ENDPOINT", "MY_CONTRIBUTIONS_API", "/api/v1/partner/reports/", "uniResourceRecords(s, d.resources", "<UniPrintLayer", "?package=1"]) {
+    for (const needle of ["UNI_QCI_ENDPOINT", "NGO_QCI_ENDPOINT = \"/api/v1/partner/quick-impact\"", "MY_CONTRIBUTIONS_API", "/api/v1/partner/reports/", "uniResourceRecords(s, d.resources", "<UniPrintLayer", "?package=1"]) {
         assert.ok(uniWall.includes(needle), needle);
     }
     const wall = read("src/components/ciel/community-service/FilteredImpactWall.tsx");

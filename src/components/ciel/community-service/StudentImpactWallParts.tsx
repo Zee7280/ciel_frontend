@@ -1,10 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
-import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
-import { ContributionStrip, type MyContributionItem } from "@/components/ciel/MyResourceContributions";
 import {
     EMPTY_IMPACT_FILTERS,
     IMPACT_WALL_TABS,
@@ -261,58 +258,6 @@ function LinkedProject({ resource, onOpenLinked }: { resource: ImpactWallRecord[
     return <div className={box}>{label}</div>;
 }
 
-/** A student-team resource: what was given, who it is credited to and the project it went to. */
-export function TeamResourceModal({
-    record,
-    packageHref,
-    onOpenLinked,
-    onClose,
-}: {
-    record: ImpactWallRecord;
-    packageHref: string | null;
-    onOpenLinked: () => void;
-    onClose: () => void;
-}) {
-    const res = record.resource;
-    if (!res) return null;
-    const rows: [string, string][] = [
-        ["What", res.type || "Resource"],
-        ["How much", resourceAmountText(res)],
-        ["What it made possible", res.purpose || "—"],
-        ["Contributed by", res.joint ? "The student team with an outside contributor" : "The student team"],
-        ["Credited to", res.creditedTo.join(", ") || "The student team"],
-        ["Project", res.project],
-        ["Verified / published", fmtDay(record.date)],
-        ["Record", record.code],
-    ];
-    return (
-        <ImpactModal title={record.title} onClose={onClose}>
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2">
-                {rows.map(([k, v]) => (
-                    <div key={k} className="min-w-0">
-                        <dt className="text-[12px] text-[#657b81]">{k}</dt>
-                        <dd className="break-words text-[14px] font-semibold text-[#16383e]">{v}</dd>
-                    </div>
-                ))}
-            </dl>
-            <p className="mt-3 text-[12px] text-[#657b81]">
-                From Section 5 of the published report. Team resources are credited to the whole team, as the report shows; they do
-                not add attendance hours, CII scores or rankings.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-                {packageHref ? (
-                    <Link href={packageHref} className={primaryActionClass("resources")}>
-                        View project package →
-                    </Link>
-                ) : null}
-                <button type="button" className={ghostBtn} onClick={onOpenLinked}>
-                    Show project on my wall
-                </button>
-            </div>
-        </ImpactModal>
-    );
-}
-
 /** Solid card button in the record's colour (link or button). */
 export function primaryActionClass(kind: ImpactKind): string {
     return `flex-1 whitespace-nowrap rounded-[9px] border px-3.5 py-2.5 text-center text-[13px] font-semibold text-white hover:opacity-95 focus-visible:outline-[3px] focus-visible:outline-[#61bbab] ${
@@ -519,29 +464,6 @@ export function PendingContributionsModal({ pending, onClose }: { pending: Pendi
                     No contributions are waiting for verification.
                 </p>
             )}
-        </ImpactModal>
-    );
-}
-
-/** A verified contribution: the project's flashcard (while live) with what this account gave and its certificate. */
-export function ContributionDetailModal({ item, onClose }: { item: MyContributionItem; onClose: () => void }) {
-    return (
-        <ImpactModal title={item.project_title || "Resource contribution"} onClose={onClose} wide>
-            <p className="mb-3 text-[13px] text-[#657b81]">
-                {[item.partner_name, item.lead_name ? `Led by ${item.lead_name}` : "", item.verified_at ? `Verified ${fmtDay(item.verified_at.slice(0, 10))}` : ""]
-                    .filter(Boolean)
-                    .join(" · ")}
-            </p>
-            {item.card ? (
-                <div className="mx-auto max-w-[420px]">
-                    <CommunityFlashCard card={item.card} href={item.report_verify_url || undefined} actions={<ContributionStrip item={item} />} />
-                </div>
-            ) : (
-                <ContributionStrip item={item} />
-            )}
-            <p className="mt-3 text-[12px] text-[#657b81]">
-                Verified donations are recognised on their own: they do not earn attendance hours, CII scores or SCI/QCI rankings.
-            </p>
         </ImpactModal>
     );
 }
