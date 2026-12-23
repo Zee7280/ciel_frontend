@@ -1,31 +1,16 @@
 import { pickVisibilityBucket } from "@/utils/opportunityListing";
-import { departmentScopeLabel, departmentScopeMatch } from "@/utils/universityData";
+import { departmentScopeLabel, departmentScopeMatch, universityNamesLooselyMatch } from "@/utils/universityData";
 
 function normUni(value: unknown): string {
     if (typeof value !== "string") return "";
     return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-function foldUni(value: unknown): string {
-    if (typeof value !== "string") return "";
-    return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-/** Same institution despite spelling/punctuation or an abbreviation ("BNU" ↔ "Beaconhouse National
- * University (BNU)"). Mirrors ciel_backend's universityNamesMatch so the page never blocks a student the
- * API would accept, or vice versa. */
+/** Same institution despite spelling/punctuation or an abbreviation ("BNU", "Beaconhouse National
+ * University" ↔ "Beaconhouse National University (BNU)"). Mirrors ciel_backend's universityNamesMatch so
+ * the page never blocks a student the API would accept, or vice versa. */
 export function universityNamesMatch(a: unknown, b: unknown): boolean {
-    const fa = foldUni(a);
-    const fb = foldUni(b);
-    if (!fa || !fb) return false;
-    if (fa === fb) return true;
-    const abbr = (v: unknown) => {
-        const m = typeof v === "string" ? v.match(/\(([^()]{2,12})\)\s*$/) : null;
-        return m ? foldUni(m[1]) : "";
-    };
-    const abbrA = abbr(a);
-    const abbrB = abbr(b);
-    return (!!abbrA && abbrA === fb) || (!!abbrB && abbrB === fa);
+    return universityNamesLooselyMatch(a, b);
 }
 
 function participationScope(raw: Record<string, unknown>): Record<string, unknown> | null {

@@ -535,17 +535,31 @@ export function isLinkableUniversityName(name: unknown): boolean {
     });
 }
 
-/** Same institution despite spelling, or a listed abbreviation of the full name (backend `universityNamesMatch`). */
+/**
+ * Same institution despite spelling, the listed abbreviation of a full name ("BNU" ↔
+ * "Beaconhouse National University (BNU)"), or the full name typed without that abbreviation
+ * ("Beaconhouse National University"). A bracket counts as an abbreviation only with two or more
+ * capitals, so "UET (Lahore)" is not "UET". Mirrors ciel_backend `universityNamesMatch`.
+ */
 export function universityNamesLooselyMatch(a: unknown, b: unknown): boolean {
-    const fa = foldUniversityName(String(a ?? ""));
-    const fb = foldUniversityName(String(b ?? ""));
+    const fa = foldUniversityName(typeof a === "string" ? a : "");
+    const fb = foldUniversityName(typeof b === "string" ? b : "");
     if (!fa || !fb) return false;
     if (fa === fb) return true;
-    const abbr = (name: string) => {
-        const m = name.match(/\(([^()]{2,12})\)\s*$/);
+    const bracket = (name: unknown) => (typeof name === "string" ? name.match(/\(([^()]{2,12})\)\s*$/) : null);
+    const abbr = (name: unknown) => {
+        const m = bracket(name);
         return m ? foldUniversityName(m[1]) : "";
     };
-    const aa = abbr(String(a ?? ""));
-    const ab = abbr(String(b ?? ""));
-    return (!!aa && aa === fb) || (!!ab && ab === fa);
+    const withoutAbbr = (name: unknown) => {
+        const m = bracket(name);
+        if (!m || (m[1].match(/[A-Z]/g) ?? []).length < 2) return "";
+        return foldUniversityName((name as string).slice(0, m.index));
+    };
+    const aa = abbr(a);
+    const ab = abbr(b);
+    if ((!!aa && aa === fb) || (!!ab && ab === fa)) return true;
+    const ba = withoutAbbr(a);
+    const bb = withoutAbbr(b);
+    return (!!ba && ba === fb) || (!!bb && bb === fa);
 }
