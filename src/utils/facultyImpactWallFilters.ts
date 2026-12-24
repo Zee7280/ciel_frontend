@@ -39,6 +39,8 @@ export type WallItem = {
     /** Resources only: verified PKR cash and the contributor's PKR estimate of an in-kind item. */
     cashPkr?: number | null;
     valuePkr?: number | null;
+    /** Resources only: the project the contribution went to (its code, title or report id). */
+    projectRef?: string | null;
 };
 
 export type WallTab = "all" | WallKind;
@@ -50,7 +52,7 @@ export const WALL_TABS: { id: WallTab; label: string }[] = [
     { id: "coursework", label: "Coursework" },
     { id: "fyp", label: "FYP / Thesis" },
     { id: "startup", label: "Startup / Business" },
-    { id: "resources", label: "Resources deployed" },
+    { id: "resources", label: "Resource Contributions" },
 ];
 
 export const WALL_KIND_LABEL: Record<WallKind, string> = {
@@ -59,7 +61,7 @@ export const WALL_KIND_LABEL: Record<WallKind, string> = {
     coursework: "Coursework",
     fyp: "FYP / Thesis",
     startup: "Startup / Business",
-    resources: "Resources deployed",
+    resources: "Resource contributions",
 };
 
 export function parseWallTab(raw: string | null | undefined): WallTab {
@@ -350,9 +352,10 @@ export function wallItemFromStartup(entry: Rec): WallItem {
 }
 
 /**
- * A resource a supervised Community Service project deployed (a university wall resource record:
- * report Section 5 line or an acknowledged contribution). It takes the project's students, academic
- * fields and dates from `project` (that project's wall item) when the project is on this wall.
+ * A resource the faculty member contributed (a university wall resource record: a report Section 5
+ * line naming their email, or a contribution acknowledged to their account). It takes the project's
+ * students, academic fields and dates from `project` (that project's wall item) when the project is
+ * on this wall.
  */
 export function wallItemFromResource(record: Rec, project: WallItem | null = null): WallItem {
     const res = obj(record.resource);
@@ -382,6 +385,7 @@ export function wallItemFromResource(record: Rec, project: WallItem | null = nul
         ranked: null,
         cashPkr: pkr(res.cashPkr),
         valuePkr: pkr(res.valuePkr),
+        projectRef: str(res.linkedCode) || str(res.linkedTitle) || str(record.reportId) || null,
     };
 }
 
@@ -659,10 +663,10 @@ export function wallMetrics(items: ReadonlyArray<WallItem>, tab: WallTab): WallM
     if (tab === "resources") {
         const rows = of("resources");
         return [
-            { label: "Resource records", value: String(rows.length) },
+            { label: "Resource contributions", value: String(rows.length) },
             { label: "Verified cash", value: formatPkr(rows.reduce((n, i) => n + (i.cashPkr ?? 0), 0)) },
             { label: "In-kind (est.)", value: formatPkr(rows.reduce((n, i) => n + (i.valuePkr ?? 0), 0)) },
-            { label: "Contributors", value: String(new Set(rows.flatMap((i) => i.partners.map((p) => p.toLowerCase()))).size) },
+            { label: "Projects supported", value: String(new Set(rows.map((i) => i.projectRef).filter(Boolean)).size) },
         ];
     }
     if (tab !== "all") {
@@ -678,7 +682,7 @@ export function wallMetrics(items: ReadonlyArray<WallItem>, tab: WallTab): WallM
         { label: "Community Service projects", value: String(community.length) },
         { label: "QCI activities", value: String(qci.length) },
         { label: "Academic & venture records", value: String(of("coursework").length + of("fyp").length + of("startup").length) },
-        { label: "Resources deployed", value: String(of("resources").length) },
+        { label: "Resource contributions", value: String(of("resources").length) },
         { label: "Verified record hours", value: hours(items) },
         { label: "Unique students", value: students(items) },
         { label: "Average CII", value: avgCii(community) },

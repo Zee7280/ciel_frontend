@@ -38,8 +38,8 @@ export const FACULTY_SOURCE_LABEL: Record<UniResourceSource, string> = {
     external: "External contributor",
 };
 
-/** An own acknowledged contribution (GET /contributions/me), not a report's Section 5 line. */
-export const isOwnContribution = (r: UniImpactRecord) => r.key.startsWith("resources:ack:");
+/** The faculty member's own contribution: acknowledged to their account (GET /contributions/me) or a Section 5 line naming their email. */
+export const isOwnContribution = (r: UniImpactRecord) => r.key.startsWith("resources:ack:") || r.resource?.byAccount === true;
 
 /** Button colours of the academic pathways (written out so Tailwind generates them). */
 const ACADEMIC_BUTTON: Record<"coursework" | "fyp" | "startup", string> = {
