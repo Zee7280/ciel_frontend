@@ -112,6 +112,8 @@ export type UniResourceDetail = {
     certificateUrl: string;
     /** Who the project served (the report's affected group), for the Resource Impact Card. */
     community: string;
+    /** The report line names the signed-in account's email: the viewer's own contribution. */
+    byAccount?: boolean;
 };
 
 export type UniQciDetail = {
@@ -460,7 +462,7 @@ export type UniResourceContext = {
  * line is of an institution type in its name (or unnamed); an NGO when the line names it, whatever the type.
  * The account's email on the line counts for both.
  */
-function outsideParty(row: Loose, ctx: UniResourceContext): { source: UniResourceSource; sourceType: string; contributor: string } {
+function outsideParty(row: Loose, ctx: UniResourceContext): { source: UniResourceSource; sourceType: string; contributor: string; byAccount: boolean } {
     const sources = (Array.isArray(row.sources) ? row.sources : [row.sources, row.source]).map(str).filter(Boolean);
     const sourceType = sources.find((s) => !TEAM_SOURCES.includes(s)) || "";
     const org = str(row.contributor_org);
@@ -471,8 +473,8 @@ function outsideParty(row: Loose, ctx: UniResourceContext): { source: UniResourc
     const ownType = ngo
         ? !!org && !!ctx.university && sameOrganization(org, ctx.university)
         : INSTITUTION_SOURCES.includes(sourceType) && (!org || !ctx.university || sameInstitution(org, ctx.university));
-    if (ownEmail || ownType) return { source: "institution", sourceType, contributor: org || ctx.university || (ngo ? "Your organization" : "University") };
-    return { source: "external", sourceType, contributor: org || person || sourceType || "Outside contributor" };
+    if (ownEmail || ownType) return { source: "institution", sourceType, contributor: org || ctx.university || (ngo ? "Your organization" : "University"), byAccount: ownEmail };
+    return { source: "external", sourceType, contributor: org || person || sourceType || "Outside contributor", byAccount: false };
 }
 
 /**
@@ -555,6 +557,7 @@ export function uniResourceRecords(sci: UniImpactRecord, resources: unknown, ctx
                     projectUrl: "",
                     certificateUrl: "",
                     community: ctx.community ?? "",
+                    byAccount: !student && !!outside?.byAccount,
                 },
             });
         }

@@ -97,7 +97,8 @@ const EMPTY_TEXT: Record<WallTab, string> = {
     coursework: "Coursework appears here after you sign it off.",
     fyp: "FYP / Thesis records appear here after you sign them off.",
     startup: "Startup / Business ventures appear here after you sign them off.",
-    resources: "Resources listed in Section 5 of the published reports you supervise (institution, student team and outside contributors) and your own acknowledged contributions appear here.",
+    resources:
+        "Resources you contribute appear here once CIEL PK publishes the project's report: a contribution acknowledged to your account, or a Section 5 line with your email. The resources of the projects you supervise are inside each package.",
 };
 
 const monthLabel = (month: string) => {
@@ -111,28 +112,29 @@ export function facultyPackageLinks(reportId: string, verify?: string | null): U
     return { package: base, report: `${base}?view=dossier&doc=report`, evidence: `${base}?view=dossier&doc=evidence`, verify: verify || "" };
 }
 
-/** Community Service hub: only its own record types (SCI, QCI and the resources the projects deployed). */
+/** Community Service hub: only its own record types (SCI, QCI and the faculty member's resource contributions). */
 const COMMUNITY_KINDS: WallKind[] = ["community", "qci", "resources"];
 
 const HERO = {
     all: {
         kicker: "Faculty impact",
-        text: "Every verified project you supervise or approve across Community Service, Coursework, FYP / Thesis and Startup / Business, plus Quick Community Impact and the resources your projects deployed.",
+        text: "Every verified project you supervise or approve across Community Service, Coursework, FYP / Thesis and Startup / Business, plus Quick Community Impact and your own resource contributions.",
     },
     community: {
         kicker: "Community Service impact",
-        text: "Verified Community Service projects you supervise, the Quick Community Impact you verified and the resources your projects deployed.",
+        text: "Verified Community Service projects you supervise, the Quick Community Impact you verified and your own resource contributions.",
     },
 };
 
 /**
  * Faculty · My Impact Wall in the university wall's design: every verified record the faculty member
  * supervises or approves (Community Service, QCI, Coursework, FYP / Thesis, Startup / Business) and the
- * resources the supervised Community Service projects deployed (report Section 5, plus the faculty
- * member's own acknowledged contributions), with the CIEL_Faculty_Impact_Wall filters, analytics,
- * impact over time, CSV, print and NEW markers.
+ * faculty member's own Resource Contributions (contributions acknowledged to their account, and report
+ * Section 5 lines naming their email), with the CIEL_Faculty_Impact_Wall filters, analytics, impact
+ * over time, CSV, print and NEW markers. Everyone else's resources on a supervised project stay inside
+ * that project's package (Resources deployed), not on the wall.
  *
- * `scope="community"` is the Community Service hub's wall: SCI, QCI and Resources only (the academic
+ * `scope="community"` is the Community Service hub's wall: SCI, QCI and Resource Contributions only (the academic
  * pathways are not loaded), its tab read from `?wall=`, and a link to the printable Community Service
  * impact report.
  */
@@ -161,6 +163,8 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
     const [sort, setSort] = useState<WallSort>("latest");
     const [modal, setModal] = useState<null | "filters" | "notifications">(null);
     const [openKey, setOpenKey] = useState<string | null>(null);
+    /** Someone else's resource opened from a package's Resources deployed (it is not on the wall). */
+    const [projectResource, setProjectResource] = useState<UniImpactRecord | null>(null);
     /** Keys seen on earlier visits; undefined until read, null when there is no list yet. */
     const [seen, setSeen] = useState<string[] | null | undefined>(undefined);
     const [highlight, setHighlight] = useState<string | null>(null);
@@ -290,27 +294,38 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
     /** The university wall's SCI record of each supervised project (its modal and its resources' parent). */
     const sciById = useMemo(() => new Map(community.map((c) => [String(c.id), uniSciRecord(asRecord(c), details.get(String(c.id)))])), [community, details]);
 
+    /** Every Section 5 line of each supervised report: shown inside that project's package, not on the wall. */
+    const projectResources = useMemo(() => {
+        const byReport = new Map<string, UniImpactRecord[]>();
+        for (const card of community) {
+            const d = details.get(String(card.id));
+            const sci = sciById.get(String(card.id));
+            if (!d || !sci) continue;
+            byReport.set(
+                String(card.id),
+                uniResourceRecords(sci, d.resources, {
+                    university: card.university || "",
+                    accountEmail: viewer?.email,
+                    teamNames: d.teamNames,
+                    community: d.community,
+                }),
+            );
+        }
+        return byReport;
+    }, [community, details, sciById, viewer]);
+
     const items: PageItem[] = useMemo(() => {
         const communityItems: PageItem[] = community.map((source) => ({ ...wallItemFromCommunity(asRecord(source), reportMeta.get(source.id)), source }));
         const projectItem = new Map(communityItems.map((i) => [String((i.source as CommunityAwardCard).id), i]));
-        const lines = community.flatMap((card) => {
-            const d = details.get(String(card.id));
-            const sci = sciById.get(String(card.id));
-            return d && sci
-                ? uniResourceRecords(sci, d.resources, {
-                      university: card.university || "",
-                      accountEmail: viewer?.email,
-                      teamNames: d.teamNames,
-                      community: d.community,
-                  })
-                : [];
-        });
-        // Own acknowledged contributions on projects outside this wall (on supervised projects the
-        // report's Section 5 already lists them).
-        const acks = contributions
-            .filter((c) => !(c.card?.id && projectItem.has(String(c.card.id))))
-            .map((c) => uniContributionRecord(asRecord(c), viewer?.name || "You"));
-        const resources: PageItem[] = [...lines, ...acks].map((r) => ({ ...wallItemFromResource(asRecord(r), projectItem.get(r.reportId) ?? null), source: r }));
+        // Resource Contributions = only what this faculty member gave: every contribution acknowledged to
+        // their account, plus Section 5 lines naming their email on a supervised project that has no
+        // acknowledgement yet (the acknowledgement is the same contribution, with its verified page).
+        const acks = contributions.map((c) => uniContributionRecord(asRecord(c), viewer?.name || "You"));
+        const ackedReports = new Set(acks.map((r) => r.reportId).filter(Boolean));
+        const ownLines = [...projectResources.entries()].flatMap(([reportId, lines]) =>
+            ackedReports.has(reportId) ? [] : lines.filter((r) => r.resource?.byAccount),
+        );
+        const resources: PageItem[] = [...ownLines, ...acks].map((r) => ({ ...wallItemFromResource(asRecord(r), projectItem.get(r.reportId) ?? null), source: r }));
         return [
             ...communityItems,
             ...qci.map((source) => ({ ...wallItemFromQci(asRecord(source)), source })),
@@ -319,7 +334,7 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
             ...ventures.map((source) => ({ ...wallItemFromStartup(asRecord(source)), source })),
             ...resources,
         ];
-    }, [community, qci, coursework, fyp, ventures, reportMeta, details, sciById, contributions, viewer]);
+    }, [community, qci, coursework, fyp, ventures, reportMeta, projectResources, contributions, viewer]);
     const itemByKey = useMemo(() => new Map(items.map((i) => [i.key, i])), [items]);
     /** The Community Service card a resource went to, when it is on this wall. */
     const projectOf = useCallback(
@@ -464,7 +479,7 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
 
     const open = openKey ? itemByKey.get(openKey) : undefined;
     const close = () => setOpenKey(null);
-    const heading = tab === "resources" ? "Verified resource records" : "Published impact packages";
+    const heading = tab === "resources" ? "Your resource contributions" : "Published impact packages";
     const filtersLine = [tabs.find((t) => t.id === tab)?.label, filters.period, filters.year, filters.search.trim() ? `“${filters.search.trim()}”` : "", ...chips.map((c) => c.label)]
         .filter(Boolean)
         .join(" · ");
@@ -672,9 +687,10 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
 
             {tab === "resources" ? (
                 <div className="my-3 rounded-[10px] border border-[#f1dbb4] bg-[#fff7e8] p-3 text-[13px] leading-relaxed text-[#78531d]">
-                    Resources come from Section 5 of each CIEL PK-published report you supervise: the institution&apos;s own, the student teams&apos; and outside
-                    contributors&apos;. They do not add hours or CII. In-kind values are the contributors&apos; own estimates.
-                    {capped ? ` Shown for the ${DETAIL_CAP} most recent projects.` : ""}
+                    Only the resources you contributed: contributions acknowledged to your account and Section 5 lines with your email. Students&apos; and outside
+                    contributors&apos; resources on the projects you supervise are inside each package (View package → Resources deployed). Resources do not add
+                    hours or CII; in-kind values are your own estimates.
+                    {capped ? ` Report lines are read for the ${DETAIL_CAP} most recent projects.` : ""}
                 </div>
             ) : null}
             {failed.length ? <p className="mt-3 text-[12px] text-[#8a6414]">Could not load {failed.join(", ")} right now. Refresh to try again.</p> : null}
@@ -734,14 +750,22 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
                     const card = open.source as CommunityAwardCard;
                     const sci = sciById.get(String(card.id));
                     if (!sci) return null;
-                    const lines = items.filter((i) => i.kind === "resources" && (i.source as UniImpactRecord).reportId === String(card.id));
+                    const lines = projectResources.get(String(card.id)) ?? [];
                     return (
                         <UniSciModal
                             record={sci}
                             card={card}
                             links={facultyPackageLinks(card.id, card.impact_verify_url)}
-                            resources={lines.map((i) => i.source as UniImpactRecord)}
-                            onOpenResource={(r) => setOpenKey(lines.find((i) => (i.source as UniImpactRecord).key === r.key)?.key ?? null)}
+                            resources={lines}
+                            onOpenResource={(r) => {
+                                // The faculty member's own line opens its wall card; anyone else's opens on its own.
+                                const onWall = itemByKey.get(`res-${r.key}`);
+                                if (onWall) setOpenKey(onWall.key);
+                                else {
+                                    setOpenKey(null);
+                                    setProjectResource(r);
+                                }
+                            }}
                             onClose={close}
                             flashViewer="faculty"
                         />
@@ -775,10 +799,32 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
                           <ResourceCardModal
                               title={open.title}
                               data={data}
-                              note="From Section 5 of the CIEL PK-published report. Resources do not add attendance hours or CII; in-kind values are the contributor's own estimates."
+                              note="Your contribution to a CIEL PK-published project. Resources do not add attendance hours or CII; in-kind values are your own estimates."
                               onOpenLinked={project ? () => goToRecord(project) : undefined}
                               projectUrl={r.resource?.projectUrl}
                               onClose={close}
+                          />
+                      ) : null;
+                  })()
+                : null}
+            {projectResource
+                ? (() => {
+                      const data = uniResourceCardData(projectResource);
+                      const project = itemByKey.get(`c-${projectResource.reportId}`);
+                      return data ? (
+                          <ResourceCardModal
+                              title={projectResource.title}
+                              data={data}
+                              note="From Section 5 of the CIEL PK-published report of a project you supervise. Resources do not add attendance hours or CII; in-kind values are the contributor's own estimates."
+                              onOpenLinked={
+                                  project
+                                      ? () => {
+                                            setProjectResource(null);
+                                            setOpenKey(project.key);
+                                        }
+                                      : undefined
+                              }
+                              onClose={() => setProjectResource(null)}
                           />
                       ) : null;
                   })()

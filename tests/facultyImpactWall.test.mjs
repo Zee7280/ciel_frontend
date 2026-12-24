@@ -1,5 +1,5 @@
 // Faculty My Impact Wall: Community Service, Quick Community Impact (QCI), Coursework, FYP / Thesis,
-// Startup / Business and Resources deployed as one filterable list (university wall design): tabs with
+// Startup / Business and Resource Contributions as one filterable list (university wall design): tabs with
 // counts, filters, sort, chips and CSV.
 // Run: npm test
 import { test } from "node:test";
@@ -143,7 +143,7 @@ test("each record type becomes one wall item", () => {
 test("tabs: QCI is its own tab; counts follow the filters", () => {
     assert.deepEqual(
         w.WALL_TABS.map((t) => t.label),
-        ["All Impact", "Community Service", "Quick Community Impact (QCI)", "Coursework", "FYP / Thesis", "Startup / Business", "Resources deployed"],
+        ["All Impact", "Community Service", "Quick Community Impact (QCI)", "Coursework", "FYP / Thesis", "Startup / Business", "Resource Contributions"],
     );
     assert.deepEqual(w.wallTabCounts(items, EMPTY), { all: 6, community: 2, qci: 1, coursework: 1, fyp: 1, startup: 1, resources: 0 });
     assert.deepEqual(w.wallTabCounts(items, { ...EMPTY, year: "2026" }), { all: 5, community: 1, qci: 1, coursework: 1, fyp: 1, startup: 1, resources: 0 });
@@ -307,7 +307,7 @@ test("metrics per tab follow the records on screen", () => {
         "Community Service projects": "2",
         "QCI activities": "1",
         "Academic & venture records": "3",
-        "Resources deployed": "0",
+        "Resource contributions": "0",
         "Verified record hours": "53.5",
         "Unique students": String(new Set(deck.flatMap((i) => i.students.map((s) => s.toLowerCase()))).size),
         "Average CII": "67.0/100",
@@ -353,7 +353,7 @@ test("the wall shows the metrics and the impact-over-time panel; the advanced fi
     }
 });
 
-// ---- Resources deployed (Section 5 of the supervised reports) and the university wall design.
+// ---- Resource Contributions (the faculty member's own resources) and the university wall design.
 const u = await import(path.join(root, "src/utils/universityImpactWall.ts"));
 const cleanWater = w.wallItemFromCommunity(
     { id: "rep-1", public_id: "CIEL-CUI-2026-0001", project_title: "Clean Water Awareness Drive", student_name: "Ali Raza", student_faculty: "Computer & IT", student_programme: "Computer Science", sdg_goals: [6], submitted_at: "2026-12-10T08:00:00.000Z", hours: 48 },
@@ -392,9 +392,36 @@ test("a resource takes its project's students, academic fields and dates; amount
     assert.deepEqual(ack.partners, ["Dr. Ayesha Khan"]);
 
     const m = Object.fromEntries(w.wallMetrics([cash, kind], "resources").map((x) => [x.label, x.value]));
-    assert.deepEqual(m, { "Resource records": "2", "Verified cash": "PKR 15,000", "In-kind (est.)": "PKR 6,000", Contributors: "2" });
-    assert.equal(Object.fromEntries(w.wallMetrics([cleanWater, cash, kind], "all").map((x) => [x.label, x.value]))["Resources deployed"], "2");
+    assert.deepEqual(m, { "Resource contributions": "2", "Verified cash": "PKR 15,000", "In-kind (est.)": "PKR 6,000", "Projects supported": "1" });
+    assert.equal(Object.fromEntries(w.wallMetrics([cleanWater, cash, kind], "all").map((x) => [x.label, x.value]))["Resource contributions"], "2");
     assert.match(w.wallCsv([cash]).split("\n")[1], /,15000,$/);
+});
+
+test("Resource Contributions: a Section 5 line is the faculty member's own only when it names their email", () => {
+    const [mine, institution, outside] = u.uniResourceRecords(
+        sciRecord,
+        [
+            { sources: ["Individual"], contributor_name: "Dr. Ayesha Khan", contributor_email: "Ayesha.Khan@Uni.Example", type: "Cash / Funding", unit: "PKR", amount: "2000", purpose: "Juice for 60 children" },
+            { sources: ["University / Institution"], type: "Venue / Space / Facilities", unit: "Hall", amount: "1" },
+            { sources: ["Individual"], contributor_name: "Syed Ammar Umair", type: "Cash / Funding", unit: "PKR", amount: "1000" },
+        ],
+        { university: "COMSATS University Islamabad", accountEmail: "ayesha.khan@uni.example", teamNames: [] },
+    );
+    assert.equal(mine.resource.byAccount, true);
+    assert.equal(institution.resource.byAccount, false, "the university's own line is not the faculty member's");
+    assert.equal(outside.resource.byAccount, false);
+
+    const wall = read("src/components/ciel/community-service/FacultyImpactWall.tsx");
+    // The wall keeps every acknowledgement and only the own Section 5 lines of projects without one.
+    assert.match(wall, /const acks = contributions\.map\(\(c\) => uniContributionRecord\(/);
+    assert.match(wall, /ackedReports\.has\(reportId\) \? \[\] : lines\.filter\(\(r\) => r\.resource\?\.byAccount\)/);
+    assert.match(wall, /\[\.\.\.ownLines, \.\.\.acks\]\.map/);
+    // Everyone else's resources stay inside the project's package.
+    assert.match(wall, /const lines = projectResources\.get\(String\(card\.id\)\) \?\? \[\];/);
+    assert.match(wall, /resources=\{lines\}/);
+    assert.match(wall, /setProjectResource\(r\)/);
+    const parts = read("src/components/ciel/community-service/FacultyImpactWallParts.tsx");
+    assert.match(parts, /r\.key\.startsWith\("resources:ack:"\) \|\| r\.resource\?\.byAccount === true/);
 });
 
 test("Resources tab: no CII, ranking or category filters; counts include resources", () => {
@@ -423,7 +450,7 @@ test("the wall uses the university design and reads Section 5 from the faculty r
     assert.match(wall, /<UniMetrics metrics=\{metrics\} \/>/);
     assert.match(wall, /<ImpactPrintLayer/);
     assert.match(wall, /ciel\.facultyImpactWall\.seen\./);
-    for (const text of ["Quick analytics", "View filtered analytics", "Print / Save PDF", "Verified resource records"]) assert.ok(wall.includes(text), text);
+    for (const text of ["Quick analytics", "View filtered analytics", "Print / Save PDF", "Your resource contributions"]) assert.ok(wall.includes(text), text);
     // Resource cards carry only "View contribution", as on the other walls.
     assert.match(wall, /item\.kind === "resources" \? "View contribution →"/);
     assert.match(wall, /secondary: null,/);
