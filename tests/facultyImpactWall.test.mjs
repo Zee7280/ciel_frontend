@@ -1,5 +1,6 @@
-// Faculty My Impact Wall: Community Service, Quick Community Impact (QCI), Coursework, FYP / Thesis and
-// Startup / Business as one filterable list — tabs with counts, filters, sort, chips and CSV.
+// Faculty My Impact Wall: Community Service, Quick Community Impact (QCI), Coursework, FYP / Thesis,
+// Startup / Business and Resources deployed as one filterable list (university wall design): tabs with
+// counts, filters, sort, chips and CSV.
 // Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -142,10 +143,10 @@ test("each record type becomes one wall item", () => {
 test("tabs: QCI is its own tab; counts follow the filters", () => {
     assert.deepEqual(
         w.WALL_TABS.map((t) => t.label),
-        ["All Impact", "Community Service", "Quick Community Impact (QCI)", "Coursework", "FYP / Thesis", "Startup / Business"],
+        ["All Impact", "Community Service", "Quick Community Impact (QCI)", "Coursework", "FYP / Thesis", "Startup / Business", "Resources deployed"],
     );
-    assert.deepEqual(w.wallTabCounts(items, EMPTY), { all: 6, community: 2, qci: 1, coursework: 1, fyp: 1, startup: 1 });
-    assert.deepEqual(w.wallTabCounts(items, { ...EMPTY, year: "2026" }), { all: 5, community: 1, qci: 1, coursework: 1, fyp: 1, startup: 1 });
+    assert.deepEqual(w.wallTabCounts(items, EMPTY), { all: 6, community: 2, qci: 1, coursework: 1, fyp: 1, startup: 1, resources: 0 });
+    assert.deepEqual(w.wallTabCounts(items, { ...EMPTY, year: "2026" }), { all: 5, community: 1, qci: 1, coursework: 1, fyp: 1, startup: 1, resources: 0 });
     assert.equal(w.parseWallTab("qci"), "qci");
     assert.equal(w.parseWallTab("nope"), "all");
     assert.deepEqual(ids({}, "qci"), ["q-q1"]);
@@ -220,22 +221,24 @@ test("CSV: one line per record, formulas neutralised", () => {
     assert.equal(csv[0], w.WALL_CSV_HEADER.join(","));
     assert.equal(
         csv[1],
-        "Quick Community Impact,CIEL-BNU-2026-0300,Digital Literacy Workshop,Sara Ahmed; Hamza Tariq,Management Sciences,,Demo School; Alkhidmat,SDG 4; SDG 10,2026,,,3.5,Other: Workshop,Fall 2026,2026-12-09,2026-12-09,2026-12-10,,",
+        "Quick Community Impact,CIEL-BNU-2026-0300,Digital Literacy Workshop,Sara Ahmed; Hamza Tariq,Management Sciences,,Demo School; Alkhidmat,SDG 4; SDG 10,2026,,,3.5,Other: Workshop,Fall 2026,2026-12-09,2026-12-09,2026-12-10,,,,",
     );
     assert.match(csv[2], /^Community Service,CIEL-BNU-2026-0011,"'=cmd",/);
 });
 
-test("the faculty wall page loads QCI, shows tab counts and the filter panel", () => {
-    const page = read("src/app/dashboard/faculty/impact/page.tsx");
-    assert.match(page, /json\("\/api\/v1\/faculty\/quick-work"\)/);
-    assert.match(page, /reviewed\.filter\(\(log\) => log\?\.status === "approved"\)/);
-    assert.match(page, /<QuickImpactFlashcard log=\{log\} compact \/>/);
-    assert.match(page, /counts=\{tabCounts\}/);
-    assert.match(page, /<ImpactWallRecordFilters\s/);
-    assert.match(page, /wallCsv\(shownItems\)/);
-    const panel = read("src/components/ciel/ImpactWallRecordFilters.tsx");
-    for (const label of ["Search project, student, ID or partner", "QCI activity category", "Academic filters", "Impact, SDGs & partnerships", "Minimum CII", "Apply filters", "Reset all", "Export CSV", "Sort by"]) {
-        assert.ok(panel.includes(label), label);
+test("the faculty wall loads QCI, shows tab counts and the advanced filters", () => {
+    const wall = read("src/components/ciel/community-service/FacultyImpactWall.tsx");
+    assert.match(wall, /json\("\/api\/v1\/faculty\/quick-work"\)/);
+    assert.match(wall, /reviewed\.filter\(\(log\) => log\?\.status === "approved"\)/);
+    assert.match(wall, /<FacultyTabs tabs=\{tabs\} tab=\{tab\} counts=\{counts\}/);
+    assert.match(wall, /<FacultyFiltersModal/);
+    assert.match(wall, /wallCsv\(shownItems\)/);
+    for (const label of ["Find verified impact packages", "Advanced filters", "Academic period", "Clear filters", "Export CSV", 'aria-label="Sort"']) {
+        assert.ok(wall.includes(label), label);
+    }
+    const parts = read("src/components/ciel/community-service/FacultyImpactWallParts.tsx");
+    for (const label of ["QCI activity category", "Academic filters", "Impact, SDGs & partnerships", "Minimum CII", "Apply filters", "Reset all"]) {
+        assert.ok(parts.includes(label), label);
     }
 });
 
@@ -304,6 +307,7 @@ test("metrics per tab follow the records on screen", () => {
         "Community Service projects": "2",
         "QCI activities": "1",
         "Academic & venture records": "3",
+        "Resources deployed": "0",
         "Verified record hours": "53.5",
         "Unique students": String(new Set(deck.flatMap((i) => i.students.map((s) => s.toLowerCase()))).size),
         "Average CII": "67.0/100",
@@ -337,14 +341,91 @@ test("impact over time: records per month on the date basis, per pathway", () =>
     assert.equal(w.wallTrend(deck, "start").rows[0].month, "2026-03");
 });
 
-test("the wall page shows the metrics and the impact-over-time panel; the panel has the new filters", () => {
-    const page = read("src/app/dashboard/faculty/impact/page.tsx");
-    assert.match(page, /wallMetrics\(shownItems, tab\)/);
-    assert.match(page, /wallTrend\(shownItems, filters\.dateBasis\)/);
-    assert.match(page, /Impact over time/);
-    assert.match(page, /wallItemFromCommunity\(asRecord\(source\), reportMeta\.get\(source\.id\)\)/);
-    const panel = read("src/components/ciel/ImpactWallRecordFilters.tsx");
-    for (const label of ["Academic period", "Date basis", "From", "To", "Co-faculty", "Recognition", "dateRangeError"]) {
-        assert.ok(panel.includes(label), label);
+test("the wall shows the metrics and the impact-over-time panel; the advanced filters have the new filters", () => {
+    const wall = read("src/components/ciel/community-service/FacultyImpactWall.tsx");
+    assert.match(wall, /wallMetrics\(shownItems, tab\)/);
+    assert.match(wall, /wallTrend\(shownItems, filters\.dateBasis\)/);
+    assert.match(wall, /Impact over time/);
+    assert.match(wall, /wallItemFromCommunity\(asRecord\(source\), reportMeta\.get\(source\.id\)\)/);
+    const parts = read("src/components/ciel/community-service/FacultyImpactWallParts.tsx");
+    for (const label of ["Date basis", "From", "To", "Co-faculty", "Recognition", "dateRangeError", "ciiRangeError"]) {
+        assert.ok(parts.includes(label), label);
     }
+});
+
+// ---- Resources deployed (Section 5 of the supervised reports) and the university wall design.
+const u = await import(path.join(root, "src/utils/universityImpactWall.ts"));
+const cleanWater = w.wallItemFromCommunity(
+    { id: "rep-1", public_id: "CIEL-CUI-2026-0001", project_title: "Clean Water Awareness Drive", student_name: "Ali Raza", student_faculty: "Computer & IT", student_programme: "Computer Science", sdg_goals: [6], submitted_at: "2026-12-10T08:00:00.000Z", hours: 48 },
+    { impact_start_date: "2026-11-01", impact_end_date: "2026-11-30", admin_approved_at: "2026-12-10T11:00:00.000Z", impact_co_faculty: ["Dr. Sana Iqbal"] },
+);
+const sciRecord = u.uniSciRecord({ id: "rep-1", public_id: "CIEL-CUI-2026-0001", project_title: "Clean Water Awareness Drive", university: "COMSATS University Islamabad", month: "2026-12" });
+const [cashLine, kindLine] = u.uniResourceRecords(
+    sciRecord,
+    [
+        { sources: ["Corporate / CSR"], contributor_org: "Margalla Water Trust", type: "Cash / Funding", unit: "PKR", amount: "15000", purpose: "Water testing kits" },
+        { sources: ["University / Institution"], type: "Venue / Space / Facilities", unit: "Lab session", amount: "1", contributor_value_pkr: "6000" },
+    ],
+    { university: "COMSATS University Islamabad", teamNames: ["Ali Raza"] },
+);
+
+test("a resource takes its project's students, academic fields and dates; amounts feed the Resources metrics", () => {
+    const cash = w.wallItemFromResource(cashLine, cleanWater);
+    assert.equal(cash.kind, "resources");
+    assert.equal(cash.key, `res-${cashLine.key}`);
+    assert.equal(cash.code, "CIEL-CUI-2026-0001-R1");
+    assert.deepEqual(cash.students, ["Ali Raza"]);
+    assert.deepEqual(cash.departments, ["Computer & IT"]);
+    assert.deepEqual(cash.partners, ["Margalla Water Trust"]);
+    assert.deepEqual(cash.coFaculty, ["Dr. Sana Iqbal"]);
+    assert.equal(cash.period, cleanWater.period);
+    assert.equal(cash.end, "2026-11-30");
+    assert.equal(cash.cashPkr, 15000);
+    assert.equal(cash.valuePkr, null);
+    const kind = w.wallItemFromResource(kindLine, cleanWater);
+    assert.equal(kind.cashPkr, null);
+    assert.equal(kind.valuePkr, 6000);
+    // An own contribution on a project outside the wall stands on its own date.
+    const ack = w.wallItemFromResource(u.uniContributionRecord({ id: "a1", amount: "2000", unit: "PKR", resource_type: "Cash / Funding", verified_at: "2026-10-05T00:00:00Z", contributor_name: "Dr. Ayesha Khan" }, "Dr. Ayesha Khan"));
+    assert.equal(ack.start, "2026-10-05");
+    assert.equal(ack.period, "Fall 2026");
+    assert.deepEqual(ack.partners, ["Dr. Ayesha Khan"]);
+
+    const m = Object.fromEntries(w.wallMetrics([cash, kind], "resources").map((x) => [x.label, x.value]));
+    assert.deepEqual(m, { "Resource records": "2", "Verified cash": "PKR 15,000", "In-kind (est.)": "PKR 6,000", Contributors: "2" });
+    assert.equal(Object.fromEntries(w.wallMetrics([cleanWater, cash, kind], "all").map((x) => [x.label, x.value]))["Resources deployed"], "2");
+    assert.match(w.wallCsv([cash]).split("\n")[1], /,15000,$/);
+});
+
+test("Resources tab: no CII, ranking or category filters; counts include resources", () => {
+    const cash = w.wallItemFromResource(cashLine, cleanWater);
+    const strict = { ...EMPTY, minCii: "50", ranked: "yes", level: "Strong" };
+    assert.equal(w.matchesWallFilters(cash, strict, "resources"), true, "CII filters do not apply on Resources");
+    assert.equal(w.matchesWallFilters(cash, strict, "all"), false, "on the overview a CII filter keeps scored records only");
+    assert.deepEqual(w.filtersForTab({ ...EMPTY, minCii: "50", maxCii: "90", ranked: "yes", level: "Strong", category: "Workshop", year: "2026" }, "resources"), { ...EMPTY, year: "2026" });
+    assert.deepEqual(w.wallChips(strict, "resources"), []);
+    assert.equal(w.wallTabCounts([cleanWater, cash], EMPTY).resources, 1);
+    assert.equal(w.matchesWallFilters(cash, { ...EMPTY, search: "margalla" }, "resources"), true, "search finds the contributor");
+    assert.equal(w.matchesWallFilters(cash, { ...EMPTY, coFaculty: ["Dr. Sana Iqbal"] }, "resources"), true);
+});
+
+test("the wall uses the university design and reads Section 5 from the faculty report detail", () => {
+    const page = read("src/app/dashboard/faculty/impact/page.tsx");
+    assert.match(page, /<FacultyImpactWall \/>/);
+    const wall = read("src/components/ciel/community-service/FacultyImpactWall.tsx");
+    assert.match(wall, /data-ciel-impact-wall=\{scope === "community" \? "faculty-community" : "faculty"\}/);
+    assert.match(wall, /`\/api\/v1\/faculty\/reports\/\$\{encodeURIComponent\(c\.id\)\}`/);
+    assert.match(wall, /uniResourceRecords\(sci, d\.resources, \{/);
+    assert.match(wall, /authenticatedFetch\(MY_CONTRIBUTIONS_API/);
+    assert.match(wall, /wallItemFromResource\(asRecord\(r\), projectItem\.get\(r\.reportId\) \?\? null\)/);
+    assert.match(wall, /<UniSciModal[\s\S]*?flashViewer="faculty"/);
+    assert.match(wall, /<ResourceCardModal/);
+    assert.match(wall, /<UniMetrics metrics=\{metrics\} \/>/);
+    assert.match(wall, /<ImpactPrintLayer/);
+    assert.match(wall, /ciel\.facultyImpactWall\.seen\./);
+    for (const text of ["Quick analytics", "View filtered analytics", "Print / Save PDF", "Verified resource records"]) assert.ok(wall.includes(text), text);
+    // Resource cards carry only "View contribution", as on the other walls.
+    assert.match(wall, /item\.kind === "resources" \? "View contribution →"/);
+    assert.match(wall, /secondary: null,/);
+    assert.equal(wall.includes("ImpactWallRecordFilters"), false);
 });

@@ -63,7 +63,7 @@ type LoadState = "loading" | "ok" | "failed";
 type Loose = Record<string, unknown>;
 type OpenRecord = { key: string };
 
-function readSeen(storageKey: string): string[] | null {
+export function readSeen(storageKey: string): string[] | null {
     try {
         const raw = window.localStorage.getItem(storageKey);
         if (raw == null) return null;
@@ -74,7 +74,7 @@ function readSeen(storageKey: string): string[] | null {
     }
 }
 
-function writeSeen(storageKey: string, keys: string[]) {
+export function writeSeen(storageKey: string, keys: string[]) {
     try {
         window.localStorage.setItem(storageKey, JSON.stringify(keys));
     } catch {
@@ -84,7 +84,7 @@ function writeSeen(storageKey: string, keys: string[]) {
 
 const cardDay = (c: CommunityAwardCard) => String((c as unknown as Loose).submitted_at || c.month || "");
 
-async function runPool<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
+export async function runPool<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
     let next = 0;
     const worker = async () => {
         while (next < items.length) await fn(items[next++]);

@@ -7,6 +7,7 @@ import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCii
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import { ImpactModal, ImpactTag, KIND_THEME, fieldClass, fmtDay, ghostBtn, labelClass, primaryActionClass, sdgText } from "@/components/ciel/community-service/StudentImpactWallParts";
 import type { CommunityAwardCard } from "@/utils/communityAwardModel";
+import type { ImpactWallViewer } from "@/utils/impactWallDistribution";
 import {
     UNI_KIND_SHORT,
     uniAdvancedFiltersFor,
@@ -265,6 +266,7 @@ export function UniSciModal({
     onOpenResource,
     onClose,
     copy = UNI_COPY,
+    flashViewer,
 }: {
     record: UniImpactRecord;
     card: CommunityAwardCard | undefined;
@@ -273,6 +275,8 @@ export function UniSciModal({
     onOpenResource: (r: UniImpactRecord) => void;
     onClose: () => void;
     copy?: UniWallCopy;
+    /** Whose view the flashcard renders (default: the wall's viewer). */
+    flashViewer?: ImpactWallViewer;
 }) {
     const cash = resources.reduce((s, x) => s + (x.resource?.cashPkr ?? 0), 0);
     const inKind = resources.reduce((s, x) => s + (x.resource?.valuePkr ?? 0), 0);
@@ -319,7 +323,7 @@ export function UniSciModal({
                     <CommunityFlashCard
                         card={card}
                         href={links.package}
-                        viewer={copy.viewer}
+                        viewer={flashViewer ?? copy.viewer}
                         packageHrefs={{ detailedPdf: links.report, combinedPdf: links.package, verify: links.verify || undefined }}
                     />
                 </div>
@@ -528,6 +532,85 @@ const PRINT_CSS = `
   .ciel-print-root tr { break-inside: avoid; }
 }`;
 
+/** "Print / Save PDF": a wall's analytics and filtered records as one table on a print-only layer. */
+export function ImpactPrintLayer({
+    title,
+    subtitle,
+    metrics,
+    columns,
+    rows,
+    onDone,
+}: {
+    /** Printed heading; also the document title while printing. */
+    title: string;
+    subtitle: string;
+    metrics: { label: string; value: string }[];
+    columns: string[];
+    /** One row per record: its key, then one cell per column. */
+    rows: { key: string; cells: string[] }[];
+    onDone: () => void;
+}) {
+    useEffect(() => {
+        const previous = document.title;
+        document.title = `${title} - ${new Date().toISOString().slice(0, 10)}`;
+        let done = false;
+        const finish = () => {
+            if (done) return;
+            done = true;
+            document.title = previous;
+            onDone();
+        };
+        window.addEventListener("afterprint", finish);
+        const timer = window.setTimeout(() => window.print(), 250);
+        return () => {
+            window.clearTimeout(timer);
+            window.removeEventListener("afterprint", finish);
+            if (!done) document.title = previous;
+        };
+    }, [title, onDone]);
+    if (typeof document === "undefined") return null;
+    return createPortal(
+        <div className="ciel-print-root" data-ciel-print-root>
+            <style>{PRINT_CSS}</style>
+            <h1 style={{ fontSize: 22, margin: 0 }}>{title}</h1>
+            <p style={{ margin: "4px 0 10px", color: "#657b81" }}>
+                {subtitle} · Verified records only · Printed {fmtDay(new Date().toISOString().slice(0, 10))}
+            </p>
+            <table style={{ marginBottom: 12 }}>
+                <tbody>
+                    <tr>
+                        {metrics.map((m) => (
+                            <td key={m.label}>
+                                <div style={{ color: "#657b81" }}>{m.label}</div>
+                                <b style={{ fontSize: 14 }}>{m.value}</b>
+                            </td>
+                        ))}
+                    </tr>
+                </tbody>
+            </table>
+            <table>
+                <thead>
+                    <tr>
+                        {columns.map((c) => (
+                            <th key={c}>{c}</th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody>
+                    {rows.map((row) => (
+                        <tr key={row.key}>
+                            {row.cells.map((cell, i) => (
+                                <td key={columns[i] ?? i}>{cell || "—"}</td>
+                            ))}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>,
+        document.body,
+    );
+}
+
 /** "Print / Save PDF": the open tab's analytics and the filtered records on a print-only layer. */
 export function UniPrintLayer({
     orgName,
@@ -546,77 +629,28 @@ export function UniPrintLayer({
     onDone: () => void;
     copy?: UniWallCopy;
 }) {
-    useEffect(() => {
-        const previous = document.title;
-        document.title = `${orgName} - Impact Wall - ${new Date().toISOString().slice(0, 10)}`;
-        let done = false;
-        const finish = () => {
-            if (done) return;
-            done = true;
-            document.title = previous;
-            onDone();
-        };
-        window.addEventListener("afterprint", finish);
-        const timer = window.setTimeout(() => window.print(), 250);
-        return () => {
-            window.clearTimeout(timer);
-            window.removeEventListener("afterprint", finish);
-            if (!done) document.title = previous;
-        };
-    }, [orgName, onDone]);
-    if (typeof document === "undefined") return null;
-    return createPortal(
-        <div className="ciel-print-root" data-ciel-print-root>
-            <style>{PRINT_CSS}</style>
-            <h1 style={{ fontSize: 22, margin: 0 }}>{orgName} · My Impact Wall</h1>
-            <p style={{ margin: "4px 0 10px", color: "#657b81" }}>
-                {heading} · {filtersLine} · Verified records only · Printed {fmtDay(new Date().toISOString().slice(0, 10))}
-            </p>
-            <table style={{ marginBottom: 12 }}>
-                <tbody>
-                    <tr>
-                        {metrics.map((m) => (
-                            <td key={m.label}>
-                                <div style={{ color: "#657b81" }}>{m.label}</div>
-                                <b style={{ fontSize: 14 }}>{m.value}</b>
-                            </td>
-                        ))}
-                    </tr>
-                </tbody>
-            </table>
-            <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Type</th>
-                        <th>Title</th>
-                        <th>{copy.group}</th>
-                        <th>Partner</th>
-                        <th>Verified</th>
-                        <th>Hours</th>
-                        <th>CII</th>
-                        <th>Resource</th>
-                        <th>SDGs</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {records.map((r) => (
-                        <tr key={r.key}>
-                            <td>{r.code}</td>
-                            <td>{UNI_KIND_SHORT[r.kind]}</td>
-                            <td>{r.title}</td>
-                            <td>{r.department}</td>
-                            <td>{r.partner || "—"}</td>
-                            <td>{fmtDay(r.date)}</td>
-                            <td>{r.hours ?? "—"}</td>
-                            <td>{r.cii ?? "—"}</td>
-                            <td>{r.resource ? `${copy.sourceLabel[r.resource.source]} · ${uniResourceAmountText(r.resource)}` : "—"}</td>
-                            <td>{r.sdgs.join(", ") || "—"}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>,
-        document.body,
+    return (
+        <ImpactPrintLayer
+            title={`${orgName} · My Impact Wall`}
+            subtitle={`${heading} · ${filtersLine}`}
+            metrics={metrics}
+            columns={["ID", "Type", "Title", copy.group, "Partner", "Verified", "Hours", "CII", "Resource", "SDGs"]}
+            rows={records.map((r) => ({
+                key: r.key,
+                cells: [
+                    r.code,
+                    UNI_KIND_SHORT[r.kind],
+                    r.title,
+                    r.department,
+                    r.partner,
+                    fmtDay(r.date),
+                    r.hours != null ? String(r.hours) : "",
+                    r.cii != null ? String(r.cii) : "",
+                    r.resource ? `${copy.sourceLabel[r.resource.source]} · ${uniResourceAmountText(r.resource)}` : "",
+                    r.sdgs.join(", "),
+                ],
+            }))}
+            onDone={onDone}
+        />
     );
 }

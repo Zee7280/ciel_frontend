@@ -1,11 +1,12 @@
 /**
  * Faculty "My Impact Wall": one filterable list across Community Service, Quick Community Impact
- * (QCI), Coursework, FYP / Thesis and Startup / Business. Each verified record becomes a WallItem
+ * (QCI), Coursework, FYP / Thesis, Startup / Business and the resources the supervised Community
+ * Service projects deployed (report Section 5). Each verified record becomes a WallItem
  * (title, students, department, programme, partners, SDGs, year, CII, hours); the filters, tabs,
  * sort, chips and CSV read only that. Pure and import-free, so node:test loads it directly.
  */
 
-export type WallKind = "community" | "qci" | "coursework" | "fyp" | "startup";
+export type WallKind = "community" | "qci" | "coursework" | "fyp" | "startup" | "resources";
 
 export type WallItem = {
     key: string;
@@ -35,6 +36,9 @@ export type WallItem = {
     coFaculty: string[];
     /** Community Service only: in a published ranking (Ranking Studio / NPE); null elsewhere. */
     ranked: boolean | null;
+    /** Resources only: verified PKR cash and the contributor's PKR estimate of an in-kind item. */
+    cashPkr?: number | null;
+    valuePkr?: number | null;
 };
 
 export type WallTab = "all" | WallKind;
@@ -46,6 +50,7 @@ export const WALL_TABS: { id: WallTab; label: string }[] = [
     { id: "coursework", label: "Coursework" },
     { id: "fyp", label: "FYP / Thesis" },
     { id: "startup", label: "Startup / Business" },
+    { id: "resources", label: "Resources deployed" },
 ];
 
 export const WALL_KIND_LABEL: Record<WallKind, string> = {
@@ -54,6 +59,7 @@ export const WALL_KIND_LABEL: Record<WallKind, string> = {
     coursework: "Coursework",
     fyp: "FYP / Thesis",
     startup: "Startup / Business",
+    resources: "Resources deployed",
 };
 
 export function parseWallTab(raw: string | null | undefined): WallTab {
@@ -343,6 +349,42 @@ export function wallItemFromStartup(entry: Rec): WallItem {
     };
 }
 
+/**
+ * A resource a supervised Community Service project deployed (a university wall resource record:
+ * report Section 5 line or an acknowledged contribution). It takes the project's students, academic
+ * fields and dates from `project` (that project's wall item) when the project is on this wall.
+ */
+export function wallItemFromResource(record: Rec, project: WallItem | null = null): WallItem {
+    const res = obj(record.resource);
+    const day = dayOf(record.date);
+    const pkr = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+    return {
+        key: `res-${str(record.key)}`,
+        kind: "resources",
+        title: str(record.title) || "Resource contribution",
+        code: known(record.code) || null,
+        students: project?.students ?? list(...(Array.isArray(record.students) ? record.students : [])),
+        departments: project?.departments ?? list(record.department),
+        programmes: project?.programmes ?? list(record.programme),
+        partners: list(res.contributor),
+        sdgs: project?.sdgs ?? goals(Array.isArray(record.sdgs) ? record.sdgs : []),
+        year: yearOf(record.date),
+        date: known(record.date) || null,
+        cii: null,
+        level: null,
+        hours: null,
+        category: null,
+        start: project?.start ?? day,
+        end: project?.end ?? day,
+        published: project?.published ?? day,
+        period: project?.period ?? academicPeriod(null, day),
+        coFaculty: project?.coFaculty ?? [],
+        ranked: null,
+        cashPkr: pkr(res.cashPkr),
+        valuePkr: pkr(res.valuePkr),
+    };
+}
+
 // ---------------------------------------------------------------- filter, sort, options
 
 export function ciiRangeError(f: Pick<WallFilters, "minCii" | "maxCii">): string | null {
@@ -363,7 +405,7 @@ export const wallDateOf = (item: WallItem, basis: DateBasis): string | null => (
 
 const anyOf = (wanted: string[], have: string[]) => wanted.length === 0 || wanted.some((w) => have.includes(w));
 
-/** The CII filters apply outside the QCI tab, the activity category only on it. */
+/** CII and ranking filters do not apply on the QCI and Resources tabs; the activity category only on QCI. */
 export function matchesWallFilters(item: WallItem, f: WallFilters, tab: WallTab): boolean {
     if (tab !== "all" && item.kind !== tab) return false;
     const q = f.search.trim().toLowerCase();
@@ -384,7 +426,7 @@ export function matchesWallFilters(item: WallItem, f: WallFilters, tab: WallTab)
     if (!anyOf(f.sdg, item.sdgs.map(String))) return false;
     if (!anyOf(f.partner, item.partners)) return false;
     if (!anyOf(f.coFaculty, item.coFaculty)) return false;
-    if (tab !== "qci") {
+    if (tab !== "qci" && tab !== "resources") {
         // Ranking applies to Community Service only: a ranking filter shows only those records.
         if (f.ranked && (item.ranked === null || item.ranked !== (f.ranked === "yes"))) return false;
         if (f.level && item.level !== f.level) return false;
@@ -410,7 +452,7 @@ export function sortWallItems<T extends WallItem>(items: ReadonlyArray<T>, sort:
 
 /** Records each tab would show with these filters (the tab row's counts). */
 export function wallTabCounts(items: ReadonlyArray<WallItem>, f: WallFilters): Record<WallTab, number> {
-    const counts: Record<WallTab, number> = { all: 0, community: 0, qci: 0, coursework: 0, fyp: 0, startup: 0 };
+    const counts: Record<WallTab, number> = { all: 0, community: 0, qci: 0, coursework: 0, fyp: 0, startup: 0, resources: 0 };
     for (const item of items) {
         if (matchesWallFilters(item, f, item.kind)) counts[item.kind] += 1;
         if (matchesWallFilters(item, f, "all")) counts.all += 1;
@@ -492,7 +534,7 @@ export function wallChips(f: WallFilters, tab: WallTab): WallChip[] {
             chips.push({ key, value: v, label: key === "sdg" ? `SDG ${v} — ${SDG_NAMES[Number(v) - 1] ?? ""}` : `${name}: ${v}` });
         }
     }
-    if (tab !== "qci") {
+    if (tab !== "qci" && tab !== "resources") {
         if (f.ranked) chips.push({ key: "ranked", label: f.ranked === "yes" ? "Ranked only" : "Unranked only" });
         if (f.level) chips.push({ key: "level", label: `CII level: ${f.level}` });
         if (f.minCii.trim()) chips.push({ key: "minCii", label: `CII ≥ ${f.minCii.trim()}` });
@@ -509,9 +551,11 @@ export function removeWallChip(f: WallFilters, chip: WallChip): WallFilters {
     return { ...f, [key]: "" };
 }
 
-/** Moving onto / off the QCI tab drops the filters that tab does not have (as in the spec). */
+/** Moving onto / off the QCI tab drops the filters that tab does not have (as in the spec); Resources has no CII or category. */
 export function filtersForTab(f: WallFilters, tab: WallTab): WallFilters {
-    return tab === "qci" ? { ...f, level: "", minCii: "", maxCii: "", ranked: "" } : { ...f, category: "" };
+    if (tab === "qci") return { ...f, level: "", minCii: "", maxCii: "", ranked: "" };
+    if (tab === "resources") return { ...f, level: "", minCii: "", maxCii: "", ranked: "", category: "" };
+    return { ...f, category: "" };
 }
 
 const csvCell = (value: unknown) => {
@@ -539,6 +583,8 @@ export const WALL_CSV_HEADER = [
     "Publication date",
     "Co-faculty",
     "Ranked",
+    "Resource cash (PKR)",
+    "Resource in-kind est. (PKR)",
 ] as const;
 
 export function wallCsv(items: ReadonlyArray<WallItem>): string {
@@ -563,6 +609,8 @@ export function wallCsv(items: ReadonlyArray<WallItem>): string {
             i.published,
             i.coFaculty.join("; "),
             i.ranked === null ? "" : i.ranked ? "Yes" : "No",
+            i.cashPkr ?? "",
+            i.valuePkr ?? "",
         ]
             .map(csvCell)
             .join(","),
@@ -575,6 +623,10 @@ export function wallCsv(items: ReadonlyArray<WallItem>): string {
 export type WallMetric = { label: string; value: string };
 
 const roundHours = (n: number) => Math.round(n * 10) / 10;
+
+export function formatPkr(n: number): string {
+    return `PKR ${Math.round(n).toLocaleString("en-US")}`;
+}
 
 /** Headline numbers for the records on screen (after the filters), per tab. */
 export function wallMetrics(items: ReadonlyArray<WallItem>, tab: WallTab): WallMetric[] {
@@ -604,6 +656,15 @@ export function wallMetrics(items: ReadonlyArray<WallItem>, tab: WallTab): WallM
             { label: "Student participations", value: String(qci.reduce((n, i) => n + i.students.length, 0)) },
         ];
     }
+    if (tab === "resources") {
+        const rows = of("resources");
+        return [
+            { label: "Resource records", value: String(rows.length) },
+            { label: "Verified cash", value: formatPkr(rows.reduce((n, i) => n + (i.cashPkr ?? 0), 0)) },
+            { label: "In-kind (est.)", value: formatPkr(rows.reduce((n, i) => n + (i.valuePkr ?? 0), 0)) },
+            { label: "Contributors", value: String(new Set(rows.flatMap((i) => i.partners.map((p) => p.toLowerCase()))).size) },
+        ];
+    }
     if (tab !== "all") {
         const rows = of(tab);
         return [
@@ -616,7 +677,8 @@ export function wallMetrics(items: ReadonlyArray<WallItem>, tab: WallTab): WallM
     return [
         { label: "Community Service projects", value: String(community.length) },
         { label: "QCI activities", value: String(qci.length) },
-        { label: "Academic & venture records", value: String(items.length - community.length - qci.length) },
+        { label: "Academic & venture records", value: String(of("coursework").length + of("fyp").length + of("startup").length) },
+        { label: "Resources deployed", value: String(of("resources").length) },
         { label: "Verified record hours", value: hours(items) },
         { label: "Unique students", value: students(items) },
         { label: "Average CII", value: avgCii(community) },
