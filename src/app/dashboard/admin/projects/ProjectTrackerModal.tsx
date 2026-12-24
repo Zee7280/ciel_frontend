@@ -43,6 +43,10 @@ import {
     whatsappNumber,
     STUDENT_PATHS,
     LISTING_VISIBILITY_OPTIONS,
+    LISTING_TEAM_MODE_OPTIONS,
+    joinRuleChangeError,
+    pendingApplicationCount,
+    type ListingTeamMode,
     type ApplicationRosterRow,
     type ListingVisibilityRule,
     type AttendanceSessionPreview,
@@ -697,6 +701,8 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
     const [vRule, setVRule] = useState<ListingVisibilityRule>("open_all_universities");
     const [vUnis, setVUnis] = useState("");
     const [vHidden, setVHidden] = useState(false);
+    // Join rule of a student listing (team_mode); legacy null rows read as open.
+    const [dTeamMode, setDTeamMode] = useState<ListingTeamMode>("open");
     const [cSummary, setCSummary] = useState("");
     const [cDescription, setCDescription] = useState("");
     const [cOutputs, setCOutputs] = useState("");
@@ -746,6 +752,7 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
             setVRule(nextSnapshot?.visibilityRule ?? "open_all_universities");
             setVUnis((nextSnapshot?.visibilityUniversities ?? []).join(", "));
             setVHidden(nextSnapshot?.directoryHidden === true);
+            setDTeamMode(nextSnapshot?.teamMode === "private_team" ? "private_team" : "open");
             const c = nextSnapshot?.content;
             setCSummary(c?.summary ?? "");
             setCDescription(c?.description ?? "");
@@ -909,6 +916,16 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
             body.visibility_universities = vRule === "open_all_universities" ? [] : unis;
         }
         if (vHidden !== snapshot.directoryHidden) body.directory_hidden = vHidden;
+        const savedTeamMode: ListingTeamMode = snapshot.teamMode === "private_team" ? "private_team" : "open";
+        if (snapshot.isStudentCreated === true && snapshot.teamModeKnown && dTeamMode !== savedTeamMode) {
+            const joinError = joinRuleChangeError(dTeamMode, {
+                seats: Number(body.volunteers_required ?? tl.volunteers_required),
+                occupied: row.volunteers,
+                pending: pendingApplicationCount(snapshot.pipeline),
+            });
+            if (joinError) return { body, error: joinError };
+            body.team_mode = dTeamMode;
+        }
         const c = snapshot.content;
         if (c) {
             if (!sameText(cSummary, c.summary)) body.summary = cSummary;
@@ -957,6 +974,8 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
         vRule,
         vUnis,
         vHidden,
+        dTeamMode,
+        row.volunteers,
         cSummary,
         cDescription,
         cOutputs,
@@ -2012,6 +2031,36 @@ export function ProjectTrackerModal({ row, onClose, onOpenTeamsEnrollments, onOp
                                                 Students already enrolled keep their seats. A hidden listing stays in admin lists, My Projects, reports and attendance.
                                             </p>
                                         </div>
+
+                                        {snapshot?.isStudentCreated === true && snapshot.teamModeKnown ? (
+                                            <div className="mt-4 rounded-xl border border-[#e6ecef] bg-[#f7fafb] p-3" data-ciel-admin-join-rule>
+                                                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Join rule</p>
+                                                <label className="mt-2 block text-sm">
+                                                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400">How students join</span>
+                                                    <select
+                                                        value={dTeamMode}
+                                                        onChange={(e) => setDTeamMode(e.target.value === "private_team" ? "private_team" : "open")}
+                                                        className={`${INPUT_CLASS} bg-white`}
+                                                    >
+                                                        {LISTING_TEAM_MODE_OPTIONS.map((o) => (
+                                                            <option key={o.value} value={o.value}>
+                                                                {o.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </label>
+                                                <p className="mt-2 text-[10px] text-slate-500">
+                                                    {dTeamMode === "private_team"
+                                                        ? "Nobody applies: the creator adds members from their report. 1–20 seats including the creator, and no application may be waiting for a decision."
+                                                        : "Eligible students see Apply on the listing. Members the creator already added keep their seats, and the 20-seat private team limit no longer applies."}
+                                                </p>
+                                                {dTeamMode === "private_team" && snapshot.teamMode !== "private_team" && pendingApplicationCount(snapshot.pipeline) > 0 ? (
+                                                    <p className="mt-1 text-[11px] font-semibold text-amber-700">
+                                                        {pendingApplicationCount(snapshot.pipeline)} application(s) are waiting for a decision. Approve or reject them first.
+                                                    </p>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
 
                                         {snapshot?.content ? (
                                             <div className="mt-4 rounded-xl border border-[#e6ecef] bg-[#f7fafb] p-3" data-ciel-admin-listing-content>

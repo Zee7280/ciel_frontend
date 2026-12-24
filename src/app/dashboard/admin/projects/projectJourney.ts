@@ -96,6 +96,10 @@ export type TrackerOpportunitySnapshot = {
     visibilityUniversities: string[];
     /** Hidden from public Explore / student Browse. */
     directoryHidden: boolean;
+    /** Join rule of a student listing (backend team_mode); null = legacy row, which is open. */
+    teamMode: ListingTeamMode | null;
+    /** False when the backend predates the admin join rule (team_mode missing from the summary). */
+    teamModeKnown: boolean;
     /** What students read on the listing; null when the backend predates these fields. */
     content: ListingContent | null;
 };
@@ -107,6 +111,42 @@ export const LISTING_VISIBILITY_OPTIONS: Array<{ value: ListingVisibilityRule; l
     { value: "own_university_only", label: "Only one university" },
     { value: "restricted_specific_universities", label: "Selected universities only" },
 ];
+
+/** Join rule of a student-created listing (backend `team_mode`). */
+export type ListingTeamMode = "private_team" | "open";
+
+/** Private team capacity, creator included (backend PRIVATE_TEAM_MAX_SEATS). */
+export const PRIVATE_TEAM_MAX_SEATS = 20;
+
+export const LISTING_TEAM_MODE_OPTIONS: Array<{ value: ListingTeamMode; label: string }> = [
+    { value: "open", label: "Open: eligible students apply" },
+    { value: "private_team", label: "Private team: only the creator adds members" },
+];
+
+/** Applications still waiting on faculty, partner or CIEL PK (withdrawn ones are not counted). */
+export function pendingApplicationCount(pipeline: Record<string, number>): number {
+    return (pipeline.pending_faculty ?? 0) + (pipeline.pending_partner ?? 0) + (pipeline.pending_admin ?? 0);
+}
+
+/**
+ * Why the admin cannot move a listing to `next` (null when it can); the server checks the same.
+ * Opening a private team always works. A private team needs 1–20 seats (creator included) that
+ * hold everyone already seated, and no application waiting for a decision.
+ */
+export function joinRuleChangeError(
+    next: ListingTeamMode,
+    { seats, occupied, pending }: { seats: number; occupied: number; pending: number },
+): string | null {
+    if (next !== "private_team") return null;
+    if (!Number.isInteger(seats) || seats < 1 || seats > PRIVATE_TEAM_MAX_SEATS) {
+        return `A private team has 1–${PRIVATE_TEAM_MAX_SEATS} seats including the creator. Set Volunteers needed to ${PRIVATE_TEAM_MAX_SEATS} or fewer, or keep the listing open.`;
+    }
+    if (occupied > seats) return `${occupied} students already hold seats on this listing, more than the ${seats} private team seats.`;
+    if (pending > 0) {
+        return `${pending} application${pending === 1 ? " is" : "s are"} still waiting for a decision. Approve or reject ${pending === 1 ? "it" : "them"} before making this a private team.`;
+    }
+    return null;
+}
 
 export type ListingContent = {
     summary: string;
@@ -444,6 +484,8 @@ export function extractTrackerSnapshot(summaryRaw: Record<string, unknown> | nul
         visibilityRule: listingVisibility(o).rule,
         visibilityUniversities: listingVisibility(o).universities,
         directoryHidden: o.admin_hidden === true,
+        teamMode: o.team_mode === "private_team" || o.team_mode === "open" ? o.team_mode : null,
+        teamModeKnown: Object.prototype.hasOwnProperty.call(o, "team_mode"),
         content: extractListingContent(o),
         organizationName: str(["organization_name", "organizationName"]),
         executingOrganizationName: str(["executing_organization_name", "executingOrganizationName"]),
