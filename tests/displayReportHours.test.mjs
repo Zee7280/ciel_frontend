@@ -35,7 +35,7 @@ test("every screen that shows a report's hours uses it", () => {
     }
     // List views never let a stored metric lower the server's shown hours.
     assert.match(read("src/app/dashboard/student/impact/StudentImpactPortfolioTable.tsx"), /Math\.max\(Number\(r\.section1\?\.metrics\?\.total_verified_hours\) \|\| 0, Number\(r\.hours\) \|\| 0\)/);
-    assert.match(read("src/app/dashboard/faculty/impact/page.tsx"), /hours: Math\.max\(/);
+    assert.match(read("src/components/ciel/community-service/FacultyImpactWall.tsx"), /hours: Math\.max\(/);
     assert.match(read("src/utils/communityAwardModel.ts"), /const hours = Math\.max\(Number\(item\.hours\) \|\| 0,/);
     // CII input on the certificates stays the stored / approved count.
     for (const file of ["src/app/dashboard/student/report/components/CertificateView.tsx", "src/app/dashboard/student/report/impact-package/ImpactPackageCertificate.tsx"]) {

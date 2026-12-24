@@ -109,9 +109,15 @@ test("PDF query round-trip and header labels", () => {
 
 test("wired on the faculty wall and the printable report", () => {
     const hub = readFileSync(path.join(root, "src/app/dashboard/faculty/community-service/page.tsx"), "utf8");
-    assert.match(hub, /<ImpactWallFilterBar/);
-    assert.match(hub, /\{wallCards\.map\(\(c\) => \(/);
-    assert.match(hub, /\/impact-report\?/);
+    // The hub's impact view is the faculty wall scoped to Community Service (SCI, QCI, Resources),
+    // with the printable Community Service impact report linked from its hero.
+    assert.match(hub, /<FacultyImpactWall scope="community" reportHref=\{`\$\{CS_BASE\}\/impact-report\?print=1`\} \/>/);
+    assert.doesNotMatch(hub, /<ImpactWallFilterBar|<CommunityFlashCard|wallCards/);
+    const wall = readFileSync(path.join(root, "src/components/ciel/community-service/FacultyImpactWall.tsx"), "utf8");
+    assert.match(wall, /const COMMUNITY_KINDS: WallKind\[\] = \["community", "qci", "resources"\];/);
+    assert.match(wall, /academic \? json\("\/api\/v1\/paths\/course-projects\/supervised"\) : null/);
+    assert.match(wall, /get\(scope === "community" \? "wall" : "tab"\)/);
+    assert.match(wall, /\{reportHref \? \(/);
     const report = readFileSync(path.join(root, "src/app/dashboard/faculty/community-service/impact-report/page.tsx"), "utf8");
     assert.match(report, /window\.print\(\)/);
     const doc = readFileSync(path.join(root, "src/components/ciel/community-service/ImpactWallReport.tsx"), "utf8");

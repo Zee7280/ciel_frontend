@@ -30,17 +30,9 @@ import { useFacultyHubView } from "@/components/ciel/coursework/CourseworkHubChr
 import type { FacultyApprovalRow } from "@/utils/facultyApprovals";
 import { FACULTY_HERO, MOCKUP_GRADIENTS, MockupActionCard, MockupHero, MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
 import CommunityAwardAnalytics from "@/components/ciel/community-service/CommunityAwardAnalytics";
-import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import ReportProgressCard from "@/components/ciel/community-service/ReportProgressCard";
 import FacultyProjectFilters from "@/components/ciel/community-service/FacultyProjectFilters";
-import ImpactWallFilterBar from "@/components/ciel/community-service/ImpactWallFilterBar";
-import {
-    EMPTY_IMPACT_WALL_FILTERS,
-    applyImpactWallFilters,
-    impactWallFiltersFromQuery,
-    impactWallFiltersToQuery,
-    type ImpactWallFilters,
-} from "@/utils/impactWallFilters";
+import FacultyImpactWall from "@/components/ciel/community-service/FacultyImpactWall";
 import StudentWhatsAppRemind from "@/components/ciel/community-service/StudentWhatsAppRemind";
 import {
     EMPTY_FACULTY_PROJECT_FILTERS,
@@ -103,7 +95,6 @@ const CS_VIEWS = [
 
 const CREATE_FORM = "/dashboard/faculty/create-opportunity";
 const MY_OPPS = "/dashboard/faculty/my-opportunities";
-const IMPACT = "/dashboard/faculty/impact?tab=community";
 const CREATE_PAGE_SIZE = 8;
 
 type CsView = (typeof CS_VIEWS)[number];
@@ -161,8 +152,8 @@ const FACULTY_CS_GUIDES: Record<string, { desc: string; items?: [string, string]
     impact: {
         desc: "Verified impact from projects you supervised.",
         items: [
-            ["Impact Wall", "Verified visible records under the permitted visibility setting."],
-            ["Flashcard & package", "Open the verified flashcard, CII, badge, ranking + trend, detailed report and PDF. QR is on the Impact Package."],
+            ["Impact Wall", "Published Community Service packages, Quick Community Impact you verified and the resources your projects deployed, with filters, analytics and CSV."],
+            ["Package & resources", "View package opens the flashcard, CII and the project's resources; View contribution opens a resource's Resource Impact Card. QR is on the Impact Package."],
         ],
         rule: "Rejected work never appears as verified impact.",
     },
@@ -404,15 +395,6 @@ function FacultyCommunityServiceHub() {
     const [innerTab, setInnerTab] = useState("");
     const [projectFilters, setProjectFilters] = useState<FacultyProjectFilterState>(EMPTY_FACULTY_PROJECT_FILTERS);
     const [projectSort, setProjectSort] = useState<ProjectSort>("activity");
-    // Back from the PDF report keeps the filters it was opened with.
-    const [wallFilters, setWallFilters] = useState<ImpactWallFilters>(() =>
-        view === "impact" || view === "approved" ? impactWallFiltersFromQuery(searchParams.toString()) : EMPTY_IMPACT_WALL_FILTERS,
-    );
-    const wallCards = useMemo(() => applyImpactWallFilters(deckCards, wallFilters), [deckCards, wallFilters]);
-    const wallPdfHref = useMemo(() => {
-        const q = impactWallFiltersToQuery(wallFilters);
-        return `${CS_BASE}/impact-report?${q ? `${q}&` : ""}print=1`;
-    }, [wallFilters]);
 
     useEffect(() => {
         const user = readStoredCurrentUser();
@@ -1143,51 +1125,8 @@ function FacultyCommunityServiceHub() {
 
             {(view === "impact" || view === "approved") && (
                 <div>
-                    <MockupSectionHead
-                        title="My Impact Wall"
-                        subtitle="Published records after CIEL PK Admin approval: flashcard, CII, detailed report, PDF, combined package. QR is on the Impact Package. No certificate download."
-                        action={
-                            <Link href={IMPACT} className="text-xs font-black text-[#087c75] hover:underline">
-                                Open Impact Wall →
-                            </Link>
-                        }
-                    />
                     <UserGuideBanner {...FACULTY_CS_GUIDES.impact} />
-                    {loading ? (
-                        <p className="mt-4 text-sm text-slate-500">Loading…</p>
-                    ) : deckCards.length === 0 ? (
-                        <p className="mt-4 text-sm text-slate-500">Rejected work never appears as verified impact. Approved cards appear here after CIEL PK publishes the package.</p>
-                    ) : (
-                        <>
-                        <ImpactWallFilterBar
-                            cards={deckCards}
-                            shown={wallCards}
-                            value={wallFilters}
-                            onChange={setWallFilters}
-                            pdfHref={wallPdfHref}
-                        />
-                        {wallCards.length === 0 ? (
-                            <p className="mt-4 rounded-xl border border-dashed border-[#dde5ea] bg-white px-4 py-6 text-center text-sm text-slate-500">
-                                No published record matches these filters.
-                            </p>
-                        ) : null}
-                        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                            {wallCards.map((c) => (
-                                            <CommunityFlashCard
-                                                key={c.id}
-                                                card={c}
-                                                href={`${REPORTS}/${c.id}`}
-                                                viewer="faculty"
-                                                packageHrefs={{
-                                    detailedPdf: `${REPORTS}/${c.id}?view=dossier&doc=report`,
-                                    combinedPdf: `${REPORTS}/${c.id}?view=dossier`,
-                                                    verify: c.impact_verify_url || undefined,
-                                                }}
-                                            />
-                            ))}
-                        </div>
-                        </>
-                    )}
+                    <FacultyImpactWall scope="community" reportHref={`${CS_BASE}/impact-report?print=1`} />
                 </div>
             )}
 

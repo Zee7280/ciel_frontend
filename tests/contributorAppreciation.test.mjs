@@ -31,21 +31,23 @@ test("the account card calls /contributions/me, hides itself when empty, and is 
     assert.match(card, /item\.certificate_url/);
     for (const page of [
         "src/app/dashboard/student/impact/page.tsx",
-        "src/app/dashboard/faculty/impact/page.tsx",
         "src/app/dashboard/partner/community-service/PartnerCommunityServiceHub.tsx",
     ]) {
         const src = read(page);
         assert.match(src, /import MyResourceContributions from "@\/components\/ciel\/MyResourceContributions";/, page);
         assert.match(src, /<MyResourceContributions className="m[bt]-\d" \/>/, page);
     }
-    // University and NGO list their own contributions inside My Impact Wall's Resources tab.
+    // University, NGO and faculty list their own contributions inside My Impact Wall's Resources tab.
     for (const page of [
+        "src/app/dashboard/faculty/impact/page.tsx",
+        "src/components/ciel/community-service/FacultyImpactWall.tsx",
         "src/app/dashboard/partner/community-service/UniversityCommunityServiceHub.tsx",
         "src/app/dashboard/partner/community-service/NgoCommunityServiceHub.tsx",
     ]) {
         assert.doesNotMatch(read(page), /<MyResourceContributions/, page);
     }
     assert.match(read("src/components/ciel/community-service/UniversityImpactWall.tsx"), /authenticatedFetch\(MY_CONTRIBUTIONS_API/);
+    assert.match(read("src/components/ciel/community-service/FacultyImpactWall.tsx"), /authenticatedFetch\(MY_CONTRIBUTIONS_API/);
 });
 
 test("partner login shows each contribution as the report's flashcard, on the partner home too", () => {
