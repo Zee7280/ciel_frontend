@@ -1113,7 +1113,7 @@ function reportSections(p: V9Package, onView: (id: string) => void): ReportSecti
                             </tbody>
                         </table>
                     </div>
-                    <p className="note">Only registered CIEL users can be added. Each member verifies by OTP to their email, which links this opportunity to their dashboard.</p>
+                    <p className="note">Each member verifies by OTP to their email. A teammate with no CIEL account yet sees this opportunity in their dashboard once they sign up with that email.</p>
                 </Box>
             </Sub>
             <StepH t="Step 2 of 3. Attendance logging" />

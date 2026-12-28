@@ -54,14 +54,13 @@ export default function TeamVerification({
     const [draftOpen, setDraftOpen] = useState(false);
 
     /**
-     * The backend refuses a new teammate seat without a CIEL account, so this fires only for an
-     * older seat that was saved by email alone. Say so right here — a green chip the teammate
-     * cannot see from their side is exactly the confusion this guards against.
+     * A teammate with no CIEL account yet is seated by email. Tell the lead right away that the
+     * project reaches the teammate's own dashboard only once they sign up with that same email.
      */
     const warnIfUnlinked = (participant: Participant) => {
         if (!participantSeatIsUnlinked(participant)) return;
         alert(
-            `${participant.fullName || participant.email || "This teammate"} is verified, but this seat is not linked to a CIEL account, so it will not appear in their dashboard. Remove them and add them again with the email they registered on CIEL with.`,
+            `${participant.fullName || participant.email || "This teammate"} is added, but has no CIEL account yet. This project appears in their dashboard once they sign up with ${participant.email || "the email you verified"}.`,
         );
     };
 
@@ -206,14 +205,14 @@ export default function TeamVerification({
     return (
         <div className="space-y-2">
             <p className="cer-sub !mb-1">
-                Add registered CIEL users — send OTP to their email before they appear as verified.
+                Add teammates by email — send OTP to their email before they appear as verified.
             </p>
 
             <div className="cer-note">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>
-                    Only registered CIEL users can be added. Each member verifies by <b>OTP to their email</b> — that
-                    links this opportunity to their dashboard.
+                    Each member verifies by <b>OTP to their email</b>. A teammate with no CIEL account yet gets a sign-up link: this
+                    opportunity appears in their dashboard once they sign up with that same email.
                 </p>
             </div>
 
@@ -239,7 +238,7 @@ export default function TeamVerification({
                         const mayRemove = canRemoveMember ? canRemoveMember(member, idx) : !lockAddMembers;
                         const isOpen = expandedIndex === idx;
                         const displayName = member.fullName || member.name || `Team Member ${idx + 1}`;
-                        // Roster rows carry the seat's account id; a verified seat without one is invisible to that teammate.
+                        // Roster rows carry the seat's account id; a verified seat without one belongs to a teammate with no CIEL account yet.
                         const unlinked = Boolean(member.verified) && participantSeatIsUnlinked(member);
                         // Verified, but forming the team failed: they are not on the team.
                         const teamJoinError = typeof member.team_join_error === "string" ? member.team_join_error : "";
@@ -255,7 +254,7 @@ export default function TeamVerification({
                                         teamJoinError
                                             ? `${displayName}: not on your team yet — ${teamJoinError}`
                                             : unlinked
-                                            ? `${displayName}: not linked to a CIEL account — they will not see this project. Remove and re-add with their registered email.`
+                                            ? `${displayName}: no CIEL account yet — they see this project once they sign up with ${member.email || "the email you verified"}.`
                                             : `Teammate · ${member.university || "Pending university"}${member.email ? ` · ${member.email}` : ""}`
                                     }
                                     className={clsx(
@@ -287,7 +286,7 @@ export default function TeamVerification({
                                             className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800"
                                             data-testid="teammate-unlinked"
                                         >
-                                            Not linked
+                                            No account yet
                                         </span>
                                     ) : member.verified ? (
                                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
@@ -337,7 +336,7 @@ export default function TeamVerification({
                             .filter((m) => m?.verified && participantSeatIsUnlinked(m))
                             .map((m) => m.fullName || m.name || m.email)
                             .join(", ")}{" "}
-                        — verified, but not linked to a CIEL account, so this project will not appear in their dashboard. Remove and add them again with the email they registered on CIEL with.
+                        — verified, no CIEL account yet. This project appears in their dashboard once they sign up with the same email they verified.
                     </span>
                 </div>
             ) : members.some((m) => m?.verified) ? (
@@ -377,8 +376,8 @@ export default function TeamVerification({
                         <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
                             <Shield className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
                             {draftOpen
-                                ? "New teammate: enter their registered details, then send and confirm the email OTP. They join the team only once verified."
-                                : "Enter registered details, then send and confirm the email OTP."}
+                                ? "New teammate: enter their details, then send and confirm the email OTP. They join the team only once verified."
+                                : "Enter their details, then send and confirm the email OTP."}
                         </div>
                         <button
                             type="button"

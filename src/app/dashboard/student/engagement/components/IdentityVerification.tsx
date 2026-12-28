@@ -36,7 +36,10 @@ export interface Participant {
     student_id?: string | null;
 }
 
-/** True when a saved seat is not tied to any CIEL account (it never appears in that teammate's own dashboard). */
+/**
+ * True when a saved seat is not tied to any CIEL account yet: a teammate with no account, seated by
+ * email. It joins their dashboard when they sign up (or log in) with that same email.
+ */
 export function participantSeatIsUnlinked(p: { studentId?: unknown; student_id?: unknown } | null | undefined): boolean {
     if (!p) return false;
     const sid = p.studentId ?? p.student_id;
@@ -136,6 +139,8 @@ export default function IdentityVerification({
     const [activeTab, setActiveTab] = useState<'personal' | 'academic'>('personal');
     const [isVerifyingOtp, setIsVerifyingOtp] = useState({ email: false });
     const [otpSent, setOtpSent] = useState({ email: false });
+    /** The teammate's email has no CIEL account yet (from the code send reply). */
+    const [teammateNoAccount, setTeammateNoAccount] = useState(false);
     const [otpVerified, setOtpVerified] = useState({ email: !!initialData.verified });
     const [showUniDropdown, setShowUniDropdown] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
@@ -233,12 +238,14 @@ export default function IdentityVerification({
                     email: formData.email,
                     projectId,
                     blockIfOnRoster: enforceUniqueOnProject,
-                    // A teammate added by the lead must be a registered CIEL account — that is what
-                    // puts this project in their own dashboard. Self / lead verification is exempt.
+                    // A teammate added by the lead (legacy flag name). They need no CIEL account: the
+                    // code still goes out (with a sign-up link) and the reply says `has_account`.
                     requireRegisteredAccount: participationMode === 'team' && !isTeamLead,
                 }),
             });
             if (res && res.ok) {
+                const body = (await res.json().catch(() => ({}))) as { has_account?: boolean };
+                setTeammateNoAccount(participationMode === 'team' && !isTeamLead && body.has_account === false);
                 setOtpSent(prev => ({ ...prev, [type]: true }));
             } else {
                 const err = await res?.json();
@@ -374,6 +381,7 @@ export default function IdentityVerification({
     }, [teamId]);
 
     const handleChangeEmail = () => {
+        setTeammateNoAccount(false);
         setOtpSent(prev => ({ ...prev, email: false }));
         setOtpVerified(prev => ({ ...prev, email: false }));
         setOtpInputs(prev => ({ ...prev, email: '' }));
@@ -641,6 +649,13 @@ export default function IdentityVerification({
                                     </button>
                                 </div>
                             )}
+
+                            {teammateNoAccount && formData.email ? (
+                                <p className="mt-1.5 text-[11px] font-semibold leading-snug text-amber-800" data-testid="teammate-no-account-note">
+                                    {formData.email} has no CIEL account yet. You can still add them: the code email has a sign-up link, and this
+                                    project appears in their dashboard once they sign up with this exact email.
+                                </p>
+                            ) : null}
 
                             {emailTakenOnTeam && (
                                 <p className="mt-1.5 text-[11px] font-semibold leading-snug text-red-600" role="alert">
