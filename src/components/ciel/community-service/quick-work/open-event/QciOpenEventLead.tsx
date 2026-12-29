@@ -357,7 +357,7 @@ function EventEditor({
 
                     <div className="steppanel" hidden={step !== 2}>
                         <h3>When, where and who?</h3>
-                        <p className="muted">Hours are worked out from the start and end time.</p>
+                        <p className="muted">Hours are worked out from the start and end time: 1 to 3 hours per volunteer.</p>
                         <div className="grid three">
                             <Fld id="eventDate" label="Date" type="date" value={f.eventDate} onChange={(v) => set("eventDate", v)} error={shown.eventDate} />
                             <Fld id="startTime" label="Starts (PKT)" type="time" value={f.startTime} onChange={(v) => set("startTime", v)} error={shown.startTime} />

@@ -176,6 +176,12 @@ export function minutesOf(time: string): number {
     return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
 }
 
+/** A QCI event gives 1 to 3 hours of volunteer time (end − start − breaks); the backend checks the same. */
+export const QCI_EVENT_MIN_MINUTES = 60;
+export const QCI_EVENT_MAX_MINUTES = 180;
+export const QCI_EVENT_DURATION_MESSAGE =
+    "A QCI event gives 1 to 3 hours of volunteer time (end − start − break). For longer work, create a community service opportunity.";
+
 /** Hours each volunteer earns: end − start − breaks (null until both times make sense). */
 export function scheduledMinutes(e: { startTime: string; endTime: string; breakMinutes: number | string }): number | null {
     const s = minutesOf(e.startTime);
@@ -277,6 +283,9 @@ export function eventStepErrors(e: QciEventForm, today = ""): [QciFieldError[], 
     else if (Number.isFinite(s) && Number.isFinite(en) && en <= s) b.push(["endTime", "Must be after the start."]);
     if (!Number.isInteger(breaks) || breaks < 0 || (Number.isFinite(s) && Number.isFinite(en) && en > s && breaks >= en - s)) {
         b.push(["breakMinutes", "Must be shorter than the event."]);
+    } else {
+        const m = scheduledMinutes({ startTime: e.startTime, endTime: e.endTime, breakMinutes: breaks });
+        if (m != null && (m < QCI_EVENT_MIN_MINUTES || m > QCI_EVENT_MAX_MINUTES)) b.push(["endTime", QCI_EVENT_DURATION_MESSAGE]);
     }
     if (!e.location.trim()) b.push(["location", "Say where it takes place."]);
     const cap = Number(e.capacity);
