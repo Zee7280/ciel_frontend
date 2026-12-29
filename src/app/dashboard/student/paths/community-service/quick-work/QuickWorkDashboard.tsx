@@ -204,7 +204,7 @@ export default function QuickWorkDashboard() {
                 <section className="mb-5 rounded-[13px] border border-[#e8d9b7] bg-[#fffdf7] p-4 sm:p-5">
                     <h2 className="text-[15px] font-semibold">Confirm you took part</h2>
                     <p className="mt-1 text-xs text-[#6b7c86]">
-                        An activity lead added you to their log. Confirm only if you actually attended; the lead cannot submit until everyone responds.
+                        An activity lead added you to their log. Confirm only if you actually attended: only teammates who confirm are credited.
                     </p>
                     <div className="mt-3 space-y-2.5">
                         {invitations.map((log) => {

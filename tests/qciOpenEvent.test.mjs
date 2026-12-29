@@ -60,6 +60,17 @@ test("create form: three steps, each names what is missing", () => {
     assert.deepEqual(c2, [["fundKinds", "Choose at least one."]]);
 });
 
+test("create form: a QCI event gives 1 to 3 hours of volunteer time", () => {
+    const msg = util.QCI_EVENT_DURATION_MESSAGE;
+    const step2 = (p) => util.eventStepErrors({ ...form(), ...p }, "2030-06-01")[1];
+    assert.deepEqual(step2({ endTime: "12:30" }), [["endTime", msg]]);
+    assert.deepEqual(step2({ endTime: "09:45" }), [["endTime", msg]]);
+    assert.deepEqual(step2({ endTime: "10:00", breakMinutes: "15" }), [["endTime", msg]]);
+    assert.deepEqual(step2({ endTime: "12:30", breakMinutes: "30" }), []);
+    assert.deepEqual(step2({ endTime: "10:00" }), []);
+    assert.match(lead, /1 to 3 hours per volunteer/);
+});
+
 test("hours: end − start − breaks; typed hours stay between 1 minute and the maximum", () => {
     assert.equal(util.scheduledMinutes({ startTime: "09:00", endTime: "12:00", breakMinutes: "30" }), 150);
     assert.equal(util.scheduledMinutes({ startTime: "12:00", endTime: "09:00", breakMinutes: 0 }), null);
