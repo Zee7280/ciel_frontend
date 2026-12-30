@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { SdgBadge } from "@/components/ciel/sdg/SdgBadge";
 
 type Kind = "fyp" | "venture";
 
@@ -112,7 +113,7 @@ export default function PathVerificationClient({ kind, id }: { kind: Kind; id: s
                         {body?.sdgs?.length ? (
                             <div className="flex flex-wrap justify-center gap-1.5">
                                 {body.sdgs.map((n) => (
-                                    <span key={n} className="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-black text-indigo-700">SDG {n}</span>
+                                    <SdgBadge key={n} goal={Number(n)} size="xs" />
                                 ))}
                             </div>
                         ) : null}

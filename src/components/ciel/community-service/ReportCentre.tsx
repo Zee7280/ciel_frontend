@@ -51,6 +51,7 @@ import {
     type ReportCentreSort,
     type ReportCentreTab,
 } from "@/utils/reportCentre";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
 
 const API = "/api/v1/admin/community-service/report-centre";
 const PAGE_SIZE = 12;
@@ -507,7 +508,9 @@ export default function ReportCentre({
                     </div>
                     <div>
                         <dt className="text-[10px] font-bold text-[#8a99a1]">SDGs</dt>
-                        <dd>{row.sdgs.length ? row.sdgs.map((n) => `SDG ${n}`).join(", ") : "—"}</dd>
+                        <dd>
+                            <SdgBadges sdgs={row.sdgs} size="xs" />
+                        </dd>
                     </div>
                 </dl>
                 {row.members.length ? (

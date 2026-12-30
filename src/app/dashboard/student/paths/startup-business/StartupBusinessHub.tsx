@@ -13,12 +13,13 @@ import { setPathSessionCache, usePathSessionCache } from "@/utils/student-path-s
 import { isPathEntryApproved, isPathEntryWaiting } from "@/utils/reviewQueue";
 import { ventureStatusLabel } from "@/utils/pathReviewStatus";
 import { mailtoHref, whatsappTargetedHref } from "@/utils/reminderLinks";
-import { SDG_COLORS, SDG_SHORT, V11_STAGES, V11_STEPS, hubProgressIndex } from "@/utils/ventureStudioV11";
+import { SDG_SHORT, V11_STAGES, V11_STEPS, hubProgressIndex } from "@/utils/ventureStudioV11";
 import { investorTiles, type InvestorActivity } from "@/utils/investorActivity";
 import FounderIntroRequests from "@/components/ciel/venture/FounderIntroRequests";
 import { LEGACY_VENTURE_URL, SERVER_UPDATE_NEEDED, fetchLegacyVenture, isMissingRoute, ventureUrl } from "@/utils/ventureApi";
 import { canDeleteVenture, canWithdrawVenture, ventureBucket, ventureBucketStats } from "@/utils/ventureBuckets";
 import { escHtml } from "@/utils/escHtml";
+import { SdgBadge } from "@/components/ciel/sdg/SdgBadge";
 
 const BASE = "/dashboard/student/paths/startup-business";
 const WORKSPACE_HREF = `${BASE}?view=workspace`;
@@ -672,14 +673,7 @@ function SdgTags({ entry }: { entry: HubVenture }) {
     return (
         <div>
             {nums.map((n) => (
-                <span
-                    key={n}
-                    title={SDG_SHORT[n]}
-                    className="mr-1.5 mb-1 inline-block rounded-lg px-2 py-0.5 text-[11.5px] font-extrabold text-white"
-                    style={{ background: SDG_COLORS[n] }}
-                >
-                    SDG {n}
-                </span>
+                <SdgBadge key={n} goal={Number(n)} nested className="mb-1 mr-1.5" />
             ))}
         </div>
     );

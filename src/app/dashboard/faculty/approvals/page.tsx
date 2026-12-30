@@ -37,6 +37,7 @@ import { MockupSectionHead } from "@/components/ciel/dashboard/MockupChrome";
 import ListFilterPanel from "@/components/ciel/ListFilterPanel";
 import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
 import { opportunityApprovalFields } from "@/utils/facultyListFields";
+import { sdgNumbersInOrder } from "@/utils/sdgContribution";
 
 /** Faculty is reviewing a student-created opportunity here, so — unlike the Create Opportunity
  * tab's "my own opportunity" pipeline — the Faculty line itself is shown as a real, live stage. */
@@ -461,7 +462,6 @@ export default function FacultyApprovalsPage() {
                               { mode: "decided" },
                           );
                           const metricFacts = [
-                              project.sdgIds?.length ? project.sdgIds.map((id) => `SDG ${id}`).join(" + ") : project.sdg ? `SDG ${project.sdg}` : "",
                               project.totalHours != null ? `${project.totalHours}h` : "",
                               project.eisScore != null ? `EIS ${project.eisScore}` : "",
                           ]
@@ -472,6 +472,7 @@ export default function FacultyApprovalsPage() {
                               <OpportunityApprovalCard
                                   {...model}
                                   facts={[model.facts, metricFacts].filter(Boolean).join(" · ")}
+                                  sdgs={sdgNumbersInOrder([...(project.sdgIds ?? []), project.sdg, ...model.sdgs])}
                                   actions={
                                       <div className="grid w-full gap-2">
                                           <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
@@ -542,7 +543,6 @@ export default function FacultyApprovalsPage() {
                             },
                         );
                         const metricFacts = [
-                            project.sdgIds?.length ? project.sdgIds.map((id) => `SDG ${id}`).join(" + ") : project.sdg ? `SDG ${project.sdg}` : "",
                             project.totalHours != null ? `${project.totalHours}h` : "",
                             project.eisScore != null ? `EIS ${project.eisScore}` : "",
                         ]
@@ -553,6 +553,7 @@ export default function FacultyApprovalsPage() {
                             <OpportunityApprovalCard
                                 {...model}
                                 facts={[model.facts, metricFacts].filter(Boolean).join(" · ")}
+                                sdgs={sdgNumbersInOrder([...(project.sdgIds ?? []), project.sdg, ...model.sdgs])}
                                 actions={
                                     <div className="grid w-full gap-2">
                                         <ApprovalVisibilityBadges visibility={project.approvalVisibility} />

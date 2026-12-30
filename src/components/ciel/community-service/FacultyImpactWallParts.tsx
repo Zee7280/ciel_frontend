@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import MultiSelectFilter from "@/components/admin/MultiSelectFilter";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
 import { ImpactModal, ImpactTag, KIND_THEME, fieldClass, fmtDay, ghostBtn, labelClass, primaryActionClass } from "@/components/ciel/community-service/StudentImpactWallParts";
 import { uniFormatPkr, uniResourceAmountText, type UniImpactRecord, type UniResourceSource } from "@/utils/universityImpactWall";
 import {
@@ -104,13 +105,17 @@ export function FacultyTabs({
     );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="min-w-0">
             <small className="block text-[12px] text-[#657b81]">{label}</small>
-            <b className="mt-1 block truncate text-[13px] text-[#16383e]" title={value}>
-                {value || "—"}
-            </b>
+            {typeof value === "string" || value == null ? (
+                <b className="mt-1 block truncate text-[13px] text-[#16383e]" title={value ?? undefined}>
+                    {value || "—"}
+                </b>
+            ) : (
+                <div className="mt-1 min-w-0">{value}</div>
+            )}
         </div>
     );
 }
@@ -235,8 +240,8 @@ export function FacultyRecordCard({
     const theme = FACULTY_KIND_THEME[item.kind];
     const src = (source && typeof source === "object" ? source : {}) as Loose;
     const resource = item.kind === "resources" ? (source as UniImpactRecord) : null;
-    const sdgs = item.sdgs.join(", ");
-    const stats: [string, string][] =
+    const sdgs = <SdgBadges sdgs={item.sdgs} size="xs" />;
+    const stats: [string, ReactNode][] =
         item.kind === "resources" && resource?.resource
             ? [
                   ["Contributor", resource.resource.contributor],

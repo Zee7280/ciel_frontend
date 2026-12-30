@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { sdgHref } from "@/utils/sdgContribution";
 import { sdgData } from "@/utils/sdgData";
 import { usePlatformStats } from "@/utils/usePlatformStats";
 import { HomeHeader, homeSectionMint, homeWrap } from "@/components/home/HomeChrome";
@@ -170,6 +172,15 @@ export default function SdgImpactWheel() {
                             ))}
                         </div>
                     ) : null}
+
+                    <Link
+                        href={sdgHref(selectedGoal.number)}
+                        className="mt-4 inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-[13px] font-bold text-white hover:brightness-110"
+                        style={{ backgroundColor: selectedGoal.color }}
+                        data-sdg-goal-page-link
+                    >
+                        Open SDG {selectedGoal.number} page →
+                    </Link>
 
                     <div className="mt-5 flex flex-wrap gap-1.5">
                         {sdgData.map((goal) => (

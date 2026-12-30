@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { authenticatedFetch } from "@/utils/api";
 import { recordIdLabel } from "@/utils/recordId";
 import "./quick-impact-flashcard.css";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
 
 /** One approved Quick Community Impact activity that names this organisation (counts only: no student names or contacts). */
 type PartnerImpactRow = {
@@ -94,7 +95,7 @@ export default function QuickImpactPartnerWall() {
                                 <h4>{goals.length > 1 ? "Sustainable Development Goals" : "Sustainable Development Goal"}</h4>
                                 {goals.length ? (
                                     goals.map((g) => (
-                                        <span key={g.n} className="qif-sdg" style={{ background: g.color }}>
+                                        <span key={g.n} {...sdgLinkProps(Number(g.n))} className="qif-sdg cursor-pointer hover:brightness-110" style={{ background: g.color }}>
                                             SDG {g.n} · {g.name}
                                         </span>
                                     ))

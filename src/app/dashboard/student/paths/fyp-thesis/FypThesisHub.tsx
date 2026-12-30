@@ -26,6 +26,7 @@ import { CIEL_PATHS } from "@/utils/cielPaths";
 import { overallCurrentWorkCompletion } from "@/utils/currentWorkCompletion";
 import { rankMovement } from "@/utils/courseProjectTypes";
 import FypFilesButton from "@/components/ciel/FypFilesButton";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
 
 const BASE = "/dashboard/student/paths/fyp-thesis";
 const GUIDE_HREF = `${BASE}?view=guide`;
@@ -259,8 +260,8 @@ function SdgTiles({ entry }: { entry: FypEntry }) {
             {nums.map((n) => (
                 <span
                     key={n}
-                    title={`SDG ${n}`}
-                    className="inline-grid h-[22px] w-[22px] place-items-center rounded-[6px] text-[9px] font-black text-white"
+                    {...sdgLinkProps(Number(n))}
+                    className="inline-grid h-[22px] w-[22px] cursor-pointer place-items-center rounded-[6px] text-[9px] font-black text-white hover:brightness-110"
                     style={{ background: SDG_COLORS[n] || "#70808a" }}
                 >
                     {n}

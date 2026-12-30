@@ -10,6 +10,8 @@ import { toast } from "sonner";
 import Link from "next/link";
 import ReportForm from "@/components/partners/ReportForm";
 import { displayReportHours } from "@/app/dashboard/student/report/utils/engagementMetrics";
+import { SdgBadge } from "@/components/ciel/sdg/SdgBadge";
+import { parseSdgNumber } from "@/utils/sdgContribution";
 
 /** List row: NGO impact form (ReportForm) and/or student impact reports returned by the same endpoint. */
 interface Report {
@@ -476,14 +478,19 @@ export default function PartnerReportsPage() {
 
                             {/* SDGs */}
                             <div className="flex flex-wrap gap-2">
-                                {getSdgs(report).map((sdg, idx) => (
-                                    <span
-                                        key={`${report.id}-sdg-${idx}-${String(sdg)}`}
-                                        className="px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-bold"
-                                    >
-                                        SDG {sdg}
-                                    </span>
-                                ))}
+                                {getSdgs(report).map((sdg, idx) => {
+                                    const goal = parseSdgNumber(sdg);
+                                    return goal ? (
+                                        <SdgBadge key={`${report.id}-sdg-${idx}-${String(sdg)}`} goal={goal} nested />
+                                    ) : (
+                                        <span
+                                            key={`${report.id}-sdg-${idx}-${String(sdg)}`}
+                                            className="px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-bold"
+                                        >
+                                            SDG {sdg}
+                                        </span>
+                                    );
+                                })}
                             </div>
                         </div>
                     ))

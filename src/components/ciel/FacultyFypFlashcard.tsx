@@ -14,6 +14,7 @@ import { computeFypMeritScorecard } from "@/utils/fypMeritModel";
 import { FYP_V9_STEP_NAMES } from "@/utils/fypV9Catalog";
 import { toast } from "sonner";
 import FypFilesButton from "@/components/ciel/FypFilesButton";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
 
 export function displayFypId(entry: FypMeritEntry) {
     if (entry.publicId) return entry.publicId;
@@ -60,8 +61,8 @@ function SdgTiles({ entry, compact }: { entry: FypMeritEntry; compact?: boolean 
                     return (
                         <span
                             key={n}
-                            title={`SDG ${n} ${title}`}
-                            className="inline-grid h-[22px] w-[22px] place-items-center rounded-[6px] text-[9px] font-black text-white"
+                            {...sdgLinkProps(n)}
+                            className="inline-grid h-[22px] w-[22px] cursor-pointer place-items-center rounded-[6px] text-[9px] font-black text-white hover:brightness-110"
                             style={{ background: SDG_COLORS[n] || "#70808a" }}
                         >
                             {n}
@@ -71,8 +72,8 @@ function SdgTiles({ entry, compact }: { entry: FypMeritEntry; compact?: boolean 
                 return (
                     <span
                         key={n}
-                        title={`SDG ${n} ${title}`}
-                        className={`relative flex h-10 w-10 flex-col items-center justify-center rounded-[10px] text-white shadow-[0_4px_10px_rgba(0,0,0,.28)] ${i === 0 ? "after:absolute after:-right-1.5 after:-top-1.5 after:grid after:h-4 after:w-4 after:place-items-center after:rounded-full after:bg-[#14202b] after:text-[9px] after:content-['★'] after:text-[#ffd76a]" : ""}`}
+                        {...sdgLinkProps(n)}
+                        className={`relative flex h-10 w-10 cursor-pointer flex-col hover:brightness-110 items-center justify-center rounded-[10px] text-white shadow-[0_4px_10px_rgba(0,0,0,.28)] ${i === 0 ? "after:absolute after:-right-1.5 after:-top-1.5 after:grid after:h-4 after:w-4 after:place-items-center after:rounded-full after:bg-[#14202b] after:text-[9px] after:content-['★'] after:text-[#ffd76a]" : ""}`}
                         style={{ background: SDG_COLORS[n] || "#70808a" }}
                     >
                         <span className="text-[13px] font-extrabold leading-none">{n}</span>

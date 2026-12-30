@@ -14,6 +14,7 @@ import {
     type UniversityQciData,
     type UniversityQciFilters,
 } from "@/utils/universityQuickImpact";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
 
 const inputCls = "h-9 rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-800 outline-none focus:border-[#0e7d74]";
 
@@ -130,7 +131,7 @@ export default function UniversityQuickImpact() {
                             <h3 className="text-sm font-extrabold text-[#155a8b]">SDG alignment</h3>
                             <div className="mt-2 flex flex-wrap gap-2">
                                 {data.sdgs.map((s) => (
-                                    <span key={s.n} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-bold text-white" style={{ background: s.color }} title={s.name}>
+                                    <span key={s.n} {...sdgLinkProps(Number(s.n))} className="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-bold text-white hover:brightness-110" style={{ background: s.color }}>
                                         SDG {s.n} · {s.name}
                                         <span className="rounded-full bg-white/25 px-1.5">{s.records}</span>
                                     </span>

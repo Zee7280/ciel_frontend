@@ -17,6 +17,7 @@ import {
     type FypMeritCriterionResult,
     type FypMeritConsistencyFlag,
 } from "@/utils/fypMeritModel";
+import { SdgBadge } from "@/components/ciel/sdg/SdgBadge";
 
 export interface FypMeritEntry extends FypEntry {
     student?: { id: string; name: string; email: string; institution?: string; department?: string } | null;
@@ -408,7 +409,7 @@ export default function FypMeritPanel({
                                             {routeMeta.emoji} {routeMeta.label.toUpperCase()}
                                         </span>
                                         {sdg && (
-                                            <span className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black text-white" style={{ backgroundColor: sdg.color }}>SDG {sdg.number}</span>
+                                            <SdgBadge goal={sdg.number} size="xs" nested className="shrink-0" />
                                         )}
                                     </div>
                                     <p className="mt-0.5 truncate text-[11px] font-semibold text-ciel-text-soft">

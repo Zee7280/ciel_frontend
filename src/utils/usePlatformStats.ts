@@ -32,6 +32,8 @@ export type SdgProjectItem = {
     city: string | null;
     path: string;
     verifiedAt: string;
+    /** Named partner organisations of the record (absent on an older API). */
+    partners?: string[];
 };
 
 export type SdgImpactStat = {
@@ -40,6 +42,9 @@ export type SdgImpactStat = {
     attributedHours: number;
     peopleServed: number;
     cities: number;
+    /** Distinct partner organisations on this goal (absent on an older API). */
+    partners?: number;
+    /** The goal's 12 most recently verified records. */
     items: SdgProjectItem[];
 };
 

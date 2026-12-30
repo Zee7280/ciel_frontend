@@ -15,6 +15,8 @@ import {
     Users,
 } from "lucide-react";
 import { authenticatedFetch } from "@/utils/api";
+import SdgContributionPanel from "@/components/ciel/sdg/SdgContributionPanel";
+import { sdgContributionFromLedger } from "@/utils/sdgContribution";
 import { programmesLine, type ReportFacultyRow } from "./reportModel";
 
 type InKind = { type: string; unit: string; quantity: number; entries: number; projects: number; items?: string[] };
@@ -50,6 +52,8 @@ type ImpactSummary = {
     dividend_hourly_rate_pkr: number;
     in_kind_resources: InKind[];
     activities: ActivityRow[];
+    /** Per goal; a project counts under every goal it is tagged to, with its full hours. Older backends omit partners. */
+    sdgs?: { number: number; projects: number; hours: number; people_served: number; partners?: number }[];
     /** Older backends do not send this yet. */
     faculties?: ReportFacultyRow[];
     /** Faculty supervisors (teachers) on record; key "u:<id>", "e:<email>", "n:<name>" or "none". */
@@ -543,6 +547,14 @@ export default function AdminImpactSummaryPage() {
                             <p className="text-sm text-slate-500">No activities recorded yet.</p>
                         )}
                     </Section>
+
+                    <SdgContributionPanel
+                        className="!my-0 mb-6"
+                        data={sdgContributionFromLedger(data.sdgs ?? [])}
+                        title="SDG contribution"
+                        lead={`Verified Community Service and approved Quick Community Work on each UN Sustainable Development Goal${data.scope?.faculty || data.scope?.supervisor ? ", for the faculty / supervisor chosen above" : " across CIEL PK"}.`}
+                        recordWord={["project", "projects"]}
+                    />
 
                     <Section
                         title={`Partner organizations (${n(partnerCount)})`}

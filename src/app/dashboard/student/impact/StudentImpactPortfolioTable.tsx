@@ -16,6 +16,7 @@ import CourseworkFlashCardModal from "@/components/ciel/coursework/CourseworkFla
 import CourseworkImpactListCard from "@/components/ciel/coursework/CourseworkImpactListCard";
 import type { CommunityAwardBadge, CommunityServiceLevel } from "@/utils/communityAwardModel";
 import { displayOrganizationName } from "@/utils/displayOrganizationName";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
 
 const AREAS = ["All Impact", "Community Service", "Coursework", "FYP", "Startup"] as const;
 type Area = (typeof AREAS)[number];
@@ -29,6 +30,8 @@ type SimpleFlash = {
     stats: [string, string][];
     summary: string;
     impact: string;
+    /** The goals behind `impact`, shown as links to each goal page. */
+    sdgs?: number[];
     verify: string;
 };
 
@@ -179,7 +182,11 @@ function StudentPortfolioFlashModal({
                     </div>
                     <div className="mt-[15px] border-t border-[#dde5ea] pt-[15px]">
                         <h4 className="m-0 mb-1.5 text-[13px] font-semibold text-[#16313d]">Impact &amp; SDG Linkage</h4>
-                        <p className="m-0 text-[11.5px] leading-[1.55] text-[#70808a]">{flash.impact}</p>
+                        {flash.sdgs?.length ? (
+                            <SdgBadges sdgs={flash.sdgs} size="xs" showTitle />
+                        ) : (
+                            <p className="m-0 text-[11.5px] leading-[1.55] text-[#70808a]">{flash.impact}</p>
+                        )}
                     </div>
                     <div className="mt-[15px] border-t border-[#dde5ea] pt-[15px]">
                         <h4 className="m-0 mb-1.5 text-[13px] font-semibold text-[#16313d]">Verification</h4>
@@ -288,6 +295,7 @@ export default function StudentImpactPortfolioTable() {
                             r.executive_summary ||
                             "Approved Community Service report with verified field activity and measurable beneficiary outcomes.",
                         impact: sdgLine(sdgs),
+                        sdgs,
                         verify: extraBadge
                             ? `${extraBadge.label} · Faculty verified • Partner verified • CIEL PK approved.`
                             : "Faculty verified • Partner verified • CIEL PK approved.",
@@ -335,6 +343,7 @@ export default function StudentImpactPortfolioTable() {
                         ],
                         summary: entry.projectDescription || "Faculty-approved sustainability-linked coursework.",
                         impact: sdgLine(sdgs),
+                        sdgs,
                         verify: ribbon
                             ? `Faculty verified · ${rankLabel}${ribbon.scope ? ` · ${ribbon.scope}` : ""}.`
                             : "Faculty verified and added to My Impact Portfolio.",
@@ -377,6 +386,7 @@ export default function StudentImpactPortfolioTable() {
                             stripInlineHtml(fypEntry.sectionSummaries?.findings) ||
                             "Final Year Project verified by faculty / supervisor and added to My Impact Portfolio.",
                         impact: sdgLine(sdgs),
+                        sdgs,
                         verify: "Faculty / supervisor verified and added to My Impact Portfolio.",
                     },
                 });
@@ -419,6 +429,7 @@ export default function StudentImpactPortfolioTable() {
                             startupEntry.ideaInfo?.pitch ||
                             "Verified venture record with approved academic review.",
                         impact: sdgLine(sdgs),
+                        sdgs,
                         verify: investorReady
                             ? "Faculty verified • Student opted in for investor visibility."
                             : "Faculty verified and added to My Impact Portfolio.",

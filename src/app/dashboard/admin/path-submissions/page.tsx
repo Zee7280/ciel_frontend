@@ -8,7 +8,6 @@ import { authenticatedFetch } from "@/utils/api";
 import { toast } from "sonner";
 import { Badge } from "@/app/dashboard/student/report/components/ui/badge";
 import { Card } from "@/app/dashboard/student/report/components/ui/card";
-import { sdgData } from "@/utils/sdgData";
 import MeritModelPanel, { type MeritEntry } from "@/components/ciel/MeritModelPanel";
 import { type FypMeritEntry } from "@/components/ciel/FypMeritPanel";
 import FypRankingStudio from "@/components/ciel/FypRankingStudio";
@@ -32,6 +31,7 @@ import ListFilterPanel from "@/components/ciel/ListFilterPanel";
 import { applyListFilters, emptyListFilterValues, type ListFilterField, type ListFilterValues } from "@/utils/listFilters";
 import { courseworkFields } from "@/utils/facultyListFields";
 import { adminCourseworkFields } from "@/utils/adminListFields";
+import { SdgBadge } from "@/components/ciel/sdg/SdgBadge";
 
 type AnyRow = Record<string, unknown>;
 /** Coursework filters (search, university, faculty, course, programme, semester, department, SDG, date). */
@@ -449,7 +449,6 @@ function AdminPathSubmissionsHub() {
         });
     }, [ventureRows, ventureFilter, q]);
 
-    const sdgTitle = (num: number) => sdgData.find((s) => s.number === num)?.title ?? `SDG ${num}`;
 
     const emptyMessage =
         pathTab === "course-project"
@@ -1298,9 +1297,7 @@ function AdminPathSubmissionsHub() {
                                                       <p className="text-xs font-bold uppercase tracking-wide text-slate-500">SDGs</p>
                                                       <div className="mt-2 flex flex-wrap gap-2">
                                                           {row.sdgs.map((num) => (
-                                                              <span key={num} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
-                                                                  {sdgTitle(num)}
-                                                              </span>
+                                                              <SdgBadge key={num} goal={Number(num)} showTitle />
                                                           ))}
                                                       </div>
                                                   </div>

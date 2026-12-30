@@ -201,7 +201,8 @@ test("supporting SDGs show everywhere the primary does: browse cards, faculty ap
     assert.match(approvals, /sdgIds\?: string\[\];/);
     assert.match(approvals, /sdgIds: Array\.isArray\(\(r as \{ sdg_ids\?: unknown \}\)\.sdg_ids\)/);
     const page = read("src/app/dashboard/faculty/approvals/page.tsx");
-    assert.equal((page.match(/project\.sdgIds\?\.length \? project\.sdgIds\.map\(\(id\) => `SDG \$\{id\}`\)\.join\(" \+ "\)/g) || []).length, 2, "both approvals cards");
+    // Both approvals cards show every goal (supporting ones too) as linked SDG badges, primary first.
+    assert.equal((page.match(/sdgs=\{sdgNumbersInOrder\(\[\.\.\.\(project\.sdgIds \?\? \[\]\), project\.sdg, \.\.\.model\.sdgs\]\)\}/g) || []).length, 2, "both approvals cards");
     assert.doesNotMatch(page, /^\s*project\.sdg \? `SDG \$\{project\.sdg\}` : "",$/m);
 });
 

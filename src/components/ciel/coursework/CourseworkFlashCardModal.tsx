@@ -28,6 +28,7 @@ import {
 } from "@/utils/courseworkFlashCard";
 import "./coursework-flashcard.css";
 import { openSafeUrl } from "@/utils/safeUrl";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
 
 /**
  * Coursework portfolio package — one record in three views (Flashcard · Detailed report · Evidence),
@@ -194,7 +195,7 @@ function SdgTiles({ goals }: { goals: number[] }) {
             {goals.map((n, i) => {
                 const sdg = findSdgById(n);
                 return (
-                    <div key={n} className="cwp-sdg" style={{ background: sdg?.color || "#5a7772" }}>
+                    <div key={n} {...(sdg ? sdgLinkProps(sdg.number) : {})} className={`cwp-sdg${sdg ? " cursor-pointer hover:brightness-110" : ""}`} style={{ background: sdg?.color || "#5a7772" }}>
                         <strong>{n}</strong>
                         <span>{sdg?.title || "Unspecified"}</span>
                         <small>{i === 0 ? "PRIMARY" : "SUPPORTING"}</small>

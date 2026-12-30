@@ -12,7 +12,7 @@ import { isPathEntryApproved, isPathEntryWaiting } from "@/utils/reviewQueue";
 import { ventureStatusLabel } from "@/utils/pathReviewStatus";
 import { mailtoHref, whatsappShareHref } from "@/utils/reminderLinks";
 import { getStoredCurrentUserId, readStoredCurrentUser } from "@/utils/currentUser";
-import { SDG_COLORS, SDG_SHORT, V11_STEPS, hubProgressIndex } from "@/utils/ventureStudioV11";
+import { V11_STEPS, hubProgressIndex } from "@/utils/ventureStudioV11";
 import { computeVentureMeritScorecard, type VentureMeritEntry } from "@/utils/ventureMeritModel";
 import VentureMeritPanel, { type VentureMeritPanelEntry } from "@/components/ciel/VentureMeritPanel";
 import StartupBusinessWorkspace from "@/app/dashboard/student/paths/startup-business/StartupBusinessWorkspace";
@@ -21,6 +21,7 @@ import { analyseVentureCriticalReview } from "@/utils/ventureCriticalReview";
 import ListFilterPanel from "@/components/ciel/ListFilterPanel";
 import { applyListFilters, emptyListFilterValues, type ListFilterValues } from "@/utils/listFilters";
 import { ventureFields } from "@/utils/facultyListFields";
+import { SdgBadge } from "@/components/ciel/sdg/SdgBadge";
 
 const VENTURE_VIEWS = ["home", "pipeline", "wall", "rank", "myventures", "create", "record", "pending", "approved", "aireview", "aireport", "assessment"] as const;
 type FacView = (typeof VENTURE_VIEWS)[number];
@@ -768,7 +769,7 @@ function WallCard({ entry, onOpen, aiHref }: { entry: FacultyVenture; onOpen: ()
             <div className="flex-1 px-[18px] py-3.5 text-[13.5px] leading-relaxed">
                 <div>
                     {sdgNumbers(entry).map((n) => (
-                        <span key={n} title={SDG_SHORT[n]} className="mr-1.5 mb-1 inline-block rounded-lg px-2 py-0.5 text-[11.5px] font-extrabold text-white" style={{ background: SDG_COLORS[n] }}>SDG {n}</span>
+                        <SdgBadge key={n} goal={Number(n)} nested className="mb-1 mr-1.5" />
                     ))}
                 </div>
                 <p className="my-2 line-clamp-3">{pitch}</p>
@@ -912,7 +913,7 @@ function RecordView({
                         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e3e9ee] px-6 py-3">
                             <div>
                                 {sdgNumbers(entry).map((n) => (
-                                    <span key={n} title={SDG_SHORT[n]} className="mr-1.5 inline-block rounded-lg px-2 py-0.5 text-[11.5px] font-extrabold text-white" style={{ background: SDG_COLORS[n] }}>SDG {n}</span>
+                                    <SdgBadge key={n} goal={Number(n)} nested className="mr-1.5" />
                                 ))}
                             </div>
                             <span className="text-[11.5px] text-[#5d6c78]">Venture Card · student-authored flashcard · no AI scoring on this card</span>

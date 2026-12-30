@@ -33,6 +33,8 @@ type SdgProjectItem = {
     city: string | null;
     path: string;
     verifiedAt: string;
+    /** Named partner organisations of the record; absent when the backend does not send them. */
+    partners?: string[];
 };
 
 type SdgImpactStat = {
@@ -41,6 +43,8 @@ type SdgImpactStat = {
     attributedHours: number;
     peopleServed: number;
     cities: number;
+    /** Distinct partner organisations on the goal; absent when the backend does not send it. */
+    partners?: number;
     items: SdgProjectItem[];
 };
 
@@ -220,6 +224,9 @@ function normalizeSdgs(value: unknown): SdgImpactStat[] {
                       city: typeof it.city === "string" ? it.city : null,
                       path: typeof it.path === "string" && it.path.trim() ? it.path.trim() : "Community Service",
                       verifiedAt: typeof it.verifiedAt === "string" ? it.verifiedAt : "",
+                      ...(Array.isArray(it.partners)
+                          ? { partners: it.partners.filter((n): n is string => typeof n === "string" && !!n.trim()).map((n) => n.trim()) }
+                          : {}),
                   }))
             : [];
         out.push({
@@ -228,6 +235,7 @@ function normalizeSdgs(value: unknown): SdgImpactStat[] {
             attributedHours: normalizeCount(s.attributedHours, 0),
             peopleServed: normalizeCount(s.peopleServed, 0),
             cities: normalizeCount(s.cities, 0),
+            ...(s.partners != null ? { partners: normalizeCount(s.partners, 0) } : {}),
             items,
         });
     }

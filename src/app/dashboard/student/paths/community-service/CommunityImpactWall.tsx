@@ -34,8 +34,11 @@ import {
 import { authenticatedFetch } from "@/utils/api";
 import { quickWorkApi } from "@/utils/quickWorkApi";
 import { quickImpactPublishedForViewer, type QuickWorkLog } from "@/utils/quickWorkRules";
+import SdgContributionPanel from "@/components/ciel/sdg/SdgContributionPanel";
+import { sdgContribution } from "@/utils/sdgContribution";
 import {
     EMPTY_IMPACT_FILTERS,
+    IMPACT_KIND_SHORT,
     IMPACT_WALL_TABS,
     activeAdvancedCount,
     filterImpactRecords,
@@ -940,6 +943,8 @@ export default function CommunityImpactWall(_props: {
     const base = useMemo(() => filterImpactRecords(records, tab, filters), [records, tab, filters]);
     const visible = useMemo(() => sortImpactRecords(base, sort), [base, sort]);
     const metrics = useMemo(() => impactWallMetrics(base, tab), [base, tab]);
+    // Every filter but the goal itself, so picking a goal never makes the other goals look empty.
+    const sdgPanel = useMemo(() => sdgContribution(filterImpactRecords(records, tab, { ...filters, sdg: "" })), [records, tab, filters]);
     const counts = useMemo(() => impactTabCounts(records), [records]);
     const newCounts = useMemo(() => impactTabCounts(records.filter((r) => unseen.has(r.key))), [records, unseen]);
     const categories = useMemo(() => impactCategoryOptions(records, tab), [records, tab]);
@@ -1172,6 +1177,14 @@ export default function CommunityImpactWall(_props: {
 
             <ImpactTabs tab={tab} counts={counts} newCounts={newCounts} onChange={changeTab} />
             <ImpactMetrics metrics={metrics} />
+            <SdgContributionPanel
+                data={sdgPanel}
+                title="My SDG contribution"
+                lead="Your verified records on each UN Sustainable Development Goal, for the tab and filters you have chosen."
+                kindLabels={IMPACT_KIND_SHORT}
+                pickedGoal={filters.sdg ? Number(filters.sdg) : null}
+                onPick={(goal) => setFilters((f) => ({ ...f, sdg: f.sdg === String(goal) ? "" : String(goal) }))}
+            />
 
             <section className="my-[18px] rounded-[15px] border border-[#dce7e7] bg-white p-5" aria-labelledby="impactWallSection">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">

@@ -21,8 +21,11 @@ import {
     type UniPackageLinks,
 } from "@/components/ciel/community-service/UniversityImpactWallParts";
 import { ResourceCardModal } from "@/components/ciel/community-service/ResourceImpactCard";
+import SdgContributionPanel from "@/components/ciel/sdg/SdgContributionPanel";
+import { sdgContribution } from "@/utils/sdgContribution";
 import {
     EMPTY_UNI_FILTERS,
+    UNI_KIND_SHORT,
     filterUniRecords,
     sortUniRecords,
     uniActiveAdvanced,
@@ -332,6 +335,8 @@ export function OrgImpactWall({ viewer: wallViewer, orgName, cards, cardsLoading
 
     const unseen = useMemo(() => new Set(seen ? unseenUniKeys(records, seen) : []), [records, seen]);
     const base = useMemo(() => filterUniRecords(records, tab, filters), [records, tab, filters]);
+    // Every filter but the goal itself, so picking a goal never makes the other goals look empty.
+    const sdgPanel = useMemo(() => sdgContribution(filterUniRecords(records, tab, { ...filters, sdg: "" })), [records, tab, filters]);
     const visible = useMemo(() => sortUniRecords(base, sort), [base, sort]);
     const qciTotal = useMemo(() => records.filter((r) => r.kind === "qci").length, [records]);
     const metrics = useMemo(
@@ -469,6 +474,14 @@ export function OrgImpactWall({ viewer: wallViewer, orgName, cards, cardsLoading
                 <small className="text-[12px] text-[#657b81]">Updates with applied filters · verified records only</small>
             </div>
             <UniMetrics metrics={metrics} />
+            <SdgContributionPanel
+                data={sdgPanel}
+                title={wallViewer === "ngo" ? "SDG contribution of our partnered work" : "SDG contribution of our students' work"}
+                lead={`Verified records connected to ${copy.audience} on each UN Sustainable Development Goal, for the tab and filters you have chosen.`}
+                kindLabels={UNI_KIND_SHORT}
+                pickedGoal={filters.sdg ? Number(filters.sdg) : null}
+                onPick={(goal) => setFilters((f) => ({ ...f, sdg: f.sdg === String(goal) ? "" : String(goal) }))}
+            />
 
             <section className="my-[18px] rounded-[15px] border border-[#dce7e7] bg-white p-5" aria-labelledby="uniImpactFind">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">

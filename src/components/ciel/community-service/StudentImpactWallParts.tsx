@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
 import {
     EMPTY_IMPACT_FILTERS,
     IMPACT_WALL_TABS,
@@ -206,7 +207,10 @@ export function ImpactRecordCard({
                         label={resource ? "Contributed by" : "Verified hours"}
                         value={resource ? (resource.by === "team" ? (resource.joint ? "Team + outside" : "Student team") : "You") : r.hours != null ? `${r.hours}h` : "—"}
                     />
-                    <Stat label="SDG" value={sdgText(r.sdgs)} />
+                    <div className="min-w-0">
+                        <small className="block text-[12px] text-[#657b81]">SDG</small>
+                        <SdgBadges sdgs={r.sdgs} size="xs" className="mt-1" />
+                    </div>
                     <Stat label="Verified / published" value={fmtDay(r.date)} />
                     <Stat
                         label={resource ? "Recognition" : r.kind === "qci" ? "Ranking" : "University rank"}

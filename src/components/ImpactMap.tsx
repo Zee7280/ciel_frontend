@@ -5,6 +5,7 @@ import { usePlatformStats, type CityImpactStat } from "@/utils/usePlatformStats"
 import { PAKISTAN_PROVINCE_LABELS, pakistanOutlinePath, pakistanProvincePaths, projectLonLat } from "@/utils/pakistanMapGeo";
 import { HomeHeader, homeSectionWhite, homeWrap } from "@/components/home/HomeChrome";
 import { DIVIDEND_HOURLY_RATE_PKR } from "@/utils/communityAwardModel";
+import { SdgBadge } from "@/components/ciel/sdg/SdgBadge";
 
 type MetricKey = "peopleServing" | "peopleServed" | "verifiedHours" | "resourcesDeployedPkr" | "communityDividendPkr";
 
@@ -202,9 +203,7 @@ export default function ImpactMap() {
                                     {selected.sdgs.length ? (
                                         <div className="mt-3 flex flex-wrap gap-1">
                                             {selected.sdgs.map((n) => (
-                                                <span key={n} className="rounded-full bg-ciel-green-soft px-2 py-0.5 text-[10px] font-bold text-ciel-green-deep">
-                                                    SDG {n}
-                                                </span>
+                                                <SdgBadge key={n} goal={n} size="xs" />
                                             ))}
                                         </div>
                                     ) : null}

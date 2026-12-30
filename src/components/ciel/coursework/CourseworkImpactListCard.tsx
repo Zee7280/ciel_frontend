@@ -12,6 +12,7 @@ import {
     formatFlashDate,
 } from "@/utils/courseworkFlashCard";
 import { openSafeUrl } from "@/utils/safeUrl";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
 
 function openApprovedFile(entry: CourseProjectEntry) {
     const files = courseworkApprovedFiles(entry);
@@ -44,8 +45,8 @@ export default function CourseworkImpactListCard({
                             return (
                                 <span
                                     key={en.goalNumber}
-                                    title={sdg ? `SDG ${sdg.number} ${sdg.title}` : `SDG ${en.goalNumber}`}
-                                    className="inline-grid h-[22px] w-[22px] place-items-center rounded-md text-[9px] font-black text-white"
+                                    {...sdgLinkProps(Number(en.goalNumber))}
+                                    className="inline-grid h-[22px] w-[22px] cursor-pointer place-items-center rounded-md text-[9px] font-black text-white hover:brightness-110"
                                     style={{ background: sdg?.color || "#596971" }}
                                 >
                                     {en.goalNumber}

@@ -6,9 +6,23 @@ import { ArrowLeft } from "lucide-react";
 import { SDG } from "@/utils/sdgDetailedData";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { usePlatformStats } from "@/utils/usePlatformStats";
+
+const nf = new Intl.NumberFormat("en-PK");
+const fmtDay = (iso: string) => {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
 
 export default function SDGClient({ sdg }: { sdg: SDG }) {
     const [openIndex, setOpenIndex] = useState<number | null>(0);
+    // CIEL PK's own verified figures for this goal: the public ledger every homepage section reads.
+    const { stats, loading } = usePlatformStats();
+    const goal = stats?.sdgs?.find((g) => g.number === sdg.number) ?? null;
+    const pending = loading && !stats;
+    const figure = (v: number | undefined) => (pending ? "…" : nf.format(v ?? 0));
+    const projects = goal?.projects ?? 0;
+    const items = goal?.items ?? [];
 
     const totalTargets = sdg.targets.length;
     const totalIndicators = sdg.targets.reduce(
@@ -51,14 +65,54 @@ export default function SDGClient({ sdg }: { sdg: SDG }) {
                 </div>
             </section>
 
-            {/* KPI STRIP */}
-            <section className="max-w-7xl mx-auto px-6 -mt-10 relative z-20">
-                <div className="bg-white rounded-2xl shadow-lg p-6 flex flex-wrap md:flex-nowrap justify-between items-center divide-y md:divide-y-0 md:divide-x divide-gray-100">
-                    <StatItem label="Total Targets" value={totalTargets.toString()} color={sdg.color} />
-                    <StatItem label="Total Indicators" value={totalIndicators.toString()} color={sdg.color} />
-                    <StatItem label="Global Status" value="Improving" color={sdg.color} />
-                    <StatItem label="Progress Index" value="72%" color={sdg.color} />
+            {/* KPI STRIP: CIEL PK's verified figures for this goal (public ledger), then the UN framework size */}
+            <section className="max-w-7xl mx-auto px-6 -mt-10 relative z-20" data-sdg-ciel-figures>
+                <div className="bg-white rounded-2xl shadow-lg p-6">
+                    <p className="text-center text-[11px] font-bold uppercase tracking-wider text-gray-400">Verified on CIEL PK</p>
+                    <div className="mt-3 grid grid-cols-2 gap-y-4 md:grid-cols-5 md:divide-x divide-gray-100">
+                        <StatItem label="Verified projects" value={figure(goal?.projects)} color={sdg.color} />
+                        <StatItem label="Verified hours" value={figure(goal?.attributedHours)} color={sdg.color} />
+                        <StatItem label="People reached" value={figure(goal?.peopleServed)} color={sdg.color} />
+                        <StatItem label="Cities" value={figure(goal?.cities)} color={sdg.color} />
+                        <StatItem label="Partner organisations" value={goal && goal.partners == null ? "—" : figure(goal?.partners)} color={sdg.color} />
+                    </div>
+                    <p className="mt-4 text-center text-xs text-gray-500">
+                        UN framework: {totalTargets} targets · {totalIndicators} indicators. A project tagged to several goals counts under each, with its full hours.
+                    </p>
                 </div>
+            </section>
+
+            {/* VERIFIED PROJECTS ON THIS GOAL */}
+            <section className="max-w-7xl mx-auto px-6 pt-14 text-left" data-sdg-projects>
+                <h2 className="text-2xl font-bold text-gray-800">Verified CIEL PK work on this goal</h2>
+                <p className="mt-2 text-sm text-gray-500">
+                    {pending
+                        ? "Loading the verified ledger…"
+                        : projects > 0
+                          ? `${nf.format(projects)} verified ${projects === 1 ? "project" : "projects"} by students, universities and partner organisations${items.length < projects ? ` — the ${items.length} most recently verified are listed` : ""}.`
+                          : "No verified CIEL PK project has been tagged to this goal yet. It will appear here the moment one clears review."}
+                </p>
+                {items.length ? (
+                    <ul className="mt-6 grid gap-4 md:grid-cols-2">
+                        {items.map((item, i) => (
+                            <li key={`${item.title}-${item.verifiedAt}-${i}`} className="relative overflow-hidden rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                                <div className="absolute left-0 top-0 h-full w-1" style={{ backgroundColor: sdg.color }} />
+                                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: sdg.color }}>
+                                    {item.path}
+                                </p>
+                                <h3 className="mt-1 text-lg font-semibold leading-snug text-gray-900">{item.title}</h3>
+                                <p className="mt-2 text-sm text-gray-600">
+                                    {[item.city, item.verifiedAt ? `Verified ${fmtDay(item.verifiedAt)}` : ""].filter(Boolean).join(" · ")}
+                                </p>
+                                {item.partners?.length ? (
+                                    <p className="mt-1 text-sm text-gray-600">
+                                        <span className="font-semibold text-gray-700">Partner:</span> {item.partners.join(", ")}
+                                    </p>
+                                ) : null}
+                            </li>
+                        ))}
+                    </ul>
+                ) : null}
             </section>
 
             {/* CONTENT */}

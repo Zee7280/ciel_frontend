@@ -18,6 +18,7 @@ import ReportReviewHistoryList from "@/components/ciel/ReportReviewHistoryList";
 import { hasPublicSharePermission, isPublicMediaVisibility, mediaVisibilityTitle } from "./utils/mediaVisibility";
 
 import { safeguardingBannerLine } from "./utils/riskSafeguarding";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
 
 function asRecord(value: unknown): Record<string, unknown> {
     return value && typeof value === "object" && !Array.isArray(value)
@@ -253,7 +254,8 @@ export function ReportMissionHero({
                             return (
                                 <span
                                     key={`${row.goalNumber}-${row.targetId}`}
-                                    className="cer-sdgc"
+                                    {...(sdg ? sdgLinkProps(sdg.number) : {})}
+                                    className={`cer-sdgc${sdg ? " cursor-pointer hover:brightness-110" : ""}`}
                                     style={{ background: sdg?.color || "#0e7d74" }}
                                 >
                                     {row.role === "primary" ? "★ " : ""}

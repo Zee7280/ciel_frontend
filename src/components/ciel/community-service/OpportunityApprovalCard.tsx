@@ -5,6 +5,9 @@ import {
     resolveStudentOpportunityWorkflow,
 } from "@/utils/opportunityWorkflow";
 import { formatSentWaiting, mailtoHref, whatsappDigits } from "@/utils/reminderLinks";
+import { readOpportunitySdgAlignments } from "@/utils/opportunityDetailView";
+import { sdgNumbersInOrder } from "@/utils/sdgContribution";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
 import { CIEL_SUPPORT_EMAIL, CIEL_SUPPORT_WHATSAPP_DISPLAY, formatPhoneDisplay } from "@/utils/cielContact";
 
 export type ApprovalCardStepState = "done" | "cur" | "bad" | "locked";
@@ -689,6 +692,8 @@ export function buildOpportunityApprovalModel(
         steps,
         summary,
         facts,
+        // Primary + secondary goals of the listing, each a link to its goal page on the card.
+        sdgs: sdgNumbersInOrder(readOpportunitySdgAlignments(row).map((a) => a.sdg_id)),
         accent,
         status: { label: "Status · Opportunity", title: statusTitle, text: statusText, tone: statusTone },
         next: { title: nextTitle, text: nextText },
@@ -714,6 +719,7 @@ export default function OpportunityApprovalCard({
     chainContact,
     summary,
     facts,
+    sdgs,
     accent = "act",
     status,
     next,
@@ -730,6 +736,8 @@ export default function OpportunityApprovalCard({
     chainContact?: ApprovalChainContact;
     summary?: string;
     facts?: string;
+    /** The listing's goals (numbers or labels), shown as links to each goal page. */
+    sdgs?: ReadonlyArray<unknown>;
     accent?: "act" | "rev" | "ok" | "";
     status: { label: string; title: string; text?: string; tone?: "warn" | "bad" | "ok" | "" };
     next: { title: string; text?: string };
@@ -796,6 +804,12 @@ export default function OpportunityApprovalCard({
                         <span className="mr-1 text-[10px] font-black uppercase tracking-[0.04em] text-[#7b8a91]">Dates · location · hours</span>
                         {facts}
                     </p>
+                ) : null}
+                {sdgNumbersInOrder(sdgs).length ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-approval-sdgs>
+                        <span className="text-[10px] font-black uppercase tracking-[0.04em] text-[#7b8a91]">SDGs</span>
+                        <SdgBadges sdgs={sdgs} size="xs" />
+                    </div>
                 ) : null}
             </div>
             <div className="grid content-start gap-2.5 lg:border-l lg:border-[#dde5ea] lg:pl-4">

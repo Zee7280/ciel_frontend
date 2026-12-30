@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
-import { ImpactModal, ImpactTag, KIND_THEME, fieldClass, fmtDay, ghostBtn, labelClass, primaryActionClass, sdgText } from "@/components/ciel/community-service/StudentImpactWallParts";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
+import { ImpactModal, ImpactTag, KIND_THEME, fieldClass, fmtDay, ghostBtn, labelClass, primaryActionClass } from "@/components/ciel/community-service/StudentImpactWallParts";
 import type { CommunityAwardCard } from "@/utils/communityAwardModel";
 import type { ImpactWallViewer } from "@/utils/impactWallDistribution";
 import {
@@ -82,13 +83,17 @@ export function UniMetrics({ metrics }: { metrics: UniMetric[] }) {
     );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="min-w-0">
             <small className="block text-[12px] text-[#657b81]">{label}</small>
-            <b className="mt-1 block truncate text-[13px] text-[#16383e]" title={value}>
-                {value || "—"}
-            </b>
+            {typeof value === "string" || value == null ? (
+                <b className="mt-1 block truncate text-[13px] text-[#16383e]" title={value ?? undefined}>
+                    {value || "—"}
+                </b>
+            ) : (
+                <div className="mt-1 min-w-0">{value}</div>
+            )}
         </div>
     );
 }
@@ -114,16 +119,16 @@ export function UniRecordCard({
 }) {
     const theme = KIND_THEME[r.kind];
     const res = r.resource;
-    const stats: [string, string][] = res
+    const stats: [string, ReactNode][] = res
         ? [
               ["Contributor", res.contributor],
-              ["SDGs", r.sdgs.join(", ")],
+              ["SDGs", <SdgBadges key="sdgs" sdgs={r.sdgs} size="xs" />],
               ["Funding source", copy.sourceLabel[res.source]],
               ["Programme", r.programme],
           ]
         : [
               ["Verified hours", r.hours != null ? `${r.hours} h` : ""],
-              ["SDGs", r.sdgs.join(", ")],
+              ["SDGs", <SdgBadges key="sdgs" sdgs={r.sdgs} size="xs" />],
               [r.kind === "qci" ? "Students credited" : "Students", r.studentCount ? String(r.studentCount) : ""],
               r.kind === "qci" ? ["People reached", r.qci?.peopleReached != null ? String(r.qci.peopleReached) : ""] : ["Programme", r.programme],
           ];
@@ -294,7 +299,7 @@ export function UniSciModal({
                     ["Participants", r.students.join(", ")],
                     ["Verified hours", r.hours != null ? `${r.hours} h` : ""],
                     ["CII", r.cii != null ? `${r.cii}/100` : "Not published yet"],
-                    ["SDGs", sdgText(r.sdgs)],
+                    ["SDGs", <SdgBadges key="sdgs" sdgs={r.sdgs} size="xs" />],
                     ["Semester", r.semester],
                     ["Year of study", r.yearOfStudy],
                 ]}
@@ -381,7 +386,7 @@ export function UniQciModal({
                     ["Verified hours", r.hours != null ? `${r.hours} h` : ""],
                     ["People reached", q?.peopleReached != null ? String(q.peopleReached) : ""],
                     ["Evidence items", q ? String(q.evidenceCount) : ""],
-                    ["SDGs", sdgText(r.sdgs)],
+                    ["SDGs", <SdgBadges key="sdgs" sdgs={r.sdgs} size="xs" />],
                     ["Semester", r.semester],
                 ]}
             />

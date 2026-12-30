@@ -4,6 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { awardCardSdgLine, awardPartnerLabel, type CommunityAwardCard } from "@/utils/communityAwardModel";
+import { cardSdgGoals } from "@/utils/impactWallFilters";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
 import { IMPACT_WALL_PACKAGE, type ImpactWallPackageHrefs, type ImpactWallViewer } from "@/utils/impactWallDistribution";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
 
@@ -38,6 +40,7 @@ export default function CommunityFlashCard({
     const uni = card.university || awardPartnerLabel(card.organization_name) || "Community Service";
     const badge = card.level || "Verified";
     const sdg = awardCardSdgLine(card);
+    const sdgGoals = cardSdgGoals(card);
 
     return (
         <article className="flex flex-col overflow-hidden rounded-[22px] border border-[#dde8e5] bg-white shadow-[0_8px_24px_rgba(20,63,59,.06)]">
@@ -83,7 +86,11 @@ export default function CommunityFlashCard({
                     </div>
                     <div>
                         <p className="text-[8px] font-black uppercase tracking-wide text-[#7a919a]">SDG link</p>
-                        <p className="mt-1 text-[13px] font-semibold text-[#16313d]">{sdg}</p>
+                        {sdgGoals.length ? (
+                            <SdgBadges sdgs={sdgGoals} size="xs" className="mt-1 justify-center" />
+                        ) : (
+                            <p className="mt-1 text-[13px] font-semibold text-[#16313d]">{sdg}</p>
+                        )}
                     </div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">

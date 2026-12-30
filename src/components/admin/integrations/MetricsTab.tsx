@@ -6,6 +6,8 @@ import { isAbortError, useAbortableFetch } from "@/components/admin/useAbortable
 import { HUB_ADMIN_BASE, hubRequest, type HubDataResponse, type HubMetric } from "@/utils/integrationHub";
 import { MetricFormDialog } from "./HubDialogs";
 import { btnPrimary, btnSecondary, btnSmall, HubBadge, TableShell, TD, TH } from "./HubUi";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
+import { sdgNumbers } from "@/utils/sdgContribution";
 
 export default function MetricsTab() {
     const [rows, setRows] = useState<HubMetric[]>([]);
@@ -78,7 +80,7 @@ export default function MetricsTab() {
                                 <TD className="text-xs">
                                     {m.minValue ?? "−∞"} … {m.maxValue ?? "∞"}
                                 </TD>
-                                <TD className="text-xs">{m.sdgs.length ? m.sdgs.join(", ") : "—"}</TD>
+                                <TD className="text-xs">{sdgNumbers(m.sdgs).length ? <SdgBadges sdgs={m.sdgs} size="xs" /> : m.sdgs.length ? m.sdgs.join(", ") : "—"}</TD>
                                 <TD>
                                     <HubBadge status={m.active ? "active" : "inactive"} />
                                 </TD>

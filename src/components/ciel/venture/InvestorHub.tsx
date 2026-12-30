@@ -11,6 +11,8 @@ import { readStoredCurrentUser } from "@/utils/currentUser";
 import { SDG_COLORS, SDG_SHORT } from "@/utils/ventureStudioV11";
 import { computeVentureMeritScorecard, type VentureMeritEntry } from "@/utils/ventureMeritModel";
 import { INVESTOR_TYPES } from "@/components/ciel/auth/InvestorSignupPanel";
+import { SdgBadge } from "@/components/ciel/sdg/SdgBadge";
+import { sdgHref } from "@/utils/sdgContribution";
 
 const VIEWS = [
     "overview", "home", "inbox",
@@ -1321,7 +1323,7 @@ function InvestorHubInner() {
                             <h3 className="m-0 mb-3 text-[16px] font-bold">SDG concentration (pipeline)</h3>
                             {Object.entries(sdgCounts).sort((a, b) => b[1] - a[1]).map(([n, c]) => (
                                 <div key={n} className="mb-2 grid grid-cols-[170px_1fr_30px] items-center gap-2 text-[12.5px]">
-                                    <span>SDG {n} · {SDG_SHORT[Number(n)]}</span>
+                                    <Link href={sdgHref(Number(n))} target="_blank" rel="noopener noreferrer" className="truncate hover:underline" title="Open the goal page">SDG {n} · {SDG_SHORT[Number(n)]}</Link>
                                     <div className="h-1.5 overflow-hidden rounded-full bg-[#eef3f6]"><span className="block h-full rounded-full" style={{ width: `${(c / sdgMax) * 100}%`, background: SDG_COLORS[Number(n)] || "#0f8f8a" }} /></div>
                                     <b>{c}</b>
                                 </div>
@@ -1479,7 +1481,7 @@ function InvestorHubInner() {
                                 <div className="rounded-xl bg-[#f6f8fa] p-3 text-[13px]">
                                     <b className="mb-1 block text-[11px] uppercase tracking-wide text-[#5d6c78]">SDG / impact lens</b>
                                     <div className="flex flex-wrap gap-1">
-                                        {sdgTags(record).map((n) => <span key={n} className="rounded-lg px-2 py-0.5 text-[11.5px] font-extrabold text-white" style={{ background: SDG_COLORS[n] }}>SDG {n}</span>)}
+                                        {sdgTags(record).map((n) => <SdgBadge key={n} goal={Number(n)} nested />)}
                                     </div>
                                     <p className="mt-2 m-0 text-[#5d6c78]">Impact is displayed separately from commercial potential and investor fit.</p>
                                 </div>
@@ -1576,7 +1578,7 @@ function VentureCard({
                 <p className="mb-2"><b>Team:</b> 🔒 {teamMasked(entry)}</p>
                 <div className="flex flex-wrap gap-1">
                     {sdgTags(entry).map((n) => (
-                        <span key={n} className="rounded-lg px-2 py-0.5 text-[11.5px] font-extrabold text-white" style={{ background: SDG_COLORS[n] }}>SDG {n}</span>
+                        <SdgBadge key={n} goal={Number(n)} nested />
                     ))}
                     {isFeatured(entry) ? <span className="rounded-lg bg-[#c2185b] px-2 py-0.5 text-[11.5px] font-extrabold text-white">CIEL Spotlight</span> : null}
                 </div>

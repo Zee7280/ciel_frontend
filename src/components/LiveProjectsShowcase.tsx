@@ -11,6 +11,7 @@ import {
 import { HomeHeader, homeBtnGhost, homeBtnPrimary, homeCard, homeSectionWhite, homeWrap } from "@/components/home/HomeChrome";
 import { displayOrganizationName } from "@/utils/displayOrganizationName";
 import { isTestListingTitle } from "@/utils/testListing";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
 
 type OppCard = {
     id: string;
@@ -203,8 +204,8 @@ export default function LiveProjectsShowcase() {
                                             return (
                                                 <i
                                                     key={n}
-                                                    title={sdg ? `SDG ${n} ${sdg.title}` : `SDG ${n}`}
-                                                    className="grid h-6 w-6 place-items-center rounded-md text-[11px] font-extrabold not-italic text-white"
+                                                    {...sdgLinkProps(Number(n))}
+                                                    className="grid h-6 w-6 cursor-pointer place-items-center rounded-md text-[11px] font-extrabold not-italic text-white hover:brightness-110"
                                                     style={{ background: sdg?.color ?? "#0E7D74" }}
                                                 >
                                                     {n}

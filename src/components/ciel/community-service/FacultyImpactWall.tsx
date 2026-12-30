@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { authenticatedFetch } from "@/utils/api";
@@ -16,7 +16,20 @@ import { type FypMeritEntry } from "@/components/ciel/FypMeritPanel";
 import { MY_CONTRIBUTIONS_API, type MyContributionItem } from "@/components/ciel/MyResourceContributions";
 import { QuickImpactViewer } from "@/components/ciel/community-service/quick-work/QuickImpactFlashcard";
 import { ResourceCardModal } from "@/components/ciel/community-service/ResourceImpactCard";
-import { ImpactModal, fieldClass, fmtDay, ghostBtn, labelClass, sdgText } from "@/components/ciel/community-service/StudentImpactWallParts";
+import { ImpactModal, fieldClass, fmtDay, ghostBtn, labelClass } from "@/components/ciel/community-service/StudentImpactWallParts";
+import SdgContributionPanel from "@/components/ciel/sdg/SdgContributionPanel";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
+import { sdgContribution } from "@/utils/sdgContribution";
+
+/** Short record-kind names under each goal of the SDG panel. */
+const SDG_KIND_SHORT: Record<string, string> = {
+    community: "SCI",
+    qci: "QCI",
+    coursework: "Coursework",
+    fyp: "FYP",
+    startup: "Startup",
+    resources: "Resources",
+};
 import { ImpactPrintLayer, UniMetrics, UniSciModal, type UniPackageLinks } from "@/components/ciel/community-service/UniversityImpactWallParts";
 import { readSeen, runPool, writeSeen } from "@/components/ciel/community-service/UniversityImpactWall";
 import {
@@ -360,6 +373,11 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
         [shownItems, tab, scope],
     );
     const trend = useMemo(() => wallTrend(shownItems, filters.dateBasis), [shownItems, filters.dateBasis]);
+    // Every filter but the goal itself, so picking a goal never makes the other goals look empty.
+    const sdgPanel = useMemo(
+        () => sdgContribution(items.filter((item) => matchesWallFilters(item, { ...filters, sdg: [] }, tab))),
+        [items, filters, tab],
+    );
     const trendMax = Math.max(1, ...trend.rows.map((r) => r.total));
     const trendKinds = (tab === "all" ? kinds : [tab]).filter((k) => trend.rows.some((r) => r.byKind[k]));
     const options = useMemo(() => wallFilterOptions(items), [items]);
@@ -546,6 +564,16 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
             <div data-impact-wall-metrics>
                 <UniMetrics metrics={metrics} />
             </div>
+            <SdgContributionPanel
+                data={sdgPanel}
+                title="SDG contribution of my students' work"
+                lead="Verified records you supervised on each UN Sustainable Development Goal, for the tab and filters you have chosen."
+                kindLabels={SDG_KIND_SHORT}
+                pickedGoal={filters.sdg.length === 1 ? Number(filters.sdg[0]) : null}
+                onPick={(goal) =>
+                    setFilters((f) => ({ ...f, sdg: f.sdg.length === 1 && f.sdg[0] === String(goal) ? [] : [String(goal)] }))
+                }
+            />
 
             <section className="mt-3 rounded-[15px] border border-[#dce7e7] bg-white p-5" data-impact-wall-trend>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -863,14 +891,14 @@ export default function FacultyImpactWall({ scope = "all", reportHref }: { scope
 
 /** A Startup / Business venture's facts (the venture has no flashcard of its own). */
 function VentureModal({ item, venture, onClose }: { item: WallItem; venture: VentureRow; onClose: () => void }) {
-    const rows: [string, string][] = [
+    const rows: [string, ReactNode][] = [
         ["Venture", venture.ventureName || "Untitled venture"],
         ["Sector", venture.ideaInfo?.sector || ""],
         ["Founder / team", item.students.join(", ")],
         ["Department", item.departments.join(", ")],
         ["Programme", item.programmes.join(", ")],
         ["Industry sponsor", item.partners.join(", ")],
-        ["SDGs", sdgText(item.sdgs)],
+        ["SDGs", item.sdgs.length ? <SdgBadges sdgs={item.sdgs} size="xs" /> : ""],
         ["Academic period", item.period ?? ""],
     ];
     return (

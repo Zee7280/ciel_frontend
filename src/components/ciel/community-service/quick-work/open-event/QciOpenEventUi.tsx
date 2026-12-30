@@ -30,6 +30,8 @@ import {
 import { QciApiError, type QciEventPublic, type QciParticipant, type QciPlannedFunds, type QciReport, type QciStats, type QciTrailLine } from "@/utils/qciOpenEventApi";
 import { QUICK_WORK_HREF } from "@/utils/quickWorkApi";
 import "./qci-open-event.css";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
+import { sdgNumbers } from "@/utils/sdgContribution";
 
 export { QUICK_WORK_HREF };
 
@@ -130,12 +132,17 @@ export function Hero({ kicker, title, desc, children }: { kicker: string; title:
 
 /** Date, time, venue and goals as pills under the hero title. */
 export function EventPills({ e }: { e: Pick<QciEventPublic, "eventDate" | "startTime" | "endTime" | "location" | "sdgs"> }) {
-    const items = [e.eventDate, e.startTime && e.endTime ? `${e.startTime}–${e.endTime} PKT` : "", e.location, e.sdgs?.length ? e.sdgs.map((n) => `SDG ${n}`).join(", ") : ""].filter(Boolean);
+    const items = [e.eventDate, e.startTime && e.endTime ? `${e.startTime}–${e.endTime} PKT` : "", e.location].filter(Boolean);
     return (
         <div className="pillrow">
             {items.map((x) => (
                 <span className="tag" key={x}>
                     {x}
+                </span>
+            ))}
+            {sdgNumbers(e.sdgs ?? []).map((n) => (
+                <span className="tag cursor-pointer hover:underline" key={`sdg-${n}`} {...sdgLinkProps(n)}>
+                    SDG {n}
                 </span>
             ))}
         </div>

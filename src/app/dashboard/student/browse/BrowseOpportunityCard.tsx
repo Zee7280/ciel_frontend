@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CheckCircle2, Share2 } from "lucide-react";
 import { findSdgById } from "@/utils/sdgData";
 import { BROWSE_PATH_BY_KEY, browseDaysLeftLabel, type BrowsePathKey } from "@/utils/browseOpportunityPath";
+import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
 
 export type BrowseCardSdg = { number: number; title: string; color: string };
 
@@ -59,11 +60,7 @@ const CREATOR_ICON: Record<NonNullable<BrowseOpportunityCardProps["creatorLabel"
 
 function SdgLine({ sdgs }: { sdgs: BrowseCardSdg[] }) {
     if (!sdgs.length) return <span className="text-[#8aa0a6]">—</span>;
-    return (
-        <span className="font-semibold text-[#16313d]">
-            {sdgs.map((s) => `SDG ${s.number}`).join(", ")}
-        </span>
-    );
+    return <SdgBadges sdgs={sdgs.map((s) => s.number)} size="xs" nested />;
 }
 
 export function sdgsForBrowseCard(ids: Array<string | number | null | undefined>, fallbackNumber?: number | null, fallbackTitle?: string | null): BrowseCardSdg[] {

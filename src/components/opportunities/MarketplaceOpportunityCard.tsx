@@ -11,6 +11,7 @@ import {
     type MarketplaceStatus,
 } from "@/utils/marketplaceListingStatus";
 import type { BrowseCardSdg } from "@/app/dashboard/student/browse/BrowseOpportunityCard";
+import { sdgLinkProps } from "@/components/ciel/sdg/SdgBadge";
 
 const STATUS_PILL: Record<MarketplaceStatus, string> = {
     live: "bg-[#1f9d55] text-white",
@@ -132,8 +133,8 @@ export default function MarketplaceOpportunityCard({
                         {sdgs.map((sdg) => (
                             <span
                                 key={sdg.number}
-                                title={`SDG ${sdg.number} · ${sdg.title}`}
-                                className="inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-[10px] font-black text-white"
+                                {...sdgLinkProps(sdg.number)}
+                                className="inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-1.5 text-[10px] font-black text-white hover:brightness-110"
                                 style={{ background: sdg.color }}
                             >
                                 {String(sdg.number).padStart(2, "0")}
