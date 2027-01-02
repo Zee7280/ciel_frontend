@@ -123,6 +123,8 @@ test("each record type becomes one wall item", () => {
             period: "Fall 2026",
             coFaculty: [],
             ranked: false,
+            // Flashcard people: this card names no instructor, so the card shows "—" there.
+            people: { studentName: "Fatima Khalid", studentDepartment: "BBA", instructorName: "", instructorDepartment: "" },
         },
     );
     // "—", "Not specified" and the "Partner" placeholder are not values; the primary SDG still counts.

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { awardCardSdgLine, awardPartnerLabel, type CommunityAwardCard } from "@/utils/communityAwardModel";
 import { cardSdgGoals } from "@/utils/impactWallFilters";
 import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
+import FlashcardPeople from "@/components/ciel/community-service/FlashcardPeople";
 import { IMPACT_WALL_PACKAGE, type ImpactWallPackageHrefs, type ImpactWallViewer } from "@/utils/impactWallDistribution";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
 
@@ -75,6 +76,13 @@ export default function CommunityFlashCard({
                         </div>
                     ) : null}
                 </div>
+                <FlashcardPeople
+                    className="mt-3 border-t border-[#eef2f1] pt-3"
+                    studentName={card.student_name}
+                    studentDepartment={card.student_department || card.department}
+                    instructorName={card.faculty_name}
+                    instructorDepartment={card.faculty_department}
+                />
                 <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#eef2f1] pt-3 text-center">
                     <div>
                         <p className="text-[8px] font-black uppercase tracking-wide text-[#7a919a]">Hours</p>

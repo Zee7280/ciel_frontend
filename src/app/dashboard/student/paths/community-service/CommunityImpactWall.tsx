@@ -36,6 +36,7 @@ import { quickWorkApi } from "@/utils/quickWorkApi";
 import { quickImpactPublishedForViewer, type QuickWorkLog } from "@/utils/quickWorkRules";
 import SdgContributionPanel from "@/components/ciel/sdg/SdgContributionPanel";
 import { sdgContribution } from "@/utils/sdgContribution";
+import { flashcardPeopleRows } from "@/utils/flashcardPeople";
 import {
     EMPTY_IMPACT_FILTERS,
     IMPACT_KIND_SHORT,
@@ -67,6 +68,13 @@ const HUB = "/dashboard/student/paths/community-service";
 
 type WallRow = {
     id: string;
+    /** Flashcard people: the report's student and instructor, each with a department. */
+    student_name?: string | null;
+    student_department?: string | null;
+    student_programme?: string | null;
+    instructor_name?: string | null;
+    faculty_name?: string | null;
+    instructor_department?: string | null;
     project_id?: string | null;
     opportunity_id?: string | null;
     project_title?: string;
@@ -300,6 +308,16 @@ function wallBadgeName(r: WallRow, score: number | null): string {
     );
 }
 
+
+/** "Student" and "Instructor" rows (name · department) for a report flashcard. */
+function flashPeopleStats(r: WallRow): [string, string][] {
+    return flashcardPeopleRows({
+        studentName: r.student_name,
+        studentDepartment: r.student_department || r.student_programme,
+        instructorName: r.instructor_name || r.faculty_name,
+        instructorDepartment: r.instructor_department,
+    }).map((p) => [p.label, `${p.name} · ${p.department}`]);
+}
 
 function sdgLine(nums: number[]): string {
     if (!nums.length) return "No SDG mapping recorded.";
@@ -1125,6 +1143,7 @@ export default function CommunityImpactWall(_props: {
                 ["Composite Indicator Score", r.cii_score != null ? String(r.cii_score) : "Approved"],
                 ["Community Service Level", r.level || "Faculty Approved"],
                 ["Verified Hours", hours ? `${Math.round(hours)}h` : "—"],
+                ...flashPeopleStats(r),
             ],
             summary:
                 r.story ||

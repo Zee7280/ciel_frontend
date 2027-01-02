@@ -17,6 +17,7 @@ import CourseworkImpactListCard from "@/components/ciel/coursework/CourseworkImp
 import type { CommunityAwardBadge, CommunityServiceLevel } from "@/utils/communityAwardModel";
 import { displayOrganizationName } from "@/utils/displayOrganizationName";
 import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
+import { flashcardPeopleRows } from "@/utils/flashcardPeople";
 
 const AREAS = ["All Impact", "Community Service", "Coursework", "FYP", "Startup"] as const;
 type Area = (typeof AREAS)[number];
@@ -91,6 +92,23 @@ function sdgNumbers(raw: unknown): number[] {
 function reportSdgGoals(r: { sdg_goals?: unknown; sdgs?: unknown }): number[] {
     const goals = sdgNumbers(r.sdg_goals);
     return goals.length ? goals : sdgNumbers(r.sdgs);
+}
+
+/** "Student" and "Instructor" rows (name · department) for a report flashcard. */
+function flashPeopleStats(r: {
+    student_name?: unknown;
+    student_department?: unknown;
+    student_programme?: unknown;
+    instructor_name?: unknown;
+    faculty_name?: unknown;
+    instructor_department?: unknown;
+}): [string, string][] {
+    return flashcardPeopleRows({
+        studentName: r.student_name,
+        studentDepartment: r.student_department || r.student_programme,
+        instructorName: r.instructor_name || r.faculty_name,
+        instructorDepartment: r.instructor_department,
+    }).map((p) => [p.label, `${p.name} · ${p.department}`]);
 }
 
 function sdgLine(nums: number[]): string {
@@ -301,6 +319,7 @@ export default function StudentImpactPortfolioTable() {
                             ["Composite Indicator Score", r.cii_score != null ? String(r.cii_score) : "Approved"],
                             ["Community Service Level", extraBadge?.label || level || "Faculty Approved"],
                             ["Verified Hours", hours ? `${Math.round(hours)}h` : "—"],
+                            ...flashPeopleStats(r),
                         ],
                         summary:
                             r.story ||

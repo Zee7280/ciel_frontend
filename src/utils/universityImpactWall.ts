@@ -155,6 +155,13 @@ export type UniImpactRecord = {
     summary: string;
     qci?: UniQciDetail;
     resource?: UniResourceDetail;
+    /** Report flashcards: the student and the instructor, each with a department. */
+    people?: {
+        studentName: string;
+        studentDepartment: string;
+        instructorName: string;
+        instructorDepartment: string;
+    };
 };
 
 export type UniImpactFilters = {
@@ -352,6 +359,12 @@ export function uniSciRecord(card: Loose, detail?: UniReportDetail | null, viewe
         cii: cii != null && cii > 0 ? Math.round(cii * 10) / 10 : null,
         category: str(card.level) || "Verified",
         summary: str(card.story),
+        people: {
+            studentName: lead,
+            studentDepartment: clean(card.student_department) || clean(card.department),
+            instructorName: clean(card.faculty_name),
+            instructorDepartment: clean(card.faculty_department),
+        },
     };
 }
 

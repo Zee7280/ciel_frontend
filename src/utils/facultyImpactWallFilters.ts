@@ -41,6 +41,13 @@ export type WallItem = {
     valuePkr?: number | null;
     /** Resources only: the project the contribution went to (its code, title or report id). */
     projectRef?: string | null;
+    /** Report flashcards: the student and the instructor, each with a department. */
+    people?: {
+        studentName: string;
+        studentDepartment: string;
+        instructorName: string;
+        instructorDepartment: string;
+    };
 };
 
 export type WallTab = "all" | WallKind;
@@ -224,6 +231,12 @@ export function wallItemFromCommunity(card: Rec, meta: Rec = {}): WallItem {
         period: academicPeriod(meta.impact_semester, start || dayOf(card.submitted_at)),
         coFaculty: list(...(Array.isArray(meta.impact_co_faculty) ? meta.impact_co_faculty : [])),
         ranked: Boolean(card.npeStanding) || (Array.isArray(card.studioRankings) && card.studioRankings.length > 0),
+        people: {
+            studentName: str(card.student_name),
+            studentDepartment: str(card.student_department) || str(card.student_programme) || str(card.department),
+            instructorName: str(card.faculty_name),
+            instructorDepartment: str(card.faculty_department),
+        },
     };
 }
 

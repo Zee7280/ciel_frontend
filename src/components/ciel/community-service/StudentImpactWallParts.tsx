@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
 import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
+import FlashcardPeople from "@/components/ciel/community-service/FlashcardPeople";
 import {
     EMPTY_IMPACT_FILTERS,
     IMPACT_WALL_TABS,
@@ -186,12 +187,15 @@ export function ImpactRecordCard({
                         <LinkedProject resource={resource} onOpenLinked={onOpenLinked} />
                     </div>
                 ) : r.kind === "sci" ? (
-                    <div className="flex items-center gap-3">
-                        <ImpactWallCiiRing score={r.cii} />
-                        <div className="min-w-0">
-                            <small className="text-[12px] text-[#657b81]">Composite Impact Index / 100</small>
-                            <b className="line-clamp-2 block text-[14px] text-[#16383e]">{r.recognition}</b>
+                    <div>
+                        <div className="flex items-center gap-3">
+                            <ImpactWallCiiRing score={r.cii} />
+                            <div className="min-w-0">
+                                <small className="text-[12px] text-[#657b81]">Composite Impact Index / 100</small>
+                                <b className="line-clamp-2 block text-[14px] text-[#16383e]">{r.recognition}</b>
+                            </div>
                         </div>
+                        {r.people ? <FlashcardPeople className="mt-3" {...r.people} /> : null}
                     </div>
                 ) : (
                     <div>

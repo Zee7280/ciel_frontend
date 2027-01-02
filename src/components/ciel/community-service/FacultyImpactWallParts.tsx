@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import MultiSelectFilter from "@/components/admin/MultiSelectFilter";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
 import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
+import FlashcardPeople from "@/components/ciel/community-service/FlashcardPeople";
 import { ImpactModal, ImpactTag, KIND_THEME, fieldClass, fmtDay, ghostBtn, labelClass, primaryActionClass } from "@/components/ciel/community-service/StudentImpactWallParts";
 import { uniFormatPkr, uniResourceAmountText, type UniImpactRecord, type UniResourceSource } from "@/utils/universityImpactWall";
 import {
@@ -298,6 +299,7 @@ export function FacultyRecordCard({
                 </small>
             </div>
             <div className="flex flex-1 flex-col gap-3 p-[17px]">
+                {item.people ? <FlashcardPeople {...item.people} /> : null}
                 <CardBody item={item} source={source} linked={resource ? <LinkedProject record={resource} onOpenLinked={onOpenLinked} /> : null} />
                 <div className="grid grid-cols-2 gap-2 border-y border-[#e4eded] py-3">
                     {stats.map(([label, value]) => (

@@ -65,6 +65,10 @@ export type CommunityAwardCard = {
     university: string;
     department: string;
     faculty_name: string;
+    /** The instructor's department (from their CIEL PK account); null when unknown. */
+    faculty_department?: string | null;
+    /** The student's department (team lead's degree, else the account's department). */
+    student_department?: string | null;
     hours: number;
     sdg: string;
     /** Every SDG on the report (its own mapping + the opportunity's), primary first. */

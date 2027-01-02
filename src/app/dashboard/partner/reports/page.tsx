@@ -12,6 +12,7 @@ import ReportForm from "@/components/partners/ReportForm";
 import { displayReportHours } from "@/app/dashboard/student/report/utils/engagementMetrics";
 import { SdgBadge } from "@/components/ciel/sdg/SdgBadge";
 import { parseSdgNumber } from "@/utils/sdgContribution";
+import FlashcardPeople from "@/components/ciel/community-service/FlashcardPeople";
 
 /** List row: NGO impact form (ReportForm) and/or student impact reports returned by the same endpoint. */
 interface Report {
@@ -43,6 +44,12 @@ interface Report {
     sdgs?: unknown;
     /** Every goal on the report: the opportunity's locked goals first, then the team's added ones. */
     sdg_goals?: unknown;
+    /** Flashcard people: the report's student and instructor, each with a department. */
+    student_department?: string | null;
+    student_programme?: string | null;
+    instructor_name?: string | null;
+    instructor_department?: string | null;
+    faculty_name?: string | null;
     evidence?: string[];
     section1?: {
         metrics?: {
@@ -452,6 +459,15 @@ export default function PartnerReportsPage() {
                                         .join(" · ")}
                                 </p>
                             )}
+                            {isStudentImpactReportRow(report) ? (
+                                <FlashcardPeople
+                                    className="mb-2"
+                                    studentName={report.student_name}
+                                    studentDepartment={report.student_department || report.student_programme}
+                                    instructorName={report.instructor_name || report.faculty_name}
+                                    instructorDepartment={report.instructor_department}
+                                />
+                            ) : null}
                             <p className="text-sm text-slate-500 mb-4">
                                 Submitted: {formatSubmittedLabel(report)}
                             </p>

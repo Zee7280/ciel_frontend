@@ -6,6 +6,7 @@ import Link from "next/link";
 import ImpactWallCiiRing from "@/components/ciel/community-service/ImpactWallCiiRing";
 import CommunityFlashCard from "@/components/ciel/community-service/CommunityFlashCard";
 import { SdgBadges } from "@/components/ciel/sdg/SdgBadge";
+import FlashcardPeople from "@/components/ciel/community-service/FlashcardPeople";
 import { ImpactModal, ImpactTag, KIND_THEME, fieldClass, fmtDay, ghostBtn, labelClass, primaryActionClass } from "@/components/ciel/community-service/StudentImpactWallParts";
 import type { CommunityAwardCard } from "@/utils/communityAwardModel";
 import type { ImpactWallViewer } from "@/utils/impactWallDistribution";
@@ -159,6 +160,7 @@ export function UniRecordCard({
                 </small>
             </div>
             <div className="flex flex-1 flex-col gap-3 p-[17px]">
+                {r.people ? <FlashcardPeople {...r.people} /> : null}
                 {res ? (
                     <div>
                         <div className="rounded-md border-l-4 border-[#ad843d] bg-[#fbf6ed] p-2.5">
@@ -295,8 +297,10 @@ export function UniSciModal({
                     [copy.group, r.department],
                     ["Programme", r.programme],
                     ["Faculty / supervisor", r.faculty],
+                    ["Instructor's department", r.people?.instructorDepartment ?? ""],
                     ["Partner", r.partner],
                     ["Participants", r.students.join(", ")],
+                    ["Student's department", r.people?.studentDepartment ?? ""],
                     ["Verified hours", r.hours != null ? `${r.hours} h` : ""],
                     ["CII", r.cii != null ? `${r.cii}/100` : "Not published yet"],
                     ["SDGs", <SdgBadges key="sdgs" sdgs={r.sdgs} size="xs" />],

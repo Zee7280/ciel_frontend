@@ -78,6 +78,13 @@ export type ImpactWallRecord = {
     /** The tab's category: Ranked/Unranked (SCI), activity type (QCI), Cash/In-kind (Resources). */
     category: string;
     resource?: ImpactResourceDetail;
+    /** Report flashcards: the student and the instructor, each with a department. */
+    people?: {
+        studentName: string;
+        studentDepartment: string;
+        instructorName: string;
+        instructorDepartment: string;
+    };
 };
 
 export type ImpactWallFilters = {
@@ -170,6 +177,12 @@ export function sciImpactRecord(row: Loose, opts: { viewerId?: string | null; ci
         rank,
         nationalRank: badgeRank(row.awardBadges, "ciel"),
         category: rank != null ? "Ranked" : "Unranked",
+        people: {
+            studentName: str(row.student_name),
+            studentDepartment: str(row.student_department) || str(row.student_programme),
+            instructorName: str(row.instructor_name) || str(row.faculty_name) || str(section1?.faculty_supervisor_name),
+            instructorDepartment: str(row.instructor_department),
+        },
     };
 }
 
