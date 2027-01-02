@@ -124,6 +124,9 @@ export type V9Package = {
         dates: string;
         university: string;
         discipline: string;
+        /** Faculty supervisor (instructor) named on the report, and their department when known. */
+        supervisor: string;
+        supervisorDepartment: string;
         minHoursPerMember: number;
         teamGoalHours: number;
         endDate: string;
@@ -738,6 +741,8 @@ export function buildStudentPackageV9(
             dates,
             university: text(lead.university, lead.universityName),
             discipline,
+            supervisor: text(rec(data).instructor_name, S1.faculty_supervisor_name),
+            supervisorDepartment: text(rec(data).instructor_department),
             minHoursPerMember: min,
             teamGoalHours: min * people.length,
             endDate,

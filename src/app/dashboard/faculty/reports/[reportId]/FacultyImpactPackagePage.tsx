@@ -98,7 +98,7 @@ export default function FacultyImpactPackagePage({
                     </p>
                 </div>
             ) : (
-                <div className="mt-4 overflow-hidden rounded-3xl border border-[#ced6ca] bg-[#f0efe8] shadow-sm">
+                <div className="mt-4 overflow-clip rounded-3xl border border-[#ced6ca] bg-[#f0efe8] shadow-sm">
                     <ImpactPackage
                         data={data}
                         projectData={raw?.opportunity ?? raw}

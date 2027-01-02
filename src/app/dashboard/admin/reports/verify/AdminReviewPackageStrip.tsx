@@ -58,8 +58,8 @@ export default function AdminReviewPackageStrip({
             id="admin-review-package"
             className={
                 embedded
-                    ? "scroll-mt-8 overflow-hidden bg-[#f0efe8]"
-                    : "scroll-mt-8 overflow-hidden rounded-3xl border border-[#ced6ca] bg-[#f0efe8] shadow-sm"
+                    ? "scroll-mt-8 overflow-clip bg-[#f0efe8]"
+                    : "scroll-mt-8 overflow-clip rounded-3xl border border-[#ced6ca] bg-[#f0efe8] shadow-sm"
             }
         >
             <ImpactPackage

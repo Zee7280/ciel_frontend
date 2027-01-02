@@ -1266,7 +1266,7 @@ function AdminReportDetailPage() {
                     </div>
                 </div>
                 {/* One card: preview strip, the Impact Package, review notices and the final decision */}
-                <div className="mb-20 overflow-hidden rounded-3xl border border-[#ced6ca] bg-[#f0efe8] shadow-sm">
+                <div className="mb-20 overflow-clip rounded-3xl border border-[#ced6ca] bg-[#f0efe8] shadow-sm">
                 <div className="flex flex-wrap items-center gap-2 border-b border-[#d9dfd4] bg-[#fffef9] px-5 py-3 sm:px-7">
                     <span className={clsx(adminDossier.microLabel, "shrink-0 text-[#61716c]")}>Preview package as</span>
                     <div className="flex flex-wrap gap-1.5">

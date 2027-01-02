@@ -372,6 +372,12 @@ function Flashcard({
                             </dd>
                         </div>
                         <div>
+                            <dt>Faculty supervisor</dt>
+                            <dd>
+                                <V x={[P.supervisor, P.supervisorDepartment].filter(Boolean).join(", ")} />
+                            </dd>
+                        </div>
+                        <div>
                             <dt>{p.people.length > 1 ? "Student team" : "Student"}</dt>
                             <dd>
                                 <V x={p.teamLine} />
