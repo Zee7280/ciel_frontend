@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { apiMessages, QUICK_WORK_HREF, quickWorkApi, type QuickWorkMine } from "@/utils/quickWorkApi";
 import QciOpenEventMine from "@/components/ciel/community-service/quick-work/open-event/QciOpenEventMine";
+import QciV6LeadMine from "@/components/ciel/community-service/quick-work/qci-v6/lead/QciV6LeadMine";
 import { activityLabel, formatHours, QUICK_WORK_CONFIRMABLE_STATUSES, shortDate, viewerRow, type QuickWorkLog } from "@/utils/quickWorkRules";
 import {
     EvidenceGallery,
@@ -178,7 +179,7 @@ export default function QuickWorkDashboard() {
                     Export service record
                 </button>
                 <Link
-                    href={`${QUICK_WORK_HREF}?event=new`}
+                    href={`${QUICK_WORK_HREF}?qci=new`}
                     className="rounded-lg border border-[#3b3f8f] bg-white px-4 py-2.5 text-xs font-semibold text-[#3b3f8f] hover:bg-[#ecedf8]"
                     data-testid="qci-new-open-event"
                 >
@@ -189,6 +190,7 @@ export default function QuickWorkDashboard() {
                 </button>
             </div>
 
+            <QciV6LeadMine />
             <QciOpenEventMine />
 
             {loadError ? (

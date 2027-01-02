@@ -1,0 +1,35 @@
+/* QCI Open Event v6 additions on top of the QCI (.qcx) styles. */
+.qcx .qv6-trail{display:flex;gap:6px;list-style:none;margin:0 0 16px;padding:0;flex-wrap:wrap}
+.qcx .qv6-trail li{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:30px;padding:6px 11px 6px 6px}
+.qcx .qv6-trail li span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg);font-size:11px}
+.qcx .qv6-trail li.done{color:var(--good)}
+.qcx .qv6-trail li.done span{background:var(--goodbg)}
+.qcx .qv6-trail li.now{color:#fff;background:var(--blue);border-color:var(--blue)}
+.qcx .qv6-trail li.now span{background:#ffffff33;color:#fff}
+.qcx .qv6-facts dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin:10px 0 0}
+.qcx .qv6-facts dt{font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.qcx .qv6-facts dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.qcx .qv6-about{margin-top:0}
+.qcx .qv6-sdgs{display:grid;gap:10px}
+.qcx .qv6-sdg{display:flex;gap:10px;align-items:flex-start}
+.qcx .qv6-sdg p{margin-top:3px}
+.qcx .qv6-agree{color:var(--good)}
+.qcx .qv6-unsure{color:var(--warn)}
+.qcx .qv6-orgs ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.qcx .qv6-orgs li{display:flex;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;flex-wrap:wrap}
+.qcx .qv6-orgside{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.qcx .qv6-orgacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.qcx .qv6-orgnote{margin:0;font-weight:650;color:var(--warn)}
+.qcx .qv6-orgnote.good{color:var(--good)}
+.qcx .qv6-quote{font-style:italic}
+.qcx .qv6-warn{color:var(--warn);font-weight:650}
+.qcx .qv6-chain{list-style:none;margin:0 0 12px;padding:0;display:flex;gap:6px;flex-wrap:wrap}
+.qcx .qv6-chain li{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff;font-size:12px;display:grid;gap:2px;min-width:130px}
+.qcx .qv6-chain li.done{border-color:#b9e0cd;background:var(--goodbg)}
+.qcx .qv6-chain li.now{border-color:var(--blue);box-shadow:0 0 0 2px #dfe3ff}
+.qcx .qv6-chain li.skip{opacity:.55}
+.qcx .qv6-qr{background:#fff;border-radius:16px;padding:14px;display:grid;place-items:center}
+.qcx .qv6-qr svg{width:100%;max-width:320px;height:auto}
+.qv6-full{position:fixed;inset:0;z-index:1000;background:#fff;display:grid;place-items:center;padding:20px;text-align:center}
+.qv6-full svg{width:min(78vh,88vw);height:auto}
+@media (max-width:720px){.qcx .qv6-facts dl{grid-template-columns:minmax(0,1fr)}}

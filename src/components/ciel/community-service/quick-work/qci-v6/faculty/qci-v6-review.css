@@ -1,0 +1,78 @@
+/* QCI Open Event v6: faculty, organisation and CIEL PK screens (on top of .qcx and qci-v6.css). */
+.qcx .qv6r-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.qcx .qv6r-sec{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.qcx .qv6r-sec:first-child{margin-top:0;padding-top:0;border-top:0}
+.qcx .qv6r-sechead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.qcx .qv6r-badge{display:inline-flex;align-items:center;font-size:11px;font-weight:800;padding:4px 9px;border-radius:30px;background:var(--warnbg);color:var(--warn)}
+.qcx .qv6r-badge.plain{background:var(--lav);color:var(--blue)}
+.qcx .qv6r-fc{border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden;margin:12px 0}
+.qcx .qv6r-fchead{padding:16px 18px;background:var(--lav)}
+.qcx .qv6r-fchead small{font-weight:750;color:var(--blue)}
+.qcx .qv6r-fchead h3{font-size:18px;margin-top:3px;overflow-wrap:anywhere}
+.qcx .qv6r-fchead p{margin-top:2px;font-size:13px;color:var(--muted)}
+.qcx .qv6r-fchead.sealed{background:var(--goodbg)}
+.qcx .qv6r-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.qcx .qv6r-kpis div{padding:12px 16px;display:grid;gap:2px}
+.qcx .qv6r-kpis div+div{border-left:1px solid var(--line)}
+.qcx .qv6r-kpis b{font-size:20px;letter-spacing:-.5px}
+.qcx .qv6r-kpis span{font-size:12px;color:var(--muted)}
+.qcx .qv6r-dl{margin:0;padding:6px 18px 12px}
+.qcx .qv6r-dl>div{display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.qcx .qv6r-dl>div:last-child{border-bottom:0}
+.qcx .qv6r-dl dt{font-size:12px;font-weight:750;color:var(--muted)}
+.qcx .qv6r-dl dd{margin:0;overflow-wrap:anywhere;font-size:14px}
+.qcx .qv6r-sdgline{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px}
+.qcx .qv6r-ev{display:flex;flex-wrap:wrap;gap:10px;padding:0 18px 16px}
+.qcx .qv6r-ev figure{margin:0;width:170px;max-width:100%;font-size:12px;color:var(--muted)}
+.qcx .qv6r-ev img{width:100%;height:116px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;margin-bottom:4px}
+.qcx .qv6r-ev .file{display:grid;place-items:center;height:116px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:750;margin-bottom:4px}
+.qcx .qv6r-person{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.qcx .qv6r-person:last-child{border-bottom:0}
+.qcx .qv6r-who{flex:1;min-width:0;display:grid;gap:3px}
+.qcx .qv6r-who b{overflow-wrap:anywhere}
+.qcx .qv6r-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.qcx .qv6r-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.qcx .qv6r-hrs{font-weight:750;white-space:nowrap}
+.qcx .qv6r-flags{display:flex;gap:5px;flex-wrap:wrap}
+.qcx .qv6r-flag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px;background:var(--warnbg);color:var(--warn)}
+.qcx .qv6r-pics{display:flex;gap:6px}
+.qcx .qv6r-pics a{display:block}
+.qcx .qv6r-pics img{width:64px;height:64px;object-fit:cover;border-radius:12px;border:1px solid var(--line);display:block}
+.qcx .qv6r-pics .none{display:grid;place-items:center;width:64px;height:64px;border-radius:12px;background:var(--bg);color:var(--muted);font-weight:800;font-size:18px}
+.qcx .qv6r-link{background:none;border:0;padding:0;color:var(--dark);font-size:12px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.qcx .qv6r-bars{display:grid;gap:8px}
+.qcx .qv6r-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;font-size:13px}
+.qcx .qv6r-bar>div{grid-column:1/-1;height:7px;background:#e4e8f6;border-radius:8px;overflow:hidden}
+.qcx .qv6r-bar>div i{display:block;height:100%;background:var(--blue);border-radius:8px}
+.qcx .qv6r-bar.over>div i{background:var(--bad)}
+.qcx .qv6r-recon{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.qcx .qv6r-recon>div{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff;display:grid;gap:2px}
+.qcx .qv6r-recon b{font-size:22px}
+.qcx .qv6r-recon span{font-size:12px;color:var(--muted)}
+.qcx .qv6r-recon.ok>div:last-child{background:var(--goodbg);border-color:#b9e0cd}
+.qcx .qv6r-recon.bad>div:last-child{background:var(--badbg);border-color:#f0c4cb}
+.qcx .qv6r-ticks{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.qcx .qv6r-ticks li{display:flex;gap:9px;align-items:flex-start;font-size:14px}
+.qcx .qv6r-ticks li>span:first-child{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;background:var(--goodbg);color:var(--good);font-size:12px;font-weight:800}
+.qcx .qv6r-ticks li.no>span:first-child{background:var(--warnbg);color:var(--warn)}
+.qcx .qv6r-opts{display:grid;gap:8px;margin:8px 0 4px}
+.qcx .qv6r-opt{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:13px 14px;background:#fff;font-weight:600;cursor:pointer;min-height:48px}
+.qcx .qv6r-opt:has(input:checked){border-color:var(--blue);background:var(--lav)}
+.qcx .qv6r-opt input{width:18px;height:18px;flex:none;accent-color:var(--blue)}
+.qcx .qv6r-actbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.qcx .qv6r-ask{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;margin-bottom:12px}
+.qcx .qv6r-ask small{display:block}
+.qcx .qv6r-ask b{display:block;margin-top:2px}
+.qcx .qv6r-search{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}
+.qcx textarea.qv6r-note,.qcx input.qv6r-num{width:100%;border:1px solid #d7ddec;border-radius:10px;padding:10px 12px;background:#fff}
+.qcx textarea.qv6r-note{min-height:80px;resize:vertical}
+.qcx .qv6r-list .eventrow .row{justify-content:flex-end}
+@media (max-width:620px){
+  .qcx .qv6r-kpis{grid-template-columns:minmax(0,1fr)}
+  .qcx .qv6r-kpis div+div{border-left:0;border-top:1px solid var(--line)}
+  .qcx .qv6r-dl>div{grid-template-columns:minmax(0,1fr);gap:2px}
+  .qcx .qv6r-recon{grid-template-columns:minmax(0,1fr)}
+  .qcx .qv6r-person{flex-wrap:wrap}
+  .qcx .qv6r-side{flex-direction:row;align-items:center;width:100%;justify-content:space-between}
+  .qcx .qv6r-actbar .btn{width:100%}
+}

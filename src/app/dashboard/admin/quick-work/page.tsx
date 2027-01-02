@@ -27,6 +27,7 @@ import {
 } from "@/components/ciel/community-service/quick-work/QuickWorkShared";
 import { facultyReminder, revisionReminder } from "@/utils/quickWorkReminders";
 import { QciOpenEventAdmin, QciOpenEventAdminList } from "@/components/ciel/community-service/quick-work/open-event/QciOpenEventAdmin";
+import { QciV6AdminDesk, QciV6AdminList } from "@/components/ciel/community-service/quick-work/qci-v6/admin/QciV6Admin";
 
 const PAGE_SIZE = 20;
 const STATUS_TABS: { value: QuickWorkStatus | ""; label: string }[] = [
@@ -161,10 +162,12 @@ function DeleteLogDialog({ target, onClose, onDeleted }: { target: DeleteTarget;
 }
 
 /** CIEL PK admin oversight of Quick Community Work: every log, stuck reviews, faculty reassignment and export. */
-/** `?event=<id>` opens a QCI open event (read-only CIEL PK view); otherwise the Quick Impact Log queue. */
+/** `?event=<id>` opens a QCI open event (read-only CIEL PK view), `?qci=<id>` a QCI Open Event v6; otherwise the Quick Impact Log queue. */
 function AdminQuickWorkRoute() {
     const params = useSearchParams();
     const event = params.get("event");
+    const qci = params.get("qci");
+    if (qci) return <QciV6AdminDesk key={qci} eventId={qci} />;
     return event ? <QciOpenEventAdmin key={event} eventId={event} /> : <AdminQuickWorkQueue />;
 }
 
@@ -337,6 +340,7 @@ function AdminQuickWorkQueue() {
                 <Stat label="Sent for review" value={counts ? String(sentForReview) : "—"} />
             </div>
 
+            <QciV6AdminList />
             <QciOpenEventAdminList />
             <div className="rounded-2xl border border-slate-200 bg-white">
                 <div className="flex flex-wrap gap-2 border-b border-slate-100 p-3" role="tablist" aria-label="Status">

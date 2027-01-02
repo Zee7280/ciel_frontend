@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { QciOpenEventFaculty, QciOpenEventFacultyList } from "@/components/ciel/community-service/quick-work/open-event/QciOpenEventFaculty";
+import { QciV6FacultyDesk, QciV6FacultyList } from "@/components/ciel/community-service/quick-work/qci-v6/faculty/QciV6Faculty";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { QUICK_WORK_FACULTY_PENDING_EVENT, apiMessages, quickWorkApi, type FacultyQuickWorkLog, type FacultyQuickWorkQueue } from "@/utils/quickWorkApi";
@@ -22,7 +23,7 @@ import { QCI_SORTS, QCI_TABS, qciCsv, qciFields, qciStage, qciTabCounts, qciTabO
 
 type Action = "approve" | "changes" | "reject";
 
-/** `?event=<id>` opens a QCI open event to endorse; otherwise the Quick Community Work review queue. */
+/** `?event=<id>` opens a QCI open event to endorse, `?qci=<id>` a QCI Open Event v6; otherwise the Quick Community Work review queue. */
 export default function FacultyQuickWorkPage() {
     return (
         <Suspense fallback={null}>
@@ -32,7 +33,10 @@ export default function FacultyQuickWorkPage() {
 }
 
 function FacultyQuickWorkRoute() {
-    const event = useSearchParams().get("event");
+    const params = useSearchParams();
+    const event = params.get("event");
+    const qci = params.get("qci");
+    if (qci) return <QciV6FacultyDesk key={qci} eventId={qci} />;
     return event ? <QciOpenEventFaculty eventId={event} /> : <FacultyQuickWorkQueuePage />;
 }
 
@@ -115,6 +119,7 @@ function FacultyQuickWorkQueuePage() {
                 </p>
             </section>
 
+            <QciV6FacultyList />
             <QciOpenEventFacultyList />
 
             {loadError ? (

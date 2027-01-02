@@ -1,0 +1,511 @@
+/* QCI Open Event v6, student & marshal phone screens (on top of the .qcx kit). Mobile first. */
+.qcx .qv6s {
+    max-width: 520px;
+    margin: 0 auto;
+}
+.qcx .qv6s-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 14px;
+}
+.qcx .qv6s-brand b {
+    font-size: 15px;
+    letter-spacing: 0.2px;
+}
+.qcx .qv6s-brand span {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 650;
+}
+.qcx .qv6s-sh {
+    font-size: 22px;
+    letter-spacing: -0.6px;
+    font-weight: 750;
+    margin: 4px 0 0;
+}
+.qcx .qv6s-sub {
+    color: var(--muted);
+    margin: 4px 0 14px;
+}
+.qcx .qv6s-mini {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: #fff;
+    padding: 16px;
+    box-shadow: var(--shadow);
+    margin: 0 0 14px;
+}
+.qcx .qv6s-mini small {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--blue);
+}
+.qcx .qv6s-mini > b {
+    display: block;
+    font-size: 19px;
+    line-height: 1.25;
+    letter-spacing: -0.4px;
+    margin: 4px 0 8px;
+    overflow-wrap: anywhere;
+}
+.qcx .qv6s-mini ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 5px;
+    font-size: 14px;
+}
+.qcx .qv6s-mini li {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    overflow-wrap: anywhere;
+}
+.qcx .qv6s-mini li i {
+    font-style: normal;
+    width: 18px;
+    flex: none;
+    text-align: center;
+}
+.qcx .qv6s-earn {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: var(--goodbg);
+    color: var(--good);
+    font-weight: 700;
+    font-size: 14px;
+}
+.qcx .qv6s-desc {
+    font-size: 14px;
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+}
+.qcx .qv6s-sdgs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0 0 10px;
+}
+.qcx .qv6s-spots {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 650;
+    margin: 0 0 12px;
+}
+.qcx .qv6s-later {
+    margin: 16px 0 0;
+    padding: 14px 14px 14px 34px;
+    border-radius: 13px;
+    background: #f6f7fd;
+    font-size: 14px;
+    display: grid;
+    gap: 5px;
+}
+.qcx .qv6s-later-h {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    margin: 16px 0 -10px;
+}
+.qcx .qv6s-steps {
+    list-style: none;
+    margin: 14px 0;
+    padding: 0;
+    display: grid;
+    gap: 0;
+}
+.qcx .qv6s-steps li {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+}
+.qcx .qv6s-steps li:last-child {
+    border-bottom: 0;
+}
+.qcx .qv6s-steps li > span {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid #d7ddec;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 800;
+}
+.qcx .qv6s-steps li.on {
+    color: var(--ink);
+}
+.qcx .qv6s-steps li.on > span {
+    background: var(--good);
+    border-color: var(--good);
+    color: #fff;
+}
+.qcx .qv6s-steps li small {
+    font-size: 12px;
+}
+.qcx .qv6s-big {
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -1.4px;
+    text-align: center;
+    margin: 8px 0 0;
+    color: var(--dark);
+    font-variant-numeric: tabular-nums;
+}
+.qcx .qv6s-bigsub {
+    text-align: center;
+    color: var(--muted);
+    margin: 2px 0 12px;
+}
+.qcx .qv6s-center {
+    text-align: center;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 10px 0;
+}
+.qcx .qv6s-hint {
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    margin: 8px 0 0;
+}
+.qcx .qv6s-wide {
+    width: 100%;
+    margin: 6px 0 0;
+}
+.qcx .qv6s-link {
+    background: none !important;
+    border: 0;
+    padding: 6px 2px;
+    color: var(--blue);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    min-height: 0;
+}
+.qcx .qv6s-idcard {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px;
+    background: #fff;
+    margin: 0 0 12px;
+    position: relative;
+}
+.qcx .qv6s-avatar {
+    flex: none;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--lav);
+    color: var(--blue);
+    font-weight: 800;
+}
+.qcx .qv6s-idcard b {
+    display: block;
+    font-size: 16px;
+}
+.qcx .qv6s-idcard small {
+    display: block;
+    font-size: 13px;
+}
+.qcx .qv6s-verif {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--good);
+    background: var(--goodbg);
+    border-radius: 20px;
+    padding: 4px 8px;
+}
+.qcx .qv6s-otp {
+    font-size: 26px !important;
+    letter-spacing: 8px;
+    text-align: center;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+.qcx .qv6s-inbox {
+    margin: 0 0 14px;
+}
+.qcx .qv6s-notif {
+    display: flex;
+    gap: 10px;
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 13px;
+    padding: 11px 12px;
+}
+.qcx .qv6s-notif small {
+    display: block;
+    font-size: 11.5px;
+}
+.qcx .qv6s-notif b {
+    display: block;
+    font-size: 14px;
+}
+.qcx .qv6s-notif p {
+    font-size: 13px;
+    margin: 2px 0 0;
+}
+.qcx .qv6s-notif .ic {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--lav);
+}
+.qcx .qv6s-inbox details {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+}
+.qcx .qv6s-inbox details .qv6s-notif {
+    margin-top: 8px;
+}
+.qcx .qv6s-presence {
+    border-radius: 13px;
+    background: var(--warnbg);
+    color: var(--warn);
+    padding: 14px;
+    margin: 0 0 14px;
+}
+.qcx .qv6s-presence b {
+    display: block;
+}
+/* camera */
+.qcx .qv6s-cam {
+    position: relative;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #0f1733;
+    aspect-ratio: 1/1;
+    max-width: 360px;
+    margin: 6px auto;
+}
+.qcx .qv6s-cam video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.qcx .qv6s-cam i {
+    position: absolute;
+    inset: 16%;
+    border: 3px solid #ffffffcc;
+    border-radius: 14px;
+    box-shadow: 0 0 0 999px #0f173355;
+}
+.qcx .qv6s-cam.round {
+    border-radius: 50%;
+    max-width: 280px;
+}
+.qcx .qv6s-cam.round video {
+    transform: scaleX(-1);
+}
+.qcx .qv6s-drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 22px 16px;
+    border: 2px dashed #b9c3f5;
+    border-radius: 16px;
+    background: #f8f9ff;
+    color: var(--ink);
+    text-align: center;
+    cursor: pointer;
+    position: relative;
+}
+.qcx .qv6s-drop b {
+    font-size: 16px;
+}
+.qcx .qv6s-drop span {
+    font-size: 13px;
+    color: var(--muted);
+}
+.qcx .qv6s-drop .ic {
+    font-size: 26px;
+}
+.qcx .qv6s-drop input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+}
+.qcx .qv6s-selfie {
+    display: block;
+    width: 220px;
+    height: 220px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin: 8px auto;
+    border: 4px solid var(--lav);
+}
+.qcx .qv6s-photo {
+    display: block;
+    max-width: 100%;
+    max-height: 260px;
+    border-radius: 14px;
+    margin: 8px auto;
+    border: 1px solid var(--line);
+}
+.qcx .qv6s-stamp {
+    width: 110px;
+    height: 110px;
+    border-radius: 50%;
+    margin: 6px auto 12px;
+    display: grid;
+    place-items: center;
+    background: var(--goodbg);
+    color: var(--good);
+    border: 3px solid #b9e0cd;
+    text-align: center;
+    line-height: 1.1;
+}
+.qcx .qv6s-stamp b {
+    font-size: 18px;
+}
+.qcx .qv6s-stamp span {
+    font-size: 26px;
+    display: block;
+}
+.qcx .qv6s-checks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 7px;
+    font-size: 14px;
+}
+.qcx .qv6s-checks li {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+}
+.qcx .qv6s-checks li > span {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    background: var(--goodbg);
+    color: var(--good);
+}
+.qcx .qv6s-checks li.warn > span {
+    background: var(--warnbg);
+    color: var(--warn);
+}
+.qcx .qv6s-eyebrow {
+    display: block;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--blue);
+    margin-bottom: 2px;
+}
+/* marshal desk */
+.qcx .qv6s-desk .qv6s-qrbox {
+    background: #fff;
+    border-radius: 16px;
+    padding: 12px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+}
+.qcx .qv6s-desk .qv6s-qrbox svg {
+    width: 100%;
+    max-width: 300px;
+    height: auto;
+}
+.qcx .qv6s-roster {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+}
+.qcx .qv6s-roster li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: #fff;
+    flex-wrap: wrap;
+}
+.qcx .qv6s-roster li > div:first-child {
+    min-width: 0;
+    flex: 1 1 180px;
+}
+.qcx .qv6s-roster b {
+    display: block;
+    overflow-wrap: anywhere;
+}
+.qcx .qv6s-roster .acts {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+.qcx .qv6s-fullqr {
+    position: fixed;
+    inset: 0;
+    z-index: 400;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px;
+    text-align: center;
+    color: var(--ink);
+}
+.qcx .qv6s-fullqr svg {
+    width: min(80vh, 90vw);
+    height: auto;
+}
+.qcx .qv6s-fullqr .btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+}
+@media (max-width: 550px) {
+    .qcx .qv6s-sh {
+        font-size: 20px;
+    }
+    .qcx .qv6s-big {
+        font-size: 34px;
+    }
+}
