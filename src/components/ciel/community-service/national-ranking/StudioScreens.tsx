@@ -11,6 +11,7 @@ import {
     fmtDate,
     fmtNum,
     metricDisplay,
+    packageSdgLabels,
     standingLabel,
     type CriterionMeta,
     type LensMeta,
@@ -267,7 +268,7 @@ export function AllProjectsPanel({
                                 <tr key={p.id}>
                                     <td><b>{p.title}</b><small className="pmeta">{recordIdLabel(p.publicId, p.id)} · {fmtDate(p.date)}</small></td>
                                     <td>{p.university || "—"}<small className="pmeta">{p.department}</small></td>
-                                    <td>{p.sdg ? <span className="labelchip gray">{p.sdg}</span> : "—"}</td>
+                                    <td>{packageSdgLabels(p).length ? packageSdgLabels(p).map((label) => <span key={label} className="labelchip gray">{label}</span>) : "—"}</td>
                                     <td><b>{p.cii == null ? "—" : `${fmtNum(p.cii)}/100`}</b></td>
                                     <td>
                                         <span className={`labelchip ${standingTone(st)}`}>{standingLabel(st)}</span>
@@ -370,7 +371,7 @@ export function PublishedScreen({
                     <div className="flashhead">
                         <small>{viewer} · MY IMPACT WALL</small>
                         <h3>{project.title}</h3>
-                        <small>{project.university} · {project.sdg || "SDG —"}</small>
+                        <small>{project.university} · {packageSdgLabels(project).join(" · ") || "SDG —"}</small>
                     </div>
                     <div className="flashbody">
                         <div className="flashline"><span>Admin-approved CII</span><strong>{project.cii == null ? "—" : `${fmtNum(project.cii)} / 100`}</strong></div>

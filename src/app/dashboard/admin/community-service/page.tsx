@@ -38,6 +38,7 @@ import FacultyReportReviewCard from "@/components/ciel/community-service/Faculty
 import OpportunityListFlashHead from "@/components/opportunities/OpportunityListFlashHead";
 import {
     DIVIDEND_HOURLY_RATE_PKR,
+    awardCardSdgLine,
     mapCommunityPipelineRow,
     mergeCommunityLiveDeck,
     type CommunityAwardCard,
@@ -626,7 +627,7 @@ export function AdminCommunityServiceHub() {
                 String(c.cii ?? ""),
                 c.level || "",
                 String(c.hours || 0),
-                c.sdg,
+                awardCardSdgLine(c),
             ].map((v) => csvCell(v)),
         );
         const header = ["Project", "ID", "Student", "Faculty", "University", "Department", "CII", "Level", "Hours", "SDG"].join(",");

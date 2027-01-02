@@ -236,6 +236,8 @@ export type LibraryPackage = {
     university: string;
     department: string;
     sdg: string;
+    /** Every goal on the project: the ones locked in at creation first, then the team's (display only). */
+    sdgs?: number[];
     date: string;
     cii: number | null;
     /** `legacy`: approved before CII v4.5 locking — the original approved CII, not a v4.5 lock. */
@@ -463,4 +465,11 @@ export function metricDisplay(value: number, kind: LensMeta["kind"] | undefined)
 export function metricBarPercent(value: number, max: number, kind: LensMeta["kind"] | undefined): number {
     const ceiling = kind === "hours" || kind === "people" || kind === "currency" ? Math.max(max, 1) : 100;
     return Math.max(3, Math.min(100, (value / ceiling) * 100));
+}
+
+/** Every SDG of a package as labels ("SDG 11"), falling back to the single primary `sdg`. */
+export function packageSdgLabels(p: Pick<LibraryPackage, "sdg" | "sdgs">): string[] {
+    const goals = (p.sdgs ?? []).filter((n) => Number.isInteger(n) && n >= 1 && n <= 17);
+    if (goals.length) return goals.map((n) => `SDG ${n}`);
+    return p.sdg ? [p.sdg] : [];
 }

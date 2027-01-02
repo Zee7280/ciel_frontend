@@ -122,3 +122,11 @@ test("the student's own flashcards (wall + portfolio) show the goals locked in a
 test("the homepage spotlight shows every goal of the top community record", () => {
     assert.doesNotMatch(read("src/components/ShowcaseSpotlight.tsx"), /community\.sdgs\.slice\(0, 2\)/);
 });
+
+test("admin side: ranking flashcard / library and the impact-wall CSV list every SDG", () => {
+    const screens = read("src/components/ciel/community-service/national-ranking/StudioScreens.tsx");
+    assert.match(screens, /packageSdgLabels\(project\)\.join\(" · "\)/);
+    assert.match(screens, /packageSdgLabels\(p\)\.map\(\(label\) => <span key=\{label\} className="labelchip gray">/);
+    assert.match(read("src/components/ciel/community-service/national-ranking/studio-types.ts"), /sdgs\?: number\[\];/);
+    assert.match(read("src/app/dashboard/admin/community-service/page.tsx"), /String\(c\.hours \|\| 0\),\n\s+awardCardSdgLine\(c\),/);
+});
