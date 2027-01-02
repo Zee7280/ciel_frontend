@@ -8,8 +8,8 @@ import { SHORT_NOTE_MAX_WORDS, SHORT_NOTE_MIN_WORDS } from "./section4Ladder";
  * Data contract: everything is written onto the EXISTING report keys (`section4.activity_blocks`,
  * `section4.project_summary`, `section5.*`), so earlier drafts, the backend submit validation,
  * scoring and the impact package keep reading the same fields. V19 only adds optional keys:
- *   activity: `no_output`, `no_output_reason`, `evidence_ref`, `v19`
- *   project_summary: `reach_mode` ('counted' | 'unconfirmed' | 'none')
+ *   activity: `no_output`, `no_output_reason`, `evidence_ref`, `v19`, `beneficiaries_reached`
+ *   project_summary: `reach_mode` ('counted' | 'unconfirmed' | 'none'), `activity_overlap` ('same' | 'diff')
  *   measurable outcome: `simple` (the one optional before / after result)
  */
 
@@ -168,7 +168,63 @@ export function activityIssues(a: V19Activity, index: number, subsFor: (category
     return out;
 }
 
-export type ProjectReach = { reach_mode?: ReachMode; distinct_total_beneficiaries?: string | number; counting_method?: string; [key: string]: unknown };
+export type ActivityOverlap = "same" | "diff" | "";
+export type ProjectReach = {
+    reach_mode?: ReachMode;
+    distinct_total_beneficiaries?: string | number;
+    counting_method?: string;
+    /** When 2+ activities: same people across activities, or different people (then unique = sum). */
+    activity_overlap?: ActivityOverlap | string;
+    [key: string]: unknown;
+};
+
+export const ACTIVITY_OVERLAP_OPTIONS: Array<{ value: Exclude<ActivityOverlap, "">; label: string }> = [
+    { value: "same", label: "Same people — count each person once across activities" },
+    { value: "diff", label: "Different people — add the activity counts together" },
+];
+
+/** People counted on one activity (engagements for that activity). */
+export function activityPeopleCount(a: V19Activity): number {
+    const n = num(a.beneficiaries_reached ?? a.unique_beneficiaries);
+    return n > 0 ? n : 0;
+}
+
+export function activitiesHavePeopleCounts(activities: V19Activity[]): boolean {
+    return activities.some((a) => activityPeopleCount(a) > 0);
+}
+
+/** Already-saved unique total and no new overlap answer: keep the old submit path. */
+export function isLegacyProjectReachOnly(summary: ProjectReach | null | undefined): boolean {
+    return num(summary?.distinct_total_beneficiaries) > 0 && !activityOverlapOf(summary);
+}
+
+export function activityOverlapOf(summary: ProjectReach | null | undefined): ActivityOverlap {
+    const v = txt(summary?.activity_overlap).toLowerCase();
+    if (v === "same" || v === "diff") return v;
+    return "";
+}
+
+/**
+ * Unique people for the form / flashcard.
+ * Saved unique total wins, so older reports keep their published number.
+ * Multiple + different people → sum of activity counts. One activity with no saved total → that activity's count.
+ */
+export function derivedUniquePeople(summary: ProjectReach | null | undefined, activities: V19Activity[]): number {
+    const stored = num(summary?.distinct_total_beneficiaries);
+    const overlap = activityOverlapOf(summary);
+    if (overlap === "diff" && activities.length >= 2) {
+        const counted = activities.filter((a) => activityPeopleCount(a) > 0);
+        if (counted.length === activities.length) {
+            return activities.reduce((sum, a) => sum + activityPeopleCount(a), 0);
+        }
+    }
+    if (stored > 0) return stored;
+    if (activities.length === 1) {
+        const only = activityPeopleCount(activities[0]);
+        if (only > 0) return only;
+    }
+    return stored;
+}
 
 /** Project-level unique reach (4.2): one deduplicated count + source, or an honest "unconfirmed" / "none". */
 export function reachIssues(summary: ProjectReach | null | undefined, activities: V19Activity[]): ActivityIssue[] {
@@ -177,10 +233,44 @@ export function reachIssues(summary: ProjectReach | null | undefined, activities
     if (!mode) return [{ field: "project_summary.reach_mode", message: "Say whether the project directly reached people" }];
     if (mode === "counted") {
         const out: ActivityIssue[] = [];
-        if (!(num(s.distinct_total_beneficiaries) > 0)) out.push({ field: "project_summary.distinct_total_beneficiaries", message: "Enter the unique number of people reached (counted once)" });
+        const legacy = isLegacyProjectReachOnly(s);
+        if (!legacy) {
+            activities.forEach((a, index) => {
+                if (!(activityPeopleCount(a) > 0)) {
+                    out.push({
+                        field: `activity_blocks.${index}.beneficiaries_reached`,
+                        message: `Activity ${index + 1}: enter how many people this activity reached`,
+                    });
+                }
+            });
+            if (activities.length >= 2 && !activityOverlapOf(s)) {
+                out.push({
+                    field: "project_summary.activity_overlap",
+                    message: "Say whether these activities reached the same people or different people",
+                });
+            }
+            if (activities.length >= 2 && activityOverlapOf(s) === "diff") {
+                const sum = activityLevelEngagements(activities);
+                if (!(sum > 0)) {
+                    out.push({ field: "project_summary.distinct_total_beneficiaries", message: "Enter people reached on each activity so the total can be added" });
+                }
+            }
+        }
+        const unique = derivedUniquePeople(s, activities) || num(s.distinct_total_beneficiaries);
+        if (!(unique > 0)) out.push({ field: "project_summary.distinct_total_beneficiaries", message: "Enter the unique number of people reached (counted once)" });
         if (!txt(s.counting_method)) out.push({ field: "project_summary.counting_method", message: "Say how the unique count was established" });
-        if (reachConflict(s, activities)) {
+        if (reachConflict({ ...s, distinct_total_beneficiaries: unique || s.distinct_total_beneficiaries }, activities)) {
             out.push({ field: "project_summary.distinct_total_beneficiaries", message: "Conflicting project and activity counts: the unique total cannot exceed the activity-level engagements. Reconcile the figures." });
+        }
+        if (activities.length >= 2 && activityOverlapOf(s) === "same") {
+            const sum = activityLevelEngagements(activities);
+            const entered = num(s.distinct_total_beneficiaries);
+            if (sum > 0 && entered > 0 && entered >= sum) {
+                out.push({
+                    field: "project_summary.distinct_total_beneficiaries",
+                    message: "Same people were selected, so the unique total must be less than the sum of activity counts. If the people were different, choose Different people.",
+                });
+            }
         }
         return out;
     }
@@ -220,9 +310,18 @@ export function reachStatusLine(summary: ProjectReach | null | undefined, activi
     const engagements = activityLevelEngagements(activities);
     const engText = `${engagements} activity-level engagement${engagements === 1 ? "" : "s"}`;
     if (mode === "counted") {
-        const n = num(summary?.distinct_total_beneficiaries);
-        const conflict = reachConflict(summary, activities) ? " · Conflicting project and activity counts — reconcile" : "";
-        return `${n > 0 ? n.toLocaleString() : "—"} unique people · ${engText} · ${txt(summary?.counting_method) ? `Source: ${txt(summary?.counting_method)}` : "source pending"}${conflict}`;
+        const n = derivedUniquePeople(summary, activities) || num(summary?.distinct_total_beneficiaries);
+        const overlap = activityOverlapOf(summary);
+        const overlapText =
+            activities.length >= 2 && overlap === "diff"
+                ? " · different people, activity counts added"
+                : activities.length >= 2 && overlap === "same"
+                  ? " · same people, counted once"
+                  : "";
+        const conflict = reachConflict({ ...(summary || {}), distinct_total_beneficiaries: n || summary?.distinct_total_beneficiaries }, activities)
+            ? " · Conflicting project and activity counts — reconcile"
+            : "";
+        return `${n > 0 ? n.toLocaleString() : "—"} unique people · ${engText}${overlapText} · ${txt(summary?.counting_method) ? `Source: ${txt(summary?.counting_method)}` : "source pending"}${conflict}`;
     }
     if (mode === "none") return `No direct human beneficiaries · ${engText}`;
     return `Unique reach unconfirmed · ${engText} · Unique reach unconfirmed`;
@@ -484,7 +583,7 @@ export function buildSection4Summary(input: Section4SummaryInput): Section4Summa
         mode === "none"
             ? "No direct human beneficiaries were reported."
             : mode === "counted" && unique > 0
-              ? `${unique.toLocaleString()} reported as unique beneficiaries. Source: ${txt(input.projectSummary?.counting_method) || "not stated"}.`
+              ? `${(derivedUniquePeople(input.projectSummary, input.activities) || unique).toLocaleString()} reported as unique beneficiaries. Source: ${txt(input.projectSummary?.counting_method) || "not stated"}.`
               : "A defensible unique beneficiary total has not yet been established. Activity-level engagements and unique people should not be treated as equivalent.";
 
     const change = txt(input.observedChange);

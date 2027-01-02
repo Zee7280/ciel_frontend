@@ -22,7 +22,9 @@ const {
     buildSection4Summary,
     challengeTagIssues,
     deliveryOk,
+    derivedUniquePeople,
     effectiveReachMode,
+    isLegacyProjectReachOnly,
     NO_CHALLENGES_TAG,
     reachIssues,
     reachStatusLine,
@@ -78,15 +80,75 @@ test("4.2 community reach is one project-level answer; legacy per-activity count
     assert.match(reachStatusLine({ reach_mode: "counted", distinct_total_beneficiaries: "30", counting_method: "Register" }, []), /^30 unique people .* Source: Register$/);
 });
 
+test("4.2 multiple activities: same people stay unique; different people are summed", async () => {
+    const { distinctBeneficiaryTotal } = await import("../src/app/dashboard/student/report/utils/activityReach.ts");
+    const acts = [{ beneficiaries_reached: "20" }, { beneficiaries_reached: "15" }];
+    assert.equal(derivedUniquePeople({ activity_overlap: "diff" }, acts), 35);
+    assert.equal(derivedUniquePeople({ activity_overlap: "same", distinct_total_beneficiaries: "22" }, acts), 22);
+    assert.equal(derivedUniquePeople({}, [{ beneficiaries_reached: "18" }]), 18);
+    assert.equal(derivedUniquePeople({ distinct_total_beneficiaries: "30" }, [{ beneficiaries_reached: "40" }]), 30);
+    assert.equal(
+        reachIssues(
+            { reach_mode: "counted", activity_overlap: "diff", counting_method: "Registers", distinct_total_beneficiaries: "35" },
+            acts,
+        ).length,
+        0,
+    );
+    assert.ok(
+        reachIssues({ reach_mode: "counted", counting_method: "Registers" }, acts).some(
+            (i) => i.field === "project_summary.activity_overlap",
+        ),
+    );
+    assert.equal(isLegacyProjectReachOnly({ distinct_total_beneficiaries: "22" }), true);
+    assert.deepEqual(
+        reachIssues({ reach_mode: "counted", counting_method: "Registers", distinct_total_beneficiaries: "22" }, acts),
+        [],
+    );
+    assert.ok(
+        reachIssues(
+            { reach_mode: "counted", activity_overlap: "same", counting_method: "Registers", distinct_total_beneficiaries: "35" },
+            acts,
+        ).some((i) => i.field === "project_summary.distinct_total_beneficiaries"),
+    );
+    assert.equal(
+        distinctBeneficiaryTotal({
+            project_summary: { distinct_total_beneficiaries: "30" },
+            activity_blocks: [{ beneficiaries_reached: "40" }],
+        }),
+        30,
+    );
+    assert.equal(
+        distinctBeneficiaryTotal({
+            project_summary: { distinct_total_beneficiaries: "22" },
+            activity_blocks: acts,
+        }),
+        22,
+    );
+    assert.equal(
+        distinctBeneficiaryTotal({
+            project_summary: { activity_overlap: "same" },
+            activity_blocks: acts,
+        }),
+        0,
+    );
+    assert.equal(
+        distinctBeneficiaryTotal({
+            project_summary: { activity_overlap: "diff" },
+            activity_blocks: acts,
+        }),
+        35,
+    );
+});
+
 test("4.2 conflict: a unique total above the activity-level engagements blocks and is called out", async () => {
     const { reachConflict } = await import("../src/app/dashboard/student/report/utils/section4Streamlined.ts");
     const acts = [{ beneficiaries_reached: "20" }, { beneficiaries_reached: "10" }];
     assert.equal(reachConflict({ distinct_total_beneficiaries: "30" }, acts), false);
     assert.equal(reachConflict({ distinct_total_beneficiaries: "31" }, acts), true);
     assert.equal(reachConflict({ distinct_total_beneficiaries: "500" }, []), false, "no activity counts → nothing to conflict with");
-    const issues = reachIssues({ reach_mode: "counted", distinct_total_beneficiaries: "31", counting_method: "Register" }, acts);
-    assert.match(issues[0].message, /Conflicting project and activity counts/);
-    assert.match(reachStatusLine({ reach_mode: "counted", distinct_total_beneficiaries: "31", counting_method: "Register" }, acts), /reconcile/);
+    const issues = reachIssues({ reach_mode: "counted", activity_overlap: "same", distinct_total_beneficiaries: "31", counting_method: "Register" }, acts);
+    assert.match(issues.find((i) => /Conflicting project and activity counts/.test(i.message))?.message || "", /Conflicting project and activity counts/);
+    assert.match(reachStatusLine({ reach_mode: "counted", activity_overlap: "same", distinct_total_beneficiaries: "31", counting_method: "Register" }, acts), /reconcile/);
 });
 
 test("4.3 'How do you know?' chips (evidence basis) and the detailed report carry the new fields; old components are gone", () => {

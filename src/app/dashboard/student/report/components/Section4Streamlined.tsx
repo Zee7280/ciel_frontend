@@ -9,6 +9,7 @@ import { ExistingEvidencePicker, type ExistingEvidenceChoice } from "./ui/Existi
 import { ACTIVITY_FAMILY_OPTIONS, GLOBAL_ACTIVITY_TAXONOMY } from "../utils/globalActivityTaxonomy";
 import { reportTextWordMeter } from "../utils/validation";
 import {
+    ACTIVITY_OVERLAP_OPTIONS,
     ACTIVITY_STATUS_OPTIONS,
     CHALLENGE_TAG_OPTIONS,
     EVIDENCE_BASIS_OPTIONS,
@@ -19,10 +20,14 @@ import {
     REACH_MODE_OPTIONS,
     SIMPLE_MEASURE_UNITS,
     activityIssues,
+    activityLevelEngagements,
+    activityOverlapOf,
     baselineFromSection2,
     buildSection4Summary,
     challengeTagIssues,
+    derivedUniquePeople,
     effectiveReachMode,
+    isLegacyProjectReachOnly,
     reachIssues,
     reachStatusLine,
     simpleMeasureDelta,
@@ -186,7 +191,21 @@ export default function Section4Streamlined() {
 
     // ----- 4.2 reach -----
     const reachMode = effectiveReachMode(projectSummary, activities);
+    const activityOverlap = activityOverlapOf(projectSummary);
+    const legacyReachOnly = isLegacyProjectReachOnly(projectSummary);
+    const uniquePeople = derivedUniquePeople(projectSummary, activities);
     const reachErrors = reachIssues(projectSummary, activities);
+    useEffect(() => {
+        if (isReadOnly || reachMode !== "counted") return;
+        const stored = String(projectSummary.distinct_total_beneficiaries ?? "").trim();
+        // Never rewrite a saved unique total on older drafts; that would change published flashcard numbers.
+        if (legacyReachOnly) return;
+        const autoFill = (activities.length === 1 && !stored) || (activities.length >= 2 && activityOverlap === "diff");
+        if (!autoFill || !(uniquePeople > 0)) return;
+        if (stored === String(uniquePeople)) return;
+        setSummary({ distinct_total_beneficiaries: String(uniquePeople) });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isReadOnly, reachMode, activities, activityOverlap, uniquePeople, legacyReachOnly, projectSummary.distinct_total_beneficiaries]);
 
     // ----- 4.3 results -----
     const baseline = baselineFromSection2(section2);
@@ -412,35 +431,78 @@ export default function Section4Streamlined() {
                     <FieldError message={err("project_summary.reach_mode")} />
                 </div>
                 {reachMode === "counted" ? (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                            <label className={labelCls} htmlFor="v19-unique">
-                                Unique people reached <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                                id="v19-unique"
-                                type="number"
-                                min={1}
-                                inputMode="numeric"
-                                className={inputCls}
-                                value={String(projectSummary.distinct_total_beneficiaries ?? "")}
-                                onChange={(e) => setSummary({ distinct_total_beneficiaries: e.target.value.replace(/[^\d]/g, "") })}
-                                placeholder="e.g. 30"
-                            />
-                            <FieldError message={err("project_summary.distinct_total_beneficiaries")} />
-                        </div>
-                        <div>
-                            <label className={labelCls} htmlFor="v19-counting">
-                                How was this unique count established? <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                                id="v19-counting"
-                                className={inputCls}
-                                value={String(projectSummary.counting_method ?? "")}
-                                onChange={(e) => setSummary({ counting_method: e.target.value })}
-                                placeholder="e.g. Attendance register, names de-duplicated"
-                            />
-                            <FieldError message={err("project_summary.counting_method")} />
+                    <div className="space-y-3">
+                        {activities.length >= 2 && !legacyReachOnly ? (
+                            <div>
+                                <p className={kickerCls}>
+                                    Did these activities reach the same people or different people? <span className="text-rose-500">*</span>
+                                </p>
+                                <Select
+                                    value={activityOverlap}
+                                    onChange={(v) => {
+                                        const next = v === "same" || v === "diff" ? v : "";
+                                        const sum = activityLevelEngagements(activities);
+                                        setSummary({
+                                            activity_overlap: next,
+                                            ...(next === "diff" && sum > 0 ? { distinct_total_beneficiaries: String(sum) } : {}),
+                                        });
+                                    }}
+                                    className="mt-1.5"
+                                >
+                                    <option value="">Choose one</option>
+                                    {ACTIVITY_OVERLAP_OPTIONS.map((o) => (
+                                        <option key={o.value} value={o.value}>
+                                            {o.label}
+                                        </option>
+                                    ))}
+                                </Select>
+                                <FieldError message={err("project_summary.activity_overlap")} />
+                            </div>
+                        ) : null}
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className={labelCls} htmlFor="v19-unique">
+                                    Unique people reached <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    id="v19-unique"
+                                    type="number"
+                                    min={1}
+                                    inputMode="numeric"
+                                    className={inputCls}
+                                    readOnly={activityOverlap === "diff"}
+                                    value={
+                                        activityOverlap === "diff"
+                                            ? uniquePeople > 0
+                                                ? String(uniquePeople)
+                                                : ""
+                                            : String(projectSummary.distinct_total_beneficiaries ?? "")
+                                    }
+                                    onChange={(e) => setSummary({ distinct_total_beneficiaries: e.target.value.replace(/[^\d]/g, "") })}
+                                    placeholder={activityOverlap === "diff" ? "Adds automatically from each activity" : "e.g. 30"}
+                                />
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                    {activityOverlap === "diff"
+                                        ? "Different people: this total is the sum of each activity’s count."
+                                        : activities.length >= 2 && activityOverlap === "same"
+                                          ? "Same people: enter how many different people, counted once."
+                                          : "Count each person once for the whole project."}
+                                </p>
+                                <FieldError message={err("project_summary.distinct_total_beneficiaries")} />
+                            </div>
+                            <div>
+                                <label className={labelCls} htmlFor="v19-counting">
+                                    How was this unique count established? <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    id="v19-counting"
+                                    className={inputCls}
+                                    value={String(projectSummary.counting_method ?? "")}
+                                    onChange={(e) => setSummary({ counting_method: e.target.value })}
+                                    placeholder="e.g. Attendance register, names de-duplicated"
+                                />
+                                <FieldError message={err("project_summary.counting_method")} />
+                            </div>
                         </div>
                     </div>
                 ) : null}
@@ -995,6 +1057,27 @@ function ActivityCard({
                         <input className={clsx(inputCls, "mt-2")} value={String(a.no_output_reason || "")} onChange={(e) => onChange({ no_output_reason: e.target.value })} placeholder="Briefly explain why" />
                     ) : null}
                     <FieldError message={err(f("outputs"))} />
+                </div>
+
+                <div>
+                    <label className={labelCls} htmlFor={`v19-activity-people-${index}`}>
+                        People reached in this activity
+                    </label>
+                    <input
+                        id={`v19-activity-people-${index}`}
+                        type="number"
+                        min={1}
+                        inputMode="numeric"
+                        className={inputCls}
+                        value={String(a.beneficiaries_reached ?? a.unique_beneficiaries ?? "")}
+                        onChange={(e) => {
+                            const n = e.target.value.replace(/[^\d]/g, "");
+                            onChange({ beneficiaries_reached: n, unique_beneficiaries: n, serves_beneficiaries: n ? true : a.serves_beneficiaries });
+                        }}
+                        placeholder="e.g. 24"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500">Count the people this activity reached. If later activities used the same people, Section 4.2 will ask you to count them once.</p>
+                    <FieldError message={err(f("beneficiaries_reached"))} />
                 </div>
 
                 <div>

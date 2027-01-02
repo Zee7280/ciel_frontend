@@ -313,6 +313,8 @@ export interface ReportData {
             counting_method: string;
             /** V19 4.2: one project-level answer — counted / unconfirmed / none. */
             reach_mode?: "counted" | "unconfirmed" | "none" | "";
+            /** When 2+ activities: same people (count once) or different people (sum activity counts). */
+            activity_overlap?: "same" | "diff" | "";
             overall_overlap: string;
             overall_delivery_mode: string;
             overall_implementation_model: string[];
