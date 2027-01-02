@@ -1406,7 +1406,7 @@ function reportSections(p: V9Package, onView: (id: string) => void): ReportSecti
     const studentSecondary = p.s3.student.filter((s) => s !== studentPrimary);
     const sec3 = (
         <>
-            <Sub no="3.1" title="Opportunity's registered SDGs" tag="Locked, from admin">
+            <Sub no="3.1" title="Opportunity's registered SDGs" tag="Locked, from the opportunity">
                 {p.s3.registered.length ? (
                     p.s3.registered.map(sdgBox)
                 ) : (

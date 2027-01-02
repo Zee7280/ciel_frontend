@@ -532,7 +532,7 @@ export default function Section3SDGMapping({ projectData }: Section3Props) {
                     </div>
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                         <Lock className="h-3 w-3" />
-                        Locked · from admin
+                        Locked · from the opportunity
                     </span>
                 </div>
 

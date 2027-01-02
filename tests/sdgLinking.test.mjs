@@ -130,3 +130,8 @@ test("admin side: ranking flashcard / library and the impact-wall CSV list every
     assert.match(read("src/components/ciel/community-service/national-ranking/studio-types.ts"), /sdgs\?: number\[\];/);
     assert.match(read("src/app/dashboard/admin/community-service/page.tsx"), /String\(c\.hours \|\| 0\),\n\s+awardCardSdgLine\(c\),/);
 });
+
+test("report Section 3.1 says the registered SDGs come from the opportunity (any creator), not from admin", () => {
+    assert.match(read("src/app/dashboard/student/report/components/Section3SDGMapping.tsx"), /Locked · from the opportunity/);
+    assert.match(read("src/app/dashboard/student/report/impact-package/v9/StudentImpactPackageV9.tsx"), /tag="Locked, from the opportunity"/);
+});
