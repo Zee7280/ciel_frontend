@@ -74,7 +74,8 @@ function liveCards(ventures: SpotlightVenture[], fyps: SpotlightFyp[], community
                 tags: [
                     { label: "COMMUNITY SERVICE · VERIFIED", className: "bg-blue-50 text-blue-700" },
                     ...(community.badge ? [{ label: community.badge.toUpperCase(), className: "bg-amber-50 text-amber-700" }] : []),
-                    ...community.sdgs.slice(0, 2).map((n) => ({ label: `SDG ${n}`, className: "bg-rose-600 text-white" })),
+                    // Every goal of the project (the ones locked in at creation included), not only the first two.
+                    ...community.sdgs.map((n) => ({ label: `SDG ${n}`, className: "bg-rose-600 text-white" })),
                 ],
             };
         }

@@ -104,3 +104,21 @@ test("partner report cards read sdg_goals first, so the goal locked in at opport
     const page = read("src/app/dashboard/partner/reports/page.tsx");
     assert.match(page, /if \(Array\.isArray\(r\.sdg_goals\) && r\.sdg_goals\.length\) return normalizeSdgsList\(r\.sdg_goals\);/);
 });
+
+test("the student's own flashcards (wall + portfolio) show the goals locked in at opportunity creation", () => {
+    // The listing's `sdgs` is only Section 3 rows (keyed `goal_number`); `sdg_goals` starts with the
+    // opportunity's locked goals. Both student flashcards read `sdg_goals` first.
+    for (const p of [
+        "src/app/dashboard/student/paths/community-service/CommunityImpactWall.tsx",
+        "src/app/dashboard/student/impact/StudentImpactPortfolioTable.tsx",
+    ]) {
+        const src = read(p);
+        assert.match(src, /function reportSdgGoals\(r: \{ sdg_goals\?: unknown; sdgs\?: unknown \}\): number\[\] \{\n    const goals = sdgNumbers\(r\.sdg_goals\);\n    return goals\.length \? goals : sdgNumbers\(r\.sdgs\);/, p);
+        assert.match(src, /o\.goal_number \?\? o\.goalNumber \?\? o\.sdg_id/, p);
+        assert.doesNotMatch(src, /sdgNumbers\(r\.sdgs\)\.length|const sdgs = sdgNumbers\(r\.sdgs\);/, p);
+    }
+});
+
+test("the homepage spotlight shows every goal of the top community record", () => {
+    assert.doesNotMatch(read("src/components/ShowcaseSpotlight.tsx"), /community\.sdgs\.slice\(0, 2\)/);
+});

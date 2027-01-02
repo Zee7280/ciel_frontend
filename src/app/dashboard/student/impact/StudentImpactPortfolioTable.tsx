@@ -73,12 +73,24 @@ function sdgNumbers(raw: unknown): number[] {
         else if (typeof item === "string") {
             const n = parseInt(item.replace(/\D/g, ""), 10);
             if (Number.isFinite(n)) out.push(n);
-        } else if (item && typeof item === "object" && "goalNumber" in item) {
-            const n = Number((item as { goalNumber?: unknown }).goalNumber);
+        } else if (item && typeof item === "object") {
+            // Section 3 rows carry `goal_number`; older payloads `goalNumber` / `sdg_id`.
+            const o = item as { goalNumber?: unknown; goal_number?: unknown; sdg_id?: unknown };
+            const n = parseInt(String(o.goal_number ?? o.goalNumber ?? o.sdg_id ?? "").replace(/\D/g, ""), 10);
             if (Number.isFinite(n)) out.push(n);
         }
     }
-    return [...new Set(out)];
+    return [...new Set(out)].filter((n) => n >= 1 && n <= 17);
+}
+
+/**
+ * Every SDG on a report's flashcard, in order: the goals locked in when the opportunity was created
+ * (`sdg_goals` from the API starts with them), then the team's added goals. Older responses
+ * without `sdg_goals` fall back to the report's own Section 3 goals (`sdgs`).
+ */
+function reportSdgGoals(r: { sdg_goals?: unknown; sdgs?: unknown }): number[] {
+    const goals = sdgNumbers(r.sdg_goals);
+    return goals.length ? goals : sdgNumbers(r.sdgs);
 }
 
 function sdgLine(nums: number[]): string {
@@ -260,7 +272,7 @@ export default function StudentImpactPortfolioTable() {
                     : undefined;
                 const hours = Math.max(Number(r.section1?.metrics?.total_verified_hours) || 0, Number(r.hours) || 0);
                 const year = yearOf(r.created_at);
-                const sdgs = sdgNumbers(r.sdgs);
+                const sdgs = reportSdgGoals(r);
                 const partner = displayOrganizationName(r.organization_name);
                 const uni = r.university || partner || "Community Service";
                 out.push({
