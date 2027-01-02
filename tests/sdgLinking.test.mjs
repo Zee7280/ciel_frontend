@@ -99,3 +99,8 @@ test("every stakeholder impact view shows the SDG contribution panel", () => {
         assert.match(read(p), /<SdgContributionPanel\b/, p);
     }
 });
+
+test("partner report cards read sdg_goals first, so the goal locked in at opportunity creation is shown", () => {
+    const page = read("src/app/dashboard/partner/reports/page.tsx");
+    assert.match(page, /if \(Array\.isArray\(r\.sdg_goals\) && r\.sdg_goals\.length\) return normalizeSdgsList\(r\.sdg_goals\);/);
+});

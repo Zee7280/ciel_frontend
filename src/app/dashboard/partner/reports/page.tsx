@@ -41,6 +41,8 @@ interface Report {
     required_hours?: number | string | null;
     /** Numeric IDs or full section3 SDG rows from API */
     sdgs?: unknown;
+    /** Every goal on the report: the opportunity's locked goals first, then the team's added ones. */
+    sdg_goals?: unknown;
     evidence?: string[];
     section1?: {
         metrics?: {
@@ -176,6 +178,9 @@ function normalizeSdgsList(raw: unknown): string[] {
 }
 
 function getSdgs(r: Report): string[] {
+    // `sdg_goals` carries the goal locked in when the opportunity was created; `sdgs` is only the
+    // team's own Section 3 supporting goals, so it is the fallback for older API responses.
+    if (Array.isArray(r.sdg_goals) && r.sdg_goals.length) return normalizeSdgsList(r.sdg_goals);
     return normalizeSdgsList(r.sdgs ?? r.section3?.sdg_alignment ?? r.section3?.sdgs);
 }
 
